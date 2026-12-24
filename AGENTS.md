@@ -29,6 +29,7 @@ Run Make targets from the repository root:
 - Use `make check-fast` while editing, `make check` before finishing a task and `make verify-release` for a release. The release command includes the ordinary checks. No diff analysis or manual suite selection is required. A focused test is useful to reproduce a defect.
 - New unit tests run in the fast suite by default. Put process, persistent database and browser scenarios in integration-only fixtures. See [CONTRIBUTING.md](CONTRIBUTING.md#build-and-check-flint).
 - Verification never publishes. Publishing requires a separate, explicit maintainer request and a verified local report.
+- The [local publisher](maintainers/local-release.md) uses strict, non-interactive GitHub SSH for Flint and flint-assets. Only npm uploads use the Keychain item `flint.npmjs.org` / `assurrussa`. Keep credentials out of builds, reports and CI. Public Go module checks use HTTPS.
 
 ## Commits and Pull Requests
 

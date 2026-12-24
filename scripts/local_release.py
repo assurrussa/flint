@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -21,8 +22,11 @@ from release_modules import ADAPTERS, CORE, LOCKS, MEDIA, MODULES
 from release_policy import PINS, SERIES, matches
 
 REGISTRY = 'https://registry.npmjs.org/'
-SOURCE = 'https://' + CORE + '.git'
-ASSETS = 'https://' + CORE + '-assets.git'
+SOURCE = 'git@github.com:assurrussa/flint.git'
+ASSETS = 'git@github.com:assurrussa/flint-assets.git'
+# No host aliases, proxy commands, interactive prompts or writes to known_hosts.
+SSH = ('/usr/bin/ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes '
+       '-o UpdateHostKeys=no -o PreferredAuthentications=publickey -o ConnectTimeout=15')
 MAIN = 'refs/heads/main'
 GROUPS = ((CORE, LOCKS), tuple(m for m in ADAPTERS if m not in (LOCKS, MEDIA)), (MEDIA,))
 VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-rc\.([1-9][0-9]*))?')
@@ -68,15 +72,38 @@ def minimal_env():
 def run(directory, env, *args, action=None):
     # Never forward a credential helper's output or a registry error body.
     result = subprocess.run(args, cwd=directory, env=env, capture_output=True, text=True, timeout=180)
+    if result.returncode and action in ('ls-remote', 'fetch', 'push'):
+        detail = result.stderr.lower()
+        if 'host key verification failed' in detail or 'host identification has changed' in detail:
+            raise Invalid('Unknown or changed GitHub host key. Verify the fingerprint before retrying.')
+        if 'publickey' in detail or 'agent refused' in detail or 'sign_and_send_pubkey' in detail:
+            raise Invalid('GitHub SSH authentication failed. Check the SSH agent and available keys with ssh-add -l.')
+        repo = 'flint-assets' if ASSETS in args else 'flint'
+        raise Invalid(f'GitHub SSH {action} failed for {repo}. Check connectivity, repository access and write permissions.')
+    if result.returncode and args[0] == '/usr/bin/security':
+        raise Invalid('Cannot read npm token from Keychain. Check flint.npmjs.org and account assurrussa.')
     require(result.returncode == 0, 'Release command failed: ' + Path(args[0]).name + ' ' + (action or args[1]))
     return result.stdout.strip()
 
 
 def git(directory, *args, identity=None):
-    env = dict(minimal_env(), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_TERMINAL_PROMPT='0',
-               GIT_ALLOW_PROTOCOL='https', **(identity or {}))
-    return run(directory, env, 'git', '-c', 'core.hooksPath=' + os.devnull,
-               '-c', 'credential.helper=osxkeychain', *args, action=args[0])
+    env = dict(minimal_env(), PATH='/usr/bin:/bin', GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_CONFIG_NOSYSTEM='1', GIT_TERMINAL_PROMPT='0', GIT_ALLOW_PROTOCOL='ssh')
+    command = ('/usr/bin/git', '-c', 'core.hooksPath=' + os.devnull, '-c', 'credential.helper=')
+    if args[0] in ('ls-remote', 'fetch', 'push'):
+        destination = next((a for a in args[1:] if not a.startswith('-')), None)
+        require(destination in (SOURCE, ASSETS), 'Unexpected release repository')
+        # Both repositories are disposable and have no configured remotes.
+        # Reject local rewrites too, including pushInsteadOf and pushurl.
+        names = run(directory, env, *command, 'config', '--includes', '--name-only', '--list', action='config')
+        require(not any(key.lower().startswith(('url.', 'remote.', 'core.sshcommand'))
+                        for key in names.splitlines()), 'Unexpected Git transport configuration')
+        env = dict(env, GIT_SSH_COMMAND=SSH, GIT_SSH_VARIANT='ssh', LC_ALL='C')
+        if os.environ.get('SSH_AUTH_SOCK'):
+            env['SSH_AUTH_SOCK'] = os.environ['SSH_AUTH_SOCK']
+    elif identity:
+        env.update(identity)
+    return run(directory, env, *command, *args, action=args[0])
 
 
 def refs(directory, url):
@@ -131,6 +158,10 @@ def pending_modules(existing, expected, versions, *, rc=None):
 
 
 def push(directory, url, updates, *, dry_run=False):
+    if dry_run and not updates:
+        # A retry can have no pending refs here. Probe the write service
+        # without inventing a ref or relying on Git's default push target.
+        git(directory, 'ls-remote', '--refs', '--upload-pack=git-receive-pack', url)
     if updates:
         options = ['--dry-run'] if dry_run else []
         git(directory, 'push', '--atomic', *options, url, *(oid + ':' + ref for ref, oid in updates.items()))
@@ -226,7 +257,12 @@ def sdk_order(version):
 
 def package_exists(name, version, integrity, channel):
     try:
-        with urlopen(REGISTRY + name.replace('/', '%2f'), timeout=30) as response:
+        context = None
+        if sys.platform == 'darwin':
+            paths = ssl.get_default_verify_paths()
+            if not paths.cafile and not paths.capath:
+                context = ssl.create_default_context(cafile='/etc/ssl/cert.pem')
+        with urlopen(REGISTRY + name.replace('/', '%2f'), timeout=30, context=context) as response:
             data = json.load(response)
     except HTTPError as error:
         if error.code == 404:
@@ -265,10 +301,10 @@ def publish(work, report, rehearsal, version, out, packages, *, rc=None):
     channel = 'next' if '-rc.' in version else 'latest'
     pending = {name: path for name, (path, integrity) in packages.items()
                if not package_exists(name, version, integrity, channel)}
-    if pending:
-        npm(work, 'whoami')
     push(source, SOURCE, updates, dry_run=True)
     push(out, ASSETS, asset_refs, dry_run=True)
+    if pending:
+        npm(work, 'whoami')
     print('Publishing verified release', version, report['commit'], flush=True)
     publish_modules(work, env, source, rehearsal, expected, updates)
     push(out, ASSETS, asset_refs)
@@ -287,6 +323,7 @@ def main():
     parser.add_argument('--report', required=True, type=Path)
     parser.add_argument('--publish', action='store_true')
     args = parser.parse_args()
+    require(Path.cwd().resolve() == ROOT, 'Run the publisher from the Flint repository root')
     from verify_release import verify_bundle
     report, rc = verify_bundle(args.report)
     rehearsal = json.loads((args.report.parent / 'rehearsal.json').read_text())

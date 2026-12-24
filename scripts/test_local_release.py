@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import shlex
 from pathlib import Path
 import subprocess
 import tarfile
@@ -52,6 +53,100 @@ class LocalReleaseTest(unittest.TestCase):
             guard = patch('local_release.' + name, side_effect=AssertionError('Unexpected call to ' + name))
             guard.start()
             self.addCleanup(guard.stop)
+
+    def test_ssh_transport_is_pinned_and_receives_only_agent(self):
+        injected = dict(GIT_SSH_COMMAND='other', GIT_SSH='other', GIT_SSH_VARIANT='plink', SSH_ASKPASS='other',
+                        GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='url.bad.insteadOf', GIT_CONFIG_VALUE_0=release.SOURCE,
+                        GIT_CONFIG_GLOBAL='bad', GITHUB_TOKEN='secret', GH_TOKEN='secret', FLINT_ASSETS_PUSH_TOKEN='secret',
+                        GIT_ASKPASS='other', GIT_EXEC_PATH='other', FLINT_PUBLISH_TOKEN='secret', SSH_AUTH_SOCK='/agent')
+        self.assertEqual(release.SOURCE, 'git@github.com:assurrussa/flint.git')
+        self.assertEqual(release.ASSETS, 'git@github.com:assurrussa/flint-assets.git')
+        ok = subprocess.CompletedProcess([], 0, '', '')
+        with patch.dict(os.environ, injected), patch.object(release.subprocess, 'run', return_value=ok) as proc:
+            for url in (release.SOURCE, release.ASSETS):
+                release.refs(self.work, url)
+                release.push(self.work, url, {}, dry_run=True)
+            release.git(self.work, 'rev-parse', 'HEAD')
+        remote_calls = []
+        for call in proc.call_args_list:
+            args, env = call.args[0], call.kwargs['env']
+            self.assertNotIn('secret', str(call))
+            self.assertEqual(args[0], '/usr/bin/git')
+            self.assertEqual(env['GIT_CONFIG_GLOBAL'], os.devnull)
+            self.assertEqual(env['GIT_CONFIG_NOSYSTEM'], '1')
+            self.assertEqual(env['GIT_ALLOW_PROTOCOL'], 'ssh')
+            self.assertEqual(env['GIT_TERMINAL_PROMPT'], '0')
+            self.assertFalse(any('osxkeychain' in arg for arg in args))
+            for key in injected.keys() - {'GIT_CONFIG_GLOBAL', 'GIT_SSH_COMMAND', 'GIT_SSH_VARIANT', 'SSH_AUTH_SOCK'}:
+                self.assertNotIn(key, env)
+            if 'ls-remote' not in args:
+                self.assertNotIn('SSH_AUTH_SOCK', env)
+                continue
+            self.assertEqual(env['SSH_AUTH_SOCK'], '/agent')
+            self.assertEqual(env['GIT_SSH_VARIANT'], 'ssh')
+            self.assertEqual(env['GIT_SSH_COMMAND'].split()[:3], ['/usr/bin/ssh', '-F', '/dev/null'])
+            for flag in ('BatchMode=yes', 'StrictHostKeyChecking=yes', 'UpdateHostKeys=no',
+                         'PreferredAuthentications=publickey'):
+                self.assertIn(flag, env['GIT_SSH_COMMAND'].split())
+            remote_calls.append((args[-1], '--upload-pack=git-receive-pack' in args))
+        self.assertEqual(remote_calls, [(u, probe) for u in (release.SOURCE, release.ASSETS) for probe in (False, True)])
+
+    def test_reject_substituted_remotes_before_use(self):
+        for url in ('https://' + CORE, 'git@github.com:foreign/flint.git', 'git@other:assurrussa/flint.git'):
+            with self.subTest(url=url), self.assertRaisesRegex(Invalid, 'repository'):
+                release.refs(self.work, url)
+            with self.assertRaisesRegex(Invalid, 'repository'):
+                release.push(self.work, url, {release.MAIN: HEAD}, dry_run=True)
+
+    def test_ssh_errors_are_actionable_without_secret_output_or_fallback(self):
+        for stderr, reason in (('Permission denied (publickey).', 'agent'),
+                               ('sign_and_send_pubkey: agent refused operation', 'agent'),
+                               ('Host key verification failed.', 'host key'),
+                               ('REMOTE HOST IDENTIFICATION HAS CHANGED!', 'host key'),
+                               ('permission denied to user', 'write permissions')):
+            with self.subTest(stderr=stderr), patch.dict(os.environ, clear=True), \
+                    patch.object(release.subprocess, 'run', side_effect=[
+                        subprocess.CompletedProcess([], 0, '', ''),
+                        subprocess.CompletedProcess([], 128, 'private', stderr + ' private')]) as proc:
+                with self.assertRaisesRegex(Invalid, reason) as failure:
+                    release.refs(self.work, release.ASSETS)
+                self.assertNotIn('private', str(failure.exception))
+                self.assertEqual(proc.call_count, 2)
+                self.assertEqual(proc.call_args.args[0][-1], release.ASSETS)
+                self.assertNotIn('SSH_AUTH_SOCK', proc.call_args.kwargs['env'])
+
+    def test_local_verification_never_invokes_ssh_or_keychain(self):
+        (self.work / 'rehearsal.json').write_text(json.dumps(dict(REHEARSAL, patches={})))
+        with patch('sys.argv', ['local_release.py', '--version', SDK, '--report', str(self.work / 'report.json')]), \
+                patch('verify_release.verify_bundle', return_value=(REPORT, None)), \
+                patch.object(release, 'verify_patches'), patch.object(release, 'stage', return_value=(self.work, {})):
+            release.main()
+
+    def test_no_publication_in_ci(self):
+        with patch('sys.platform', 'darwin'), patch.dict(os.environ, CI='true'), self.assertRaisesRegex(Invalid, 'local'):
+            release.publish(self.work, REPORT, REHEARSAL, SDK, self.work, {})
+
+    def test_missing_npm_keychain_token(self):
+        for code in (0, 44):
+            with patch.object(release.subprocess, 'run',
+                              return_value=subprocess.CompletedProcess([], code, '', 'private')) as proc:
+                with self.assertRaisesRegex(Invalid, 'Keychain') as failed:
+                    release.npm(self.work, 'whoami')
+                self.assertNotIn('private', str(failed.exception))
+                proc.assert_called_once()
+                self.assertEqual(proc.call_args.args[0][2:], ('-s', 'flint.npmjs.org', '-a', 'assurrussa', '-w'))
+
+    def test_macos_registry_uses_system_ca_when_python_has_none(self):
+        with patch('sys.platform', 'darwin'), patch.object(release.ssl, 'get_default_verify_paths') as paths, \
+                patch.object(release.ssl, 'create_default_context') as context, \
+                patch.object(release, 'urlopen', side_effect=HTTPError('u', 404, '', {}, None)) as request:
+            paths.return_value.cafile = paths.return_value.capath = None
+            self.assertFalse(release.package_exists('pkg', SDK, 'hash', 'next'))
+            context.assert_called_once_with(cafile='/etc/ssl/cert.pem')
+            self.assertIs(request.call_args.kwargs['context'], context.return_value)
+            paths.return_value.cafile = 'configured'
+            self.assertFalse(release.package_exists('pkg', SDK, 'hash', 'next'))
+            self.assertIsNone(request.call_args.kwargs['context'])
 
     def test_actions_have_no_publication_path(self):
         workflow = (release.ROOT / '.github/workflows/release-assets.yml').read_text()
@@ -334,6 +429,11 @@ class LocalReleaseTest(unittest.TestCase):
         release.publish_modules(*args)
         groups = [list(call.args[-1]) for call in push.call_args_list]
         self.assertEqual(groups[0], ['refs/tags/' + tag(LOCKS, VERSIONS[LOCKS])])
+        for call in run.call_args_list:
+            env = call.args[1]
+            self.assertEqual(env['GIT_ALLOW_PROTOCOL'], 'https')
+            self.assertEqual(env['GOSUMDB'], 'sum.golang.org')
+            self.assertNotIn('SSH_AUTH_SOCK', env)
         self.assertEqual(len(groups[1]), 6)
         self.assertEqual(groups[2], ['refs/tags/' + tag(MEDIA, VERSIONS[MEDIA])])
 
@@ -362,12 +462,118 @@ class LocalReleaseTest(unittest.TestCase):
     @patch('local_release.refs', return_value={})
     @patch('local_release.prepare_assets', return_value={release.MAIN: HEAD})
     @patch('local_release.publish_modules')
-    @patch('local_release.push', side_effect=[None, Invalid('no permission')])
-    def test_assets_preflight_failure_stops_before_go_upload(self, push, modules, *_):
-        with self.assertRaisesRegex(Invalid, 'permission'):
-            release.publish(self.work, REPORT, REHEARSAL, SDK, self.work, {})
-        self.assertTrue(all(call.kwargs['dry_run'] for call in push.call_args_list))
-        modules.assert_not_called()
+    @patch('local_release.package_exists', return_value=False)
+    @patch('local_release.npm')
+    def test_either_preflight_failure_stops_before_writes_and_keychain(self, npm, exists, modules, *_):
+        for denied in (release.SOURCE, release.ASSETS):
+            with self.subTest(denied=denied), patch.object(release, 'push') as push:
+                push.side_effect = ([None] if denied == release.ASSETS else []) + [Invalid('no permission')]
+                with self.assertRaisesRegex(Invalid, 'permission'):
+                    release.publish(self.work, REPORT, REHEARSAL, SDK, self.work, {'one': (Path('one.tgz'), 'hash')})
+                self.assertEqual(push.call_args.args[1], denied)
+                self.assertTrue(all(call.kwargs['dry_run'] for call in push.call_args_list))
+                modules.assert_not_called()
+                npm.assert_not_called()
+
+    @patch('local_release.sys.platform', 'darwin')
+    @patch.dict(os.environ, CI='')
+    @patch('local_release.prepare_source', return_value=(Path('repo'), {CORE: HEAD, **COMMITS}))
+    @patch('local_release.refs', return_value={})
+    @patch('local_release.prepare_assets', return_value={})
+    @patch('local_release.publish_modules')
+    @patch('local_release.push')
+    @patch('local_release.package_exists', return_value=True)
+    def test_complete_registry_needs_no_keychain(self, *_):
+        release.publish(self.work, REPORT, REHEARSAL, SDK, self.work, {'one': (Path('one.tgz'), 'hash')})
+
+
+class GitTransportTest(unittest.TestCase):
+    def test_evidence_cannot_be_redirected_to_a_clean_checkout(self):
+        import release_check as gate
+        from release_evidence import local_git
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = dict(HOME=tmp, PATH='/usr/bin:/bin', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+            def git(*args):
+                subprocess.run(['/usr/bin/git', '-c', 'core.hooksPath=' + os.devnull, *args],
+                               cwd=root, check=True, env=env)
+            git('init', '-q', 'original')
+            git('-C', 'original', '-c', 'user.name=Test', '-c', 'user.email=test@example.test',
+                'commit', '--quiet', '--allow-empty', '-m', 'initial')
+            git('clone', '--quiet', '--no-tags', 'original', 'other')
+            previous = Path.cwd()
+            try:
+                os.chdir(root / 'original')
+                clean = gate.identity()
+                self.assertFalse(clean['dirty'])
+                (root / 'original' / 'change').write_text('dirty')
+                other = root / 'other'
+                with patch.dict(os.environ, GIT_DIR=str(other / '.git'), GIT_WORK_TREE=str(other),
+                                GIT_INDEX_FILE=str(other / '.git/index'), GIT_CONFIG_COUNT='1',
+                                GIT_CONFIG_KEY_0='core.worktree', GIT_CONFIG_VALUE_0=str(other),
+                                GITHUB_TOKEN='sentinel', SSH_AUTH_SOCK='/agent'):
+                    with patch.object(subprocess, 'check_output', wraps=subprocess.check_output) as calls:
+                        self.assertEqual(gate.identity(), dict(clean, dirty=True))
+                        self.assertEqual(local_git('rev-parse', 'HEAD').strip().decode(), clean['commit'])
+                    for call in calls.call_args_list:
+                        child = call.kwargs['env']
+                        self.assertNotIn('GIT_DIR', child)
+                        self.assertNotIn('SSH_AUTH_SOCK', child)
+                        self.assertNotIn('GITHUB_TOKEN', child)
+                        self.assertNotIn(str(other), str(child))
+            finally:
+                os.chdir(previous)
+
+    def test_isolated_git_sessions_and_local_rewrites(self):
+        # Real Git plumbing, with only the SSH process replaced. No network,
+        # agent credentials, GitHub remotes or writes to remote refs.
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            git = ('/usr/bin/git', '-c', 'core.hooksPath=' + os.devnull)
+            env = dict(PATH='/usr/bin:/bin', HOME=tmp, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+            for repo in ('flint', 'flint-assets'):
+                subprocess.run([*git, 'init', '--quiet', '--bare', repo], cwd=tmp, check=True, env=env)
+            subprocess.run([*git, 'init', '--quiet', 'work'], cwd=tmp, check=True, env=env)
+            checkout = work / 'work'
+            subprocess.run([*git, '-c', 'user.name=Test', '-c', 'user.email=test@example.test',
+                            'commit', '--quiet', '--allow-empty', '-m', 'test'], cwd=checkout, check=True, env=env)
+            oid = release.git(checkout, 'rev-parse', 'HEAD')
+            fake = work / 'transport'
+            fake.write_text("""#!/bin/sh
+set -eu
+for arg do last=$arg; done
+case "$last" in
+  "git-upload-pack 'assurrussa/flint.git'") exec /usr/bin/git-upload-pack ../flint ;;
+  "git-upload-pack 'assurrussa/flint-assets.git'") exec /usr/bin/git-upload-pack ../flint-assets ;;
+  "git-receive-pack 'assurrussa/flint.git'") exec /usr/bin/git-receive-pack ../flint ;;
+  "git-receive-pack 'assurrussa/flint-assets.git'") exec /usr/bin/git-receive-pack ../flint-assets ;;
+  *) exit 2 ;;
+esac
+""")
+            fake.chmod(0o700)
+            real_run = subprocess.run
+
+            def offline(args, **kwargs):
+                if any(op in args for op in ('push', 'ls-remote', 'fetch')):
+                    self.assertEqual(kwargs['env']['GIT_SSH_COMMAND'], shlex.quote(str(fake)))
+                    self.assertEqual(kwargs['env']['GIT_ALLOW_PROTOCOL'], 'ssh')
+                    if 'push' in args:
+                        self.assertIn('--dry-run', args)
+                return real_run(args, **kwargs)
+
+            with patch.object(release, 'SSH', shlex.quote(str(fake))), patch.dict(os.environ, env, clear=True), \
+                    patch.object(release.subprocess, 'run', side_effect=offline):
+                for url in (release.SOURCE, release.ASSETS):
+                    self.assertEqual(release.refs(checkout, url), {})
+                    release.push(checkout, url, {release.MAIN: oid}, dry_run=True)
+                    release.push(checkout, url, {}, dry_run=True)
+                    self.assertEqual(release.refs(checkout, url), {})
+                for key in ('url.ssh://other/.insteadOf', 'url.ssh://other/.pushInsteadOf',
+                            'remote.origin.pushurl', 'core.sshCommand'):
+                    real_run([*git, 'config', '--local', key, 'git@github.com:'], cwd=checkout, env=env, check=True)
+                    with self.subTest(key=key), self.assertRaisesRegex(Invalid, 'configuration'):
+                        release.push(checkout, release.SOURCE, {release.MAIN: oid}, dry_run=True)
+                    real_run([*git, 'config', '--local', '--unset', key], cwd=checkout, env=env, check=True)
 
 
 if __name__ == '__main__':

@@ -24,7 +24,7 @@ from fixture_env import fixture_environment
 from release_candidate import ReleasedSeries, candidate_number, next_candidate, rehearsal_versions, select_candidate
 from release_modules import MODULES
 from release_policy import BASELINE, CHECKPOINT, PINS, SERIES, matches, stable_sources
-from release_evidence import (CHECK_STAGES, CLIENTS, MODULE, PACKAGE_BASE, Invalid, require, sdk_archives,
+from release_evidence import (CHECK_STAGES, CLIENTS, MODULE, PACKAGE_BASE, Invalid, local_git, require, sdk_archives,
                               validate, verify_matrix, verify_upgrade_paths)
 from release_fixtures import databases
 
@@ -56,7 +56,7 @@ def output(*args):
 
 
 def git(*args):
-    return output('git', *args)
+    return local_git(*args, text=True).strip()
 
 
 def identity():
@@ -69,7 +69,7 @@ def artifacts(head):
     for client in CLIENTS:
         scaffold_pkg = f'ui/scaffold/{client}/package.json'
         scaffold_data = Path(scaffold_pkg).read_bytes()
-        require(scaffold_data == subprocess.check_output(['git', 'show', head + ':' + scaffold_pkg], stderr=subprocess.PIPE),
+        require(scaffold_data == local_git('show', head + ':' + scaffold_pkg),
                 'Artifact differs from the selected commit')
         hashes[scaffold_pkg] = hashlib.sha256(scaffold_data).hexdigest()
 
@@ -142,7 +142,7 @@ def content_proof(head):
     archives = {}
     for client in CLIENTS:
         scaffold_pkg = f'ui/scaffold/{client}/package.json'
-        scaffold_data = subprocess.check_output(['git', 'show', head + ':' + scaffold_pkg], stderr=subprocess.PIPE)
+        scaffold_data = local_git('show', head + ':' + scaffold_pkg)
         scaffold[client] = hashlib.sha256(scaffold_data).hexdigest()
         manifests[client] = _normalized_manifest_digest(f'ui/dist/{client}/flint-manifest.json')
         for suffix in ('', '-components'):

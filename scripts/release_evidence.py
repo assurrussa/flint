@@ -4,6 +4,7 @@ from datetime import datetime
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -29,6 +30,15 @@ CHECK_STAGES = tuple(name for batch in plan(sql=True, video=True) for name in ba
 # Go uses e.g. v1.0.0-rc.1.0.<timestamp>-<hash> for commits after a pre-release.
 VERSION = r'v\d+\.\d+\.\d+(?:-rc\.\d+|-(?:(?:rc\.\d+\.)?0\.)?\d{14}-[a-f0-9]{12})?'
 OPTIONAL = json.loads((Path(__file__).resolve().parents[1] / 'testdata/release/optional.json').read_text())
+
+
+def local_git(*args, text=False):
+    """Read only the current checkout, including when rechecking a saved report."""
+    env = {k: os.environ[k] for k in ('HOME', 'TMPDIR', 'LANG') if k in os.environ}
+    env.update(PATH='/usr/bin:/bin', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
+               GIT_TERMINAL_PROMPT='0', GIT_ALLOW_PROTOCOL='', GIT_NO_REPLACE_OBJECTS='1',
+               GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='core.fsmonitor', GIT_CONFIG_VALUE_0='false')
+    return subprocess.check_output(['git', *args], env=env, stderr=subprocess.PIPE, text=text)
 
 
 class Invalid(Exception):
@@ -488,7 +498,7 @@ def sdk_archives(data, report, installing, log=None, historical=False):
                 contents = Path(path).read_bytes()
             else:
                 try:
-                    contents = subprocess.check_output(['git', 'show', revision + ':' + path], stderr=subprocess.PIPE)
+                    contents = local_git('show', revision + ':' + path)
                 except subprocess.CalledProcessError as error:
                     if not historical and stage != 'before':
                         raise Invalid('Missing SDK archive at ' + stage) from error
@@ -498,10 +508,8 @@ def sdk_archives(data, report, installing, log=None, historical=False):
                         # archive. During promotion only the saved RC is authoritative.
                         if same_ui is None:
                             try:
-                                trees = [subprocess.check_output(
-                                    ['git', 'rev-parse', '--verify', ref + ':ui'],
-                                    stderr=subprocess.PIPE, text=True,
-                                ).strip() for ref in (baseline, report['commit'])]
+                                trees = [local_git('rev-parse', '--verify', ref + ':ui', text=True).strip()
+                                         for ref in (baseline, report['commit'])]
                             except subprocess.CalledProcessError as ui_error:
                                 raise Invalid('Missing SDK archive at ' + stage) from ui_error
                             same_ui = trees[0] == trees[1]
