@@ -133,7 +133,10 @@ def verify(version, directory):
     require(source.is_dir(), 'Set FLINT_TEST_MEDIA_RESIZER_SOURCE to the Media Resizer checkout')
     subprocess.run(['git', '-C', source, 'cat-file', '-e', real_media.REVISION + '^{commit}'], check=True)
     env = fixture_environment('GO', 'NPM', 'GOLANGCI_LINT', 'FLINT_FIRST_LOGIN_TEMPLATE',
-                              'FLINT_TEST_VIPS_IMAGE', 'FLINT_TEST_SERIAL', 'FLINT_CHECK_JOBS')
+                              'FLINT_TEST_VIPS_IMAGE', 'FLINT_TEST_SERIAL', 'FLINT_CHECK_JOBS',
+                              'FLINT_INNER_WORKERS')
+    env.setdefault('FLINT_CHECK_JOBS', '2')
+    env.setdefault('FLINT_INNER_WORKERS', '2')
     env.update(FLINT_REPORT_DIR=str(directory), FLINT_TEST_MEDIA_RESIZER_SOURCE=str(source))
     summary = dict(commit=initial['commit'], version=version, passed=False, steps={})
     target = directory / 'verify.json'
@@ -170,7 +173,7 @@ def verify(version, directory):
             step('assets', lambda: build_assets(Path(tmp) / 'assets'))
         # The SQL scheduler owns the shared gates. Keep the extra workflows
         # bounded and the same in serial mode. Neither writes the client trees.
-        with ThreadPoolExecutor(max_workers=min(3, gate.concurrency(env))) as pool:
+        with ThreadPoolExecutor(max_workers=min(2, gate.concurrency(env))) as pool:
             jobs = [
                 pool.submit(step, 'release-check', lambda: gate.run_release(
                     directory, os.getenv('FLINT_CANDIDATE_RC'), starter_ready=True)),
@@ -202,6 +205,8 @@ def main():
     os.environ['FLINT_SDK_VERSION'] = version
     if '-rc.' in version:
         os.environ['FLINT_CANDIDATE_RC'] = version.split('-rc.')[1]
+    os.environ.setdefault('FLINT_CHECK_JOBS', '2')
+    os.environ.setdefault('FLINT_INNER_WORKERS', '2')
     if args.build_only:
         out = args.out or Path(tempfile.mkdtemp(prefix='flint-preview-')) / 'flint-assets'
         subprocess.run(['make', 'ui-build'], check=True)

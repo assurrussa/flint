@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -57,11 +58,23 @@ def has_matching_binary(binary, version):
     return proc.returncode == 0 and version.lstrip('v') in proc.stdout
 
 
+def _ssl_context():
+    if sys.platform == 'darwin':
+        paths = ssl.get_default_verify_paths()
+        if not paths.cafile and not paths.capath:
+            return ssl.create_default_context(cafile='/etc/ssl/cert.pem')
+    return None
+
+
 def download_prebuilt(version, target_dir, os_name, arch, expected_sha256, urlopen=urllib.request.urlopen):
     bare = version.lstrip('v')
     archive_name = f'golangci-lint-{bare}-{os_name}-{arch}'
     url = f'https://github.com/golangci/golangci-lint/releases/download/{version}/{archive_name}.tar.gz'
-    with urlopen(url, timeout=60) as response:
+    kwargs = {'timeout': 60}
+    context = _ssl_context()
+    if context is not None:
+        kwargs['context'] = context
+    with urlopen(url, **kwargs) as response:
         data = response.read()
     digest = hashlib.sha256(data).hexdigest()
     if digest != expected_sha256:
