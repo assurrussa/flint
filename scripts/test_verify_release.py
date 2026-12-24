@@ -21,13 +21,25 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(re.findall(r'^  ([\w-]+):$', jobs, re.M), ['checks'])
         setup = re.search(r'uses: actions/setup-node@[0-9a-f]{40}.*\n        with:\n          node-version: 24$', jobs, re.M)
         self.assertIsNotNone(setup)
-        for name, command in (('code', 'npm --prefix ui ci'), ('code', 'make check-fast'),
-                              ('code', 'make fmt-check vet lint'), ('scripts', 'make check-scripts'),
-                              ('assets', 'make ui-build test-ui'), ('docs', 'make docs-deps docs-check-links')):
-            step = next(s for s in jobs.split('      - name:') if command in s)
-            self.assertIn(f"if: steps.scope.outputs.{name} != 'false'", step)
+        exports = 'go list -mod=readonly -deps -test -export ./... > /dev/null'
+        lint = 'FLINT_TEST_SERIAL=1 make lint'
+        assets = 'python3 -B scripts/test_flint_assets.py'
+        self.assertNotIn('continue-on-error', jobs)
+        steps = jobs.split('      - name:')
+        for name, command in (('code', 'npm --prefix ui ci'), ('code', 'FLINT_INNER_WORKERS=1 make check-fast'),
+                              ('code', 'make lint-install'), ('code', 'FLINT_TEST_SERIAL=1 make fmt-check vet'),
+                              ('code', exports), ('code', lint), ('code', 'python3 -B scripts/test-fast.py --boundary-only'),
+                              ('scripts', 'make check-scripts'), ('assets', 'make ui-build test-ui'), ('assets', assets),
+                              ('docs', 'make docs-deps docs-check-links')):
+            pattern = r'^ +(?:run: )?' + re.escape(command) + r'$'
+            matches = [step for step in steps if re.search(pattern, step, re.M)]
+            self.assertEqual(len(matches), 1, command)
+            self.assertEqual(re.findall(r'^        if: (.*)$', matches[0], re.M),
+                             [f"steps.scope.outputs.{name} != 'false'"], command)
             self.assertGreater(jobs.index(command), setup.end())
-        self.assertLess(jobs.index('make ui-build test-ui'), jobs.index('make check-scripts'))
+        self.assertLess(jobs.index(exports), jobs.index(lint))
+        self.assertLess(jobs.index('make ui-build test-ui'), jobs.index(assets))
+        self.assertLess(jobs.index(assets), jobs.index('make check-scripts'))
         for command in ('make check-all', 'make verify-release', 'make test-integration-db',
                         'npm --prefix ui run check', 'upload-artifact', 'download-artifact', 'secrets.', ': write'):
             self.assertNotIn(command, jobs)

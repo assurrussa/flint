@@ -77,6 +77,12 @@ publishing.
 pull requests targeting `main` and pushes to `main`. It compares the PR
 merge tree with the base commit or a push with its previous tip.
 
+On a cold runner CI processes one Go module at a time so concurrent builds
+do not compile the same dependencies. Go can still build packages in parallel.
+Before linting, CI prepares the root module's export data, including test
+packages, in the Go build cache. This keeps compilation outside the linter's
+time budget. Every module still runs through both vet and lint.
+
 | Changes | Checks |
 | --- | --- |
 | Code | `make check-fast`, formatting, vet, lint and the Analytics dependency boundary |
