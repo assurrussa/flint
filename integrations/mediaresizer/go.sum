@@ -6,8 +6,8 @@ github.com/Masterminds/squirrel v1.5.4 h1:uUcX/aBc8O7Fg9kaISIUsHXdKuqehiXAMQTYX8
 github.com/Masterminds/squirrel v1.5.4/go.mod h1:NNaOrjSoIDfDA40n7sr2tPNZRfjzjA400rg+riTZj10=
 github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3 h1:CyiQY3VyH8EY9AfE7oEjA+LZ9jlj4GhVviJ/43klRZI=
 github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3/go.mod h1:DRciguS9cxNHE3UD2c+3vNvkqSwuWMPrd6v4bNEaDrk=
-github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261224074314-b6e5e189cafe h1:Yg18gGzX5d8NSt7v3HW9MkapUfvgpn+EOdveGf9Pl/Q=
-github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261224074314-b6e5e189cafe/go.mod h1:A1DCXqw1hKwj1k3bppdcpyLTOrUH05I66UzUjqBtZOY=
+github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261224135535-89288b057391 h1:drMn0K8+MwLWlGmjSADDuJaToXL4xPWyuVE+cVFbDI8=
+github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261224135535-89288b057391/go.mod h1:CVVtWyy2KwGaYFZY2/cVZ9lrd2ccfHDuAWdX5tiUa40=
 github.com/assurrussa/gocache v0.2.2 h1:Ca2Q+rjoxpEMjKtxpBNvo7U7y0beW3JjUgXCO38DjGE=
 github.com/assurrussa/gocache v0.2.2/go.mod h1:2phNxsjBMsJ8l9pu04tuhAKEOOVR2ZmU799DLgQZEo8=
 github.com/assurrussa/godi v0.11.1 h1:ac/uoKntM+iOqBIV3uYIEwj+f7mKNOKZFmFfGXDOb8U=

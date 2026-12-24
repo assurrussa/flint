@@ -6,7 +6,7 @@ require (
 	github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3
 	github.com/assurrussa/flint/integrations/analytics v0.0.0
 	github.com/assurrussa/flint/integrations/authhub v0.0.0
-	github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261224074314-b6e5e189cafe
+	github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261224135535-89288b057391
 	github.com/assurrussa/flint/integrations/locks v0.0.0
 	github.com/assurrussa/flint/integrations/mcp v0.0.0
 	github.com/assurrussa/flint/integrations/mediaresizer v0.0.0
