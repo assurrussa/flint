@@ -21,16 +21,16 @@ API, протокол TUS или SDK сторонних сервисов. Все
 ## Установка согласованных версий
 
 Устанавливайте ядро, ассеты и только нужные адаптеры из одного канала релизов
-(предрелизный кандидат `v1.0.0-rc.3` для `flint` и `flint-assets`,
-`v0.1.0-rc.3` для всех адаптеров; опубликованные ранее теги `v1.0.0-rc.1` /
+(предрелизный кандидат `v1.0.0-rc.4` для `flint` и `flint-assets`,
+`v0.1.0-rc.4` для всех адаптеров; опубликованные ранее теги `v1.0.0-rc.1` /
 `v0.1.0-rc.1` для `analytics`, `gouploads`, `mcp` и `mediaresizer` относятся к
 предыдущей линейке на Laravel Go `v0.4.0`):
 
 ```sh
-go get github.com/assurrussa/flint@v1.0.0-rc.3
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
-go get github.com/assurrussa/flint/integrations/oidc@v0.1.0-rc.3
-go get github.com/assurrussa/flint/integrations/locks@v0.1.0-rc.3
+go get github.com/assurrussa/flint@v1.0.0-rc.4
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
+go get github.com/assurrussa/flint/integrations/oidc@v0.1.0-rc.4
+go get github.com/assurrussa/flint/integrations/locks@v0.1.0-rc.4
 go mod tidy
 ```
 

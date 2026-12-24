@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Build and test this version (e.g. v1.0.0-rc.3)
+        description: Build and test this version (e.g. v1.0.0-rc.4)
         required: true
         type: string
 

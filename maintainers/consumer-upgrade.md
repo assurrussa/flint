@@ -101,7 +101,7 @@ Use a local Docker daemon with the images `postgres:17-alpine` and
 `mysql:8.4` already available. The [matrix](../scripts/upgrade_matrix.py)
 builds the shop above from two trusted commits. It defaults to `HEAD` and
 the most recent stable version listed in [versions.json](../testdata/release/versions.json).
-Before the first stable release, its default source is `d8ec20ff`. Commit the candidate first. The source
+Before the first stable release, its default source is `55403faf`. Commit the candidate first. The source
 revision needs the directory fixture, section editor and queued CSV export.
 The target needs strict diagnostics. Mixed SDK fixtures are rejected.
 

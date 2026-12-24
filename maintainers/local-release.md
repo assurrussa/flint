@@ -8,7 +8,7 @@ workflow stay independent.
 ## Build or verify without credentials
 
 For a local preview, install the UI dependencies and run
-`make release-build VERSION=1.0.0-rc.3`. This builds the clients, packs the
+`make release-build VERSION=1.0.0-rc.4`. This builds the clients, packs the
 four SDKs and tests the generated Go module. The preview requires no release
 credentials. Use [the complete verification procedure](releasing.md#before-a-tag)
 for release acceptance.
@@ -20,7 +20,7 @@ Set `REPORT` to the absolute path of the retained `report.json`. Inspect the
 candidate patches and verify the local inputs again without publishing.
 
 ```sh
-python3 -B scripts/local_release.py --version 1.0.0-rc.3 --report "$REPORT"
+python3 -B scripts/local_release.py --version 1.0.0-rc.4 --report "$REPORT"
 ```
 
 This checks the release evidence and snapshots the four reviewed archives
@@ -100,7 +100,7 @@ The following command writes public, immutable versions. Check the version,
 commit, remote permissions and intended npm channel before running it.
 
 ```sh
-make release-publish VERSION=1.0.0-rc.3 REPORT="$REPORT"
+make release-publish VERSION=1.0.0-rc.4 REPORT="$REPORT"
 ```
 
 The publisher recreates the dependency-only commits in a temporary clone.

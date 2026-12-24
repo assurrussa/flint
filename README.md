@@ -21,10 +21,10 @@ full feature and SDK parity. Prebuilt client bundles live in the
 zero-dependency `github.com/assurrussa/flint-assets` module so Go-only apps need
 no Node.js build.
 
-[Install Flint `v1.0.0-rc.3`](docs/installation.md#install-the-go-module) (current
+[Install Flint `v1.0.0-rc.4`](docs/installation.md#install-the-go-module) (current
 pre-release candidate) and add only the
 [optional adapters](docs/integrations.md#install-matching-versions) you need on
-`v0.1.0-rc.3`.
+`v0.1.0-rc.4`.
 
 | Your starting point | First step |
 | --- | --- |

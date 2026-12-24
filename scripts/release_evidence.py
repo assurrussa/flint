@@ -20,7 +20,7 @@ from upgrade_mcp import RC1
 
 MODULE = 'github.com/assurrussa/flint'
 CLIENTS = ('react', 'vue')
-PACKAGE_BASE = 'd8ec20ff82e08480625ce901be523b3de6eb26ff'
+PACKAGE_BASE = '55403faf2502c190347a3505bf0b5061d00107b3'
 LEGACY_SSO_BASE = '67f059812fed4ba8ff5fe4c2297b46d6592c59cc'
 ARCHIVES = {f'@assurrussa/flint-{client}{suffix}': f'ui/sdk/flint-{client}{suffix}.tgz'
             for client in CLIENTS for suffix in ('', '-components')}
