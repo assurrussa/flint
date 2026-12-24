@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### AuthMail
 
-`func AuthMail(baseURL string, projectKey string, from string) (flint.AuthMailSender, error)` · [Source](../../integrations/notifyhub/authmail.go#L24)
+`func AuthMail(baseURL string, projectKey string, from string) (authmail.Sender, error)` · [Source](../../integrations/notifyhub/authmail.go#L24)
 
 AuthMail hands rendered authentication email to NotifyHub's encrypted delivery queue. Keep the configured site and sender stable while Flint has pending mail.
 

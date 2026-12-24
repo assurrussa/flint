@@ -105,7 +105,7 @@ For live Starter examples, see [active filters](../docs/starter-active-filters-v
 [the optional summary](ux/orders-summary-vue.png), [a product editor](../docs/starter-product-drawer-react.png)
 and [selective restore](../docs/starter-history-restore-mobile.png).
 
-In the [component gallery](../docs/component-gallery.md), click the label in **Checkbox**
+In the [component gallery](../docs/ui-components.md), click the label in **Checkbox**
 and **Badge**. The box and its text should stay vertically centered with an 8 px
 gap. Compare **Checkbox** in React [before](ux/gallery-react-checkbox-1440-before.png)
 and [after](ux/gallery-react-checkbox-1440-after.png), and **Badge** in Vue

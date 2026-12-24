@@ -9,7 +9,7 @@ users, domain models, record scopes, database transactions and access policies.
 ## Follow a request through the panel
 
 1. **Boot and registration.** The host boots Laravel Go with its selected
-   [modules](modules.md). Flint validates route prefixes, required client pages
+   [modules](modules-and-slots.md). Flint validates route prefixes, required client pages
    and module dependencies at startup (while letting Artisan CLI commands run
    without a prebuilt frontend bundle).
 2. **Authentication and admission.** Laravel resolves the session and Flint
@@ -19,7 +19,7 @@ users, domain models, record scopes, database transactions and access policies.
    form or JSON response, and the shared Inertia shell injects only authorized
    navigation, breadcrumbs and slot props.
 4. **Writes.** Custom mutations flow through your own Laravel routes, where the
-   [host request](requests.md) validates input before calling a domain use case.
+   [host request](authorization.md) validates input before calling a domain use case.
    Registered CRUD resources execute through Flint's model adapter inside one
    native Laravel transaction.
 5. **Client parity.** React 19 and Vue 3.5 consume the exact same server
@@ -27,7 +27,7 @@ users, domain models, record scopes, database transactions and access policies.
    without deleting stored database tables or settings.
 
 For a concrete end-to-end walkthrough, trace a post from the
-[grid and editor](standalone-forms.md) to the
+[grid and editor](forms.md) to the
 [application transaction](../examples/starter/posts/usecases.go). Both custom
 handlers and model-backed screens coexist cleanly inside the same shell.
 
@@ -106,13 +106,13 @@ An absent, trashed or out-of-scope row returns `resource.ErrNotFound`.
 Treat Go callers as trusted host code. `Records().List` can include storage keys
 and values intended for different screens. The [MCP module](mcp.md) compiles
 separate scalar projections from the registered model bindings. `ext.MCP(panel).Open`
-binds a reader to a personal key. For [Remote MCP](remote-mcp.md),
+binds a reader to a personal key. For [Remote MCP](mcp.md),
 `ext.MCP(panel).OpenRemote` binds one HTTP request to a verified OAuth identity and
 the employee's grant. Each call intersects the grant with the running
 declarations, checks current access on the writer and applies the model's
 row scope. Registering a model alone grants no external access.
 
-Both transports can prepare [proposals](remote-mcp.md#propose-a-change)
+Both transports can prepare [proposals](mcp.md#propose-a-change)
 under explicit permissions. The encrypted proposal belongs to its original
 key or remote grant. Only the granting employee can decide in a panel
 session. Approval rechecks access and the proposed values under lock and

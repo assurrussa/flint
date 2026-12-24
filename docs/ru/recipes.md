@@ -46,7 +46,7 @@ func BillingOrderExtras() flint.Module {
 ## 3. Отдельная бизнес-БД (`Resource.Connection`)
 
 Когда бизнес-таблицы каталога или биллинга лежат в отдельной базе данных, а
-учётные записи администраторов, сессии и роли `flint.Access` — в базе
+учётные записи администраторов, сессии и роли `access.Module` — в базе
 приложения, задайте `Connection` прямо на ресурсе:
 
 ```go
@@ -65,11 +65,11 @@ res := flint.Resource[Order]{
 - Обычные операции CRUD, валидация, связи (`BelongsTo`, `BelongsToMany`,
   `MorphToSelect`), `SoftDelete` / `ForceDelete`, `History` и синхронный
   импорт выполняются в одной транзакции на `catalogDB`.
-- Сессии, таблица ролей `flint.Access` и фоновые очереди остаются на основном
+- Сессии, таблица ролей `access.Module` и фоновые очереди остаются на основном
   подключении приложения; межбазовой атомарности между разными БД нет.
 - Если на ресурсе включён `History`, выполните `journal.Migrations()` и на
-  `catalogDB`, а в `flint.AuditLogFrom(...)` добавьте отдельный `flint.AuditSource`
+  `catalogDB`, а в `flint.AuditLogFrom(...)` добавьте отдельный `history.AuditSource`
   для чтения журнала из бизнес-БД.
 
-Дополнительные сценарии — в [Two hosts, one back office (EN)](../backoffice.md),
-[Sharing extensions (EN)](../catalog-package.md) и [Recipes (EN)](../recipes.md).
+Дополнительные сценарии — в [Two hosts, one back office (EN)](../recipes.md),
+[Sharing extensions (EN)](../modules-and-slots.md) и [Recipes (EN)](../recipes.md).

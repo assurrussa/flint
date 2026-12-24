@@ -51,7 +51,7 @@ func reports() flint.Module {
                 Child("sales", "sales.today", "Today"),
             flint.Get("/period", period).API(),
         ).Policy(viewSales),
-        Widgets: []flint.DashboardWidget{
+        Widgets: []dashboard.Widget{
             dashboard.Actions("shortcuts", "Quick links").Items(
                 dashboard.Link("sales", "Sales"),
             ),
@@ -118,7 +118,7 @@ individual records in the handler, including the JSON endpoint.
 
 Read parameters with `r.PathInt("id")`, validate the request and invoke
 your own use case. HTTP verbs select handlers. The application decides what
-each operation does. See [the complete posts module](standalone-forms.md).
+each operation does. See [the complete posts module](forms.md).
 
 ## Generate URLs
 

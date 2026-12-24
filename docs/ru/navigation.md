@@ -63,4 +63,4 @@ flint.GetGrid("/invoices", listInvoices).WithNavigation(flint.Navigation{
 ## Быстрые ссылки в шапке
 
 Чтобы закрепить отфильтрованный список или важный раздел в верхней панели,
-используйте `Module.HeaderLinks` ([подробнее в английском гайде](../header-links.md)).
+используйте `Module.HeaderLinks` ([подробнее в английском гайде](../modules-and-slots.md)).

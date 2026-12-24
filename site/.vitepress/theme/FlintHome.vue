@@ -14,7 +14,7 @@ const views = computed(() => isRu.value ? [
   { label: 'Минимальная панель', image: 'host-dashboard-react', alt: 'Встроенный дашборд React с одной страницей и ссылкой на сайт хоста', path: '/ru/docs/first-panel' },
 ] : [
   { label: 'Starter', image: 'starter-dashboard-react', alt: 'React dashboard with order counts, quick actions and recent orders', path: '/examples/starter/' },
-  { label: 'My posts', image: 'starter-host-posts-vue', alt: 'Vue post list with edit and trash actions rendered from Go', path: '/docs/standalone-forms' },
+  { label: 'My posts', image: 'starter-host-posts-vue', alt: 'Vue post list with edit and trash actions rendered from Go', path: '/docs/forms' },
   { label: 'Minimal panel', image: 'host-dashboard-react', alt: 'Embedded React dashboard with a single About page and a link to the host application', path: '/docs/first-panel' },
 ])
 
@@ -55,7 +55,7 @@ const paths = computed(() => isRu.value ? [
   },
   {
     title: 'Build a screen in Go',
-    path: '/docs/standalone-forms',
+    path: '/docs/forms',
     description: 'List and edit posts with DataGrid and Form. Keep validation and writes in your own handlers.',
     icon: 'm8 6-6 6 6 6 M16 6l6 6-6 6 M14 4l-4 16',
   },
@@ -74,9 +74,9 @@ const topics = computed(() => isRu.value ? [
 ] : [
   ['Routing and menus', '/docs/routing'],
   ['Roles and permissions', '/docs/access'],
-  ['Dashboards and search', '/docs/dashboard'],
+  ['Dashboards and search', '/docs/ui-components'],
   ['Model resources', '/docs/resources'],
-  ['Interactive React and Vue example', '/docs/components#try-a-draft-list'],
+  ['Interactive React and Vue example', '/docs/ui-components#try-a-draft-list'],
   ['Console commands', '/docs/cli'],
   ['Go packages', '/reference/packages'],
   ['Client SDK', '/docs/sdk'],

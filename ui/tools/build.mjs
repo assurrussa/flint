@@ -484,7 +484,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
                 name: 'richtext-tiptap',
                 // The React/Vue shells, upload adapter and labels are used by
                 // ordinary forms. Only group the dynamically mounted engines here.
-                test: /@tiptap|prosemirror|\/shared\/(?:richText(?!(?:Upload|FormattingLabels)\.(?:ts|js)$)[^/]*|htmlEditor|editHistory)\.(?:ts|js)$/,
+                test: /@tiptap|prosemirror|\/shared\/(?:richText(?!(?:Upload|FormattingLabels|Links)\.(?:ts|js)$)[^/]*|htmlEditor|editHistory)\.(?:ts|js)$/,
                 priority: 40,
               },
               {

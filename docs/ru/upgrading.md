@@ -45,11 +45,17 @@ go mod verify
 
 - **Laravel Go v0.5.0:** поддержка `go.laravel.com/lang` (`lang/*.json`) и
   адаптеров AI SDK (`ai.LaravelAgent`, `ai.LaravelPrompt`).
-- **Единый `flint.Resource[T]`, корневые алиасы и разделение MCP:** опции модели
-  задаются прямо в `flint.Resource[T]`; базовые типы (`flint.ResourceOperation`,
-  `flint.OpList`..`flint.OpForceDelete`, `flint.AllRows`, `flint.ErrForbidden`,
-  `flint.Presentation`, `flint.Choice`, `flint.Badge`, `flint.ProfileRole`)
-  реэкспортированы в корень `flint`. Пакет `github.com/assurrussa/flint/mcp`
+- **Модульная декомпозиция корневого пакета (RC.4):** доменные модули вынесены
+  в отдельные подпакеты без циклов импортов: `access` (`Module`, `Config`,
+  `Preview`, `Policies`, `ScopeRef`), `adminauth` (`Module`, `Config`,
+  `SecurityConfig`, `SSOProvider`), `profile` (`Module`, `StaffModule`,
+  `FieldsFromForm`), `operations` (`Module`, `Config`, `Export`, `Import`,
+  `ExportFile`), `history` (`AuditModule`, `For`, `AuditSource`), `inbox`
+  (`Module`, `Preferences`, `Message`, `Kind`), `monitor` (`Queues`,
+  `QueueTarget`, `Workflows`, `ModelFields`), `dashboard` (`Widget`,
+  `CountModel`, `SumModel`, `AvgModel`, `TrendCount`, `TrendSum`), `authmail`.
+- **Единый `flint.Resource[T]` и разделение MCP:** опции модели
+  задаются прямо в `flint.Resource[T]` (без `ModelOptions`). Пакет `github.com/assurrussa/flint/mcp`
   содержит публичные проекции, контракты и типы `mcp.Developer*`, а
   `github.com/assurrussa/flint/integrations/mcp` (`v0.1.0-rc.3`) — опциональный
   stdio/Remote OAuth 2.1 сервер.
@@ -63,17 +69,17 @@ go mod verify
 - **Вынесенные интеграции:** `authhub`, `notifyhub`, `oidc` и `locks`
   импортируются из `github.com/assurrussa/flint/integrations/<name>`.
 - **Именованные поля структур:** используйте литералы с именованными полями для `flint.Config`,
-  `flint.Resource[T]`, `flint.ModelOptions[T]`, `flint.Grid`, `flint.GridAction`,
-  `flint.IndependentAuthConfig`, `resource.Mutation`, `resource.GridPresentation`
+  `flint.Resource[T]`, `flint.Grid`, `flint.GridAction`,
+  `adminauth.Config`, `resource.Mutation`, `resource.GridPresentation`
   и `resource.GridFilterLinks`.
 
 ### Вызовы монитора процессов
 
-В RC.3 у `flint.WorkflowMonitorConfig` удалены методы `List`, `Detail` и
+В RC.3 у `monitor.WorkflowConfig` удалены методы `List`, `Detail` и
 `Summary`. Обновите и вызовы с выводом типа результата через `:=`.
 Внутренние функции Flint недоступны внешнему Go-приложению.
 
-Для интерфейса оператора зарегистрируйте [`flint.WorkflowMonitor(cfg)`](monitoring-and-observability.md)
+Для интерфейса оператора зарегистрируйте [`monitor.Workflows(cfg)`](monitoring-and-observability.md)
 вместе с Access. Включайте `DefaultJournalSummary` только для встроенного
 SQL-журнала без префикса таблиц и без `AllowRun`.
 
@@ -89,9 +95,9 @@ SQL-журнала без префикса таблиц и без `AllowRun`.
 
 <!-- source: testdata/docs/guides/workflow.go | func WorkflowTotal -->
 ```go
-func WorkflowTotal(ctx context.Context, cfg flint.WorkflowMonitorConfig, journal *db.DB, name string, from, through time.Time) (int, error) {
+func WorkflowTotal(ctx context.Context, cfg monitor.WorkflowConfig, journal *db.DB, name string, from, through time.Time) (int, error) {
     if _, ok := cfg.Scenarios[name]; !ok || !cfg.DefaultJournalSummary || cfg.AllowRun != nil {
-        return 0, flint.ErrAccessDenied
+        return 0, access.ErrDenied
     }
     q := db.Table("workflow_runs").On(journal.Writer()).
         WhereEq("workflow", name).WhereGe("created_at", from).WhereLe("created_at", through)

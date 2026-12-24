@@ -42,7 +42,7 @@ func authorizeStaff(ctx context.Context, principal flint.Principal) error {
 
 ## Разграничение ошибок 403 и 503
 
-- Верните `resource.ErrForbidden` (или `flint.ErrAccessDenied`), чтобы явно
+- Верните `resource.ErrForbidden` (или `access.ErrDenied`), чтобы явно
   отказать пользователю (HTTP 403).
 - Если справочник пользователей или база прав временно недоступны, верните
   реальную ошибку — Flint вернёт HTTP 503 (или 500) и **никогда** не пропустит

@@ -5,6 +5,13 @@ and Laravel Go `v0.5.0`; the earlier published release tag is
 [`v1.0.0-rc.1`](https://github.com/assurrussa/flint/releases/tag/v1.0.0-rc.1)
 for Laravel Go `v0.4.0`). Choose the track that matches your project.
 
+| Component | Tested version |
+| --- | --- |
+| Go | `1.27.5` |
+| Laravel Go (`go.laravel.com`) | `v0.5.0` |
+| Node.js (for custom clients) | `24` |
+| Vite (for custom clients) | `8` (`^8.0.0`) |
+
 | Goal | What you need |
 | --- | --- |
 | [5-minute Quickstart (new app, SQLite)](#new-project-without-a-site-login) | Git and Go (no Node.js or external database required) |
@@ -144,6 +151,7 @@ import (
     "app/bootstrap"
 
     "github.com/assurrussa/flint"
+    "github.com/assurrussa/flint/adminauth"
     flintreact "github.com/assurrussa/flint-assets/react"
     flintvue "github.com/assurrussa/flint-assets/vue"
 )
@@ -158,7 +166,7 @@ func main() {
         Client:   client,
         ClientFS: assets,
         BasePath: os.Getenv("FLINT_BASE_PATH"),
-    }, flint.IndependentAuth(), flint.Dashboard())
+    }, adminauth.Module(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {
         log.Fatal(err)
     }
@@ -194,7 +202,7 @@ without building Node assets.
 
 Install [Flint and `flint-assets`](#install-the-go-module) in your existing
 Laravel Go module. Keep your site's login form, session guard and routes. Omit
-`flint.IndependentAuth()`, pass your login route and staff admission policy to
+`adminauth.Module()`, pass your login route and staff admission policy to
 `flint.Config`, and call `panel.Run(bootstrap.Options())`:
 
 ```go
@@ -232,7 +240,7 @@ Next, [add your first section](host-application.md#declare-a-section-once) or
 | The browser opens a missing `/login` | Default `LoginURL` is still active. | Set `LoginURL` to your site's login route and retry in a private window. |
 | No client assets configured at startup | `Config.ClientFS` is nil outside a Flint checkout. | Set `ClientFS: flintreact.FS()` (or `flintvue.FS()`) from `github.com/assurrussa/flint-assets`. |
 | Signed-in employee sees 403 | Staff policy rejected the principal or a resource permission is missing. | Inspect `Namespace`, `Subject` and your staff policy or role grants. |
-| `flint:admin:create is unavailable` | The host owns login (`IndependentAuth` is off). | Sign in through your site login, or enable `flint.IndependentAuth()` and migrate. |
+| `flint:admin:create is unavailable` | The host owns login (`IndependentAuth` is off). | Sign in through your site login, or enable `adminauth.Module()` and migrate. |
 | `flint:admin:create` missing from `go run . list` | Panel package is not registered in `laravel.Options`. | Register `panel` via `panel.Run(...)` or `options.Packages`. |
 | Custom client fails at startup | Missing page or editor capability in `flint-manifest.json`. | [Update the npm SDK and rebuild](#match-a-custom-client-to-the-registered-resources), then run `go run . flint:doctor --json`. |
 
@@ -326,7 +334,7 @@ your application calls `app.Serve` directly, see
 Share directory lookups [within one request](access.md#measure-list-policies)
 while checking each record's access independently. For large tables, check your
 composite index prefixes with `go run . flint:doctor --index-prefix=...` and
-choose [cursor pagination](datagrid.md#pagination) when deep offset scans grow slow.
+choose [cursor pagination](datagrid-advanced.md#pagination) when deep offset scans grow slow.
 
 ## Add products to the same panel
 

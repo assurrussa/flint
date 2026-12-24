@@ -131,7 +131,7 @@ for (const file of pages) {
       return {
         id: item.id, title: item.title, query: item.lookup ?? item.en, language: lookupLanguage,
         en: item.en, ru: item.ru,
-        guide: chapters.get(guide).title, url: route(guide) + (item.section ? '#' + item.section : ''),
+        guide: chapters.get(guide)?.title || guide, url: route(guide) + (item.section ? '#' + item.section : ''),
       }
     })
   }
@@ -156,9 +156,85 @@ for (const file of ru.pages) {
     outline: [2, 3],
     editLink: false,
   }
+  if (text.includes('<!-- demo: context7 -->')) {
+    front.questions = JSON.parse(read('testdata/docs/context7.json')).map(item => {
+      const guide = item.from[0]
+      const ruGuide = guide.startsWith('docs/') ? 'docs/ru/' + guide.slice('docs/'.length) : null
+      const useRu = ruGuide && ru.pages.has(ruGuide)
+      const { exampleLanguage = 'Go', lookupLanguage = exampleLanguage } = item
+      return {
+        id: item.id, title: item.title, query: item.lookup ?? item.en, language: lookupLanguage,
+        en: item.en, ru: item.ru,
+        guide: (useRu ? ruChapters.get(ruGuide)?.title : chapters.get(guide)?.title) || guide,
+        url: useRu ? route(ruGuide) : (route(guide) + (item.section ? '#' + item.section : '')),
+      }
+    })
+  }
   save(work + url + (url.endsWith('/') ? 'index' : '') + '.md', '---\n' + JSON.stringify(front) + '\n---\n\n' + transform(file, text, doc, false))
   save(assets + '/markdown/' + file, raw)
   ruRoutes.push({ file, url, title: doc.headings[0].text, headings: doc.headings.map(h => h.id) })
+}
+
+const legacyRedirects = {
+  accessibility: 'docs/ui-components',
+  'admin-invitations': 'docs/admin-invitations-and-profiles',
+  backoffice: 'docs/recipes',
+  'batch-edit': 'docs/actions-and-data',
+  'catalog-package': 'docs/modules-and-slots',
+  'command-editor': 'docs/actions-and-data',
+  'component-gallery': 'docs/ui-components',
+  components: 'docs/ui-components',
+  dashboard: 'docs/ui-components',
+  datagrid: 'docs/datagrid-advanced',
+  'datagrid-resource-map': 'docs/resources',
+  'developer-mcp': 'docs/mcp',
+  extensions: 'docs/modules-and-slots',
+  gallery: 'docs/files-and-richtext',
+  'header-links': 'docs/modules-and-slots',
+  'laravel-services': 'docs/background-operations',
+  modules: 'docs/modules-and-slots',
+  'native-scopes': 'docs/fields-and-files',
+  'navigation-dashboard': 'docs/navigation',
+  'notification-center': 'docs/background-operations',
+  'notification-preferences': 'docs/background-operations',
+  observability: 'docs/monitoring-and-observability',
+  otp: 'docs/admin-invitations-and-profiles',
+  precognition: 'docs/reactive-and-precognition',
+  'queue-monitor': 'docs/monitoring-and-observability',
+  'reactive-forms': 'docs/reactive-and-precognition',
+  'relation-forms': 'docs/relations',
+  'relation-manager': 'docs/relations',
+  'remote-mcp': 'docs/mcp',
+  requests: 'docs/authorization',
+  'resource-actions': 'docs/actions-and-data',
+  'resource-export': 'docs/actions-and-data',
+  'resource-fields': 'docs/fields-and-files',
+  'resource-files': 'docs/files-and-richtext',
+  'resource-history': 'docs/actions-and-data',
+  'resource-import': 'docs/actions-and-data',
+  'resource-links': 'docs/fields-and-files',
+  'resource-modules': 'docs/resources',
+  'rich-text': 'docs/files-and-richtext',
+  'staff-profiles': 'docs/admin-invitations-and-profiles',
+  'standalone-forms': 'docs/forms',
+  translations: 'docs/fields-and-files',
+  'tree-picker': 'docs/relations',
+  'workflow-monitor': 'docs/monitoring-and-observability',
+  workspace: 'docs/datagrid-advanced',
+}
+for (const [oldSlug, targetPath] of Object.entries(legacyRedirects)) {
+  if (pages.has('docs/' + oldSlug + '.md')) continue
+  const dest = base + targetPath
+  const html = [
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">',
+    '<title>Redirecting…</title>',
+    '<link rel="canonical" href="' + origin + dest + '">',
+    '<meta http-equiv="refresh" content="0; url=' + dest + '">',
+    '<script>location.replace(' + JSON.stringify(dest) + ' + (location.hash || ""))</script>',
+    '</head><body><p>Redirecting to <a href="' + dest + '">' + dest + '</a>…</p></body></html>',
+  ].join('')
+  save(assets + '/docs/' + oldSlug + '.html', html)
+  save(assets + '/docs/' + oldSlug + '/index.html', html)
 }
 
 for (const image of images) copy(image, join(assets, image))
@@ -204,6 +280,8 @@ const ruSidebar = ruRoutes.length ? [
 const manifest = {
   channel, versions, here, base, ref, installation, shortVersion, goVersion, laravelVersion, prerelease,
   intro, ruIntro, sidebar, ruSidebar, routes, ruRoutes, localeHomes,
+  enPaths: routes.map(r => r.url),
+  ruPaths: ruRoutes.map(r => r.url),
 }
 save('.work/manifest.json', JSON.stringify(manifest))
 save(assets + '/manual.json', JSON.stringify({

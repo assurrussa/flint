@@ -45,7 +45,7 @@ reactive := []flint.Reaction[Collection]{
 Для древовидных справочников (категории, подразделения) используйте
 `fields.Tree` с опциями `fields.TreeLeafOnly()`, `fields.TreeMaxDepth(4)`,
 `fields.TreeOrderBy("name")` и `fields.TreeSearchColumn("name")` — подробнее в
-[английском гайде Tree Picker](../tree-picker.md).
+[английском гайде Tree Picker](../relations.md).
 
 ## Связь `BelongsToMany` с редактируемыми `PivotFields`
 
@@ -100,6 +100,24 @@ go run . flint:make:relation-manager OrderItems --relation items --target order-
 
 ## Полиморфный селектор (`flint.MorphToSelect`)
 
+### Декларативные агрегаты связей
+
+Объявляйте поля только для чтения на модели через тег `model` — Flint
+автоматически добавит подзапросы `WithCount`, `WithExists`, `WithSum`,
+`WithAvg`, `WithMin` и `WithMax` в выборку:
+
+```go
+type Order struct {
+    ItemsCount int      `model:"count=items"`
+    HasPaid    bool     `model:"exists=payments"`
+    TotalSpent *float64 `model:"sum=orders.total"`
+}
+```
+
+Агрегатные поля строго read-only (нельзя включать `Editable`, `Sortable`,
+`Filterable`, `Searchable`) и подчиняются `AuthorizeFields` /
+`AuthorizeRecordFields`.
+
 Когда модель ссылается на разные типы сущностей через пару колонок
 `*_type` / `*_id` (`model:"morph_to,..."`), объявите составной селектор
 `flint.MorphToSelect` с допустимыми целями `flint.MorphOption`:
@@ -117,5 +135,5 @@ commentable := flint.MorphToSelect[Comment](
 
 При сохранении сервер в рамках транзакции на `Connection` ресурса проверяет, что
 пара `(morph_type, morph_id)` входит в белый список `targets` и удовлетворяет
-`scope` целевой модели. Подробнее — в [Relationships](../relation-forms.md) и
-[Relation managers](../relation-manager.md).
+`scope` целевой модели. Подробнее — в [Relationships](../relations.md) и
+[Relation managers](../relations.md).

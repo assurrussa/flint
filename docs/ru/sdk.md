@@ -42,13 +42,13 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
 Оба пакета `@assurrussa/flint-{react,vue}-components` предоставляют 4 subpath-точки
 входа, не зависящие от Inertia и ядра панели:
 
-- `@assurrussa/flint-react-components/ui` (или `vue`): 27 UI-примитивов и
-  компонентов раскладки (`Alert`, `Badge`, `Button`, `Card`, `Chart`, `Checkbox`,
+- `@assurrussa/flint-react-components/ui` (или `vue`): UI-примитивы и
+  компоненты раскладки (`Alert`, `Badge`, `Button`, `Card`, `Chart`, `Checkbox`,
   `ChoicePicker`, `Columns`, `DescriptionList`, `Drawer`, `DropdownMenu`,
   `EmptyState`, `FormField`, `Icon`, `IconButton`, `Input`, `MetricCard`,
-  `Modal`, `Panel`, `Popover`, `Rating`, `Select`, `Skeleton`, `Stack`, `Tabs`,
-  `Tooltip`, `TreePicker`), открытые SVG-иконки (`registerIcons`) и автономные
-  хелперы `notify` (с поддержкой кнопки **Undo**) / `confirmAction`.
+  `Modal`, `Panel`, `Popover`, `Rating`, `RowActions`, `Select`, `Skeleton`,
+  `Stack`, `Tabs`, `Tooltip`, `TreePicker`), тип `RowActionsProps`, открытые
+  SVG-иконки (`registerIcons`) и автономные хелперы `notify` / `confirmAction`.
 - В основных SDK `@assurrussa/flint-{react,vue}` дополнительно доступны
   `FieldRenderer`, богатые редакторы (`MarkdownEditor`, `CodeEditor`,
   `ColorField`, `TagsField`, `KeyValueField`, `JSONRepeaterField`),
@@ -108,4 +108,4 @@ npm run build
 [React SDK](../../reference/sdk/react.md) и [Vue SDK](../../reference/sdk/vue.md),
 подробный гид по примитивам и кастомным ячейкам — в
 [UI-компонентах и ячейках](ui-components.md), а интерактивные примеры — в
-[галерее компонентов](../component-gallery.md).
+[галерее компонентов](../ui-components.md).

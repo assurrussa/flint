@@ -23,11 +23,32 @@
 
 | Задача | API | Когда использовать |
 | --- | --- | --- |
-| Встроенные аккаунты и RBAC | `flint.IndependentAuth`, `flint.Access`, `flint.RolePreview` | Отдельная аутентификация сотрудников, матрица ролей и безопасный предпросмотр роли. |
+| Встроенные аккаунты и RBAC | `adminauth.Module`, `access.Module`, `access.Preview` | Отдельная аутентификация сотрудников, матрица ролей и безопасный предпросмотр роли. |
 | Фоновые операции и история | `panel.Operations()`, `panel.History()`, `panel.Auth()` | Постановка экспортов в очередь, чтение версий/диффов/аудита и диагностика независимой аутентификации. |
 | Оформление и уведомления | `panel.Appearance()`, `panel.Inbox()` | Программная смена палитры проекта (`*appearance.ConflictError`) и доставка уведомлений в личный центр. |
 | Управление ролями из Go | `panel.Access()` | Проверка разрешений и программное создание/назначение ролей RCU. |
 | Опциональные интеграции | `integrations/*` (аналитика, загрузки, блокировки, MCP, OIDC) | Распределённые блокировки между репликами, resumable-загрузки, SSO и MCP-адаптеры; см. [руководство по интеграциям](integrations.md). |
+
+## Модульная структура Go-пакетов
+
+Корень `github.com/assurrussa/flint` отвечает за сборку панели (`New`, `Panel`,
+`Shell`, `CRUD`, `Model`, `Resource`), маршрутизацию, автономные `Grid`/`Form`
+и хелперы Eloquent CRUD (`ModelPolicy`, `AuthorizeOperations`, `ValidateForm`,
+`ValidatePatchForm`, `ValidateRules`, `ValidatePatchRules`, `DeleteDenied`,
+`ModeFullPage`). Доменные модули вынесены в отдельные подпакеты без циклов
+импортов:
+
+| Подпакет | Основные точки входа |
+| --- | --- |
+| `github.com/assurrussa/flint/access` | `access.Module`, `access.Config`, `access.Preview`, `access.Policies`, `access.ScopeRef` |
+| `github.com/assurrussa/flint/adminauth` | `adminauth.Module`, `adminauth.Config`, `adminauth.SecurityConfig`, `adminauth.MFARequired` |
+| `github.com/assurrussa/flint/profile` | `profile.Module`, `profile.StaffModule`, `profile.FieldsFromForm`, `profile.SectionFromForm` |
+| `github.com/assurrussa/flint/operations` | `operations.Module`, `operations.Config`, `operations.Export`, `operations.Import`, `operations.ExportFile` |
+| `github.com/assurrussa/flint/history` | `history.AuditModule`, `history.For`, `history.AuditSource` |
+| `github.com/assurrussa/flint/inbox` | `inbox.Module`, `inbox.Preferences`, `inbox.Message`, `inbox.Kind` |
+| `github.com/assurrussa/flint/monitor` | `monitor.Queues`, `monitor.Workflows`, `monitor.ModelFields` |
+| `github.com/assurrussa/flint/dashboard` | `dashboard.Metric`, `dashboard.Chart`, `dashboard.CountModel`, `dashboard.SumModel`, `dashboard.AvgModel`, `dashboard.TrendCount`, `dashboard.TrendSum` |
+| `github.com/assurrussa/flint/authmail` | `authmail.FromConfig`, `authmail.Laravel`, `authmail.NewOTP` |
 
 ## Контекст приложения и личность (`Principal`)
 
@@ -35,8 +56,8 @@
 контекста через `flint.From(ctx)`. Для сокращения числа импортов корень `flint`
 реэкспортирует основные типы ресурсов (`flint.ResourceOperation`, `flint.OpList`..`flint.OpForceDelete`,
 `flint.AllRows`, `flint.ErrForbidden`, `flint.ErrNotFound`, `flint.ErrInvalidQuery`,
-`flint.Presentation`, `flint.FormLayout`, `flint.Choice`, `flint.Badge`,
-`flint.SummaryKind`, `flint.TrashedMode`). Перед вызовом любой операции
+`resource.Presentation`, `resource.FormLayout`, `resource.Choice`, `resource.Badge`,
+`resource.SummaryKind`, `resource.TrashedMode`). Перед вызовом любой операции
 привяжите подтверждённую личность (`flint.Principal`) к контексту приложения с
 помощью `flint.WithPrincipal`:
 
@@ -64,7 +85,7 @@ func productDetail(
 | Под-фасад | Уровень | Основные методы | Когда использовать |
 | --- | --- | --- | --- |
 | `panel.Records()` | Базовый | `List`, `Read`, `Count`, `Create`, `ReadForUpdate`, `Update`, `RunAction`, `RunBulkAction`, `PreviewImport`, `ApplyImport` | Чтение, создание, обновление и импорт записей CRUD-ресурсов с соблюдением `Scope`, `Authorize`, `AuthorizeFields` и ревизий. |
-| `panel.Access()` | Продвинутый | `Check`, `Evaluate`, `Read`, `Change`, `CreateRole`, `AssignRole`, `Start`, `Stop`, `WaitReady`, `Status`, `WatchChanges` | Проверка разрешений `flint.Access` в обработчиках и программное управление ролями с контролем поколения RCU. |
+| `panel.Access()` | Продвинутый | `Check`, `Evaluate`, `Read`, `Change`, `CreateRole`, `AssignRole`, `Start`, `Stop`, `WaitReady`, `Status`, `WatchChanges` | Проверка разрешений `access.Module` в обработчиках и программное управление ролями с контролем поколения RCU. |
 | `panel.Auth()` | Продвинутый | `MailReady`, `ReadySSO`, `RunMail`, `RunMailCleanup`, `SSOCallbackPath`, `SessionMiddleware`, `RealtimeIdentity`, `ReadRealtimeSession` | Диагностика почтовой очереди независимой аутентификации, SSO-провайдеров и realtime-сессий. |
 | `panel.Operations()` | Продвинутый | `QueueExport`, `OpenExport`, `List`, `Read`, `MarkRead`, `Dismiss` | Постановка фоновых экспортов в очередь, проверка прав при скачивании и управление списком операций сотрудника. |
 | `panel.Appearance()` | Продвинутый | `Read`, `Save` | Чтение и обновление палитры/оформления проекта с оптимистичной проверкой ревизии (`*appearance.ConflictError`). |
@@ -99,14 +120,14 @@ func changePalette(
 
 ## Доставка уведомлений в личный центр (`Inbox`)
 
-Если подключён модуль `flint.NotificationCenter(...)`, привяжите к контексту
+Если подключён модуль `inbox.Module(...)`, привяжите к контексту
 **получателя** и вызовите `panel.Inbox().Notify` (синхронно, участвует в
 текущей транзакции БД) или `panel.Inbox().Queue` (через очередь Laravel):
 
 ```go
 func notifyRecipient(ctx context.Context, panel *flint.Panel, recipient flint.Principal) error {
     ctx = flint.WithPrincipal(ctx, recipient)
-    return panel.Inbox().Notify(ctx, flint.InboxMessage{
+    return panel.Inbox().Notify(ctx, inbox.Message{
         IdempotencyKey: "export-monthly-orders-2026-12",
         Kind:           "export.ready",
         Title:          "Отчёт готов",

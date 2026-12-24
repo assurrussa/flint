@@ -30,7 +30,7 @@ even for disabled operations. Being listed does not grant access.
 | `flint:upgrade` | Inspect contract alignment, legacy tarball migration, and apply safe scaffold updates (`--apply`). |
 | `flint:doctor --json` | Inspect the selected client, version information, migration warnings and module inventory. |
 | `flint:doctor --strict --json` | Check required database schemas after migration. Exit code 1 indicates a failed check. |
-| `flint:doctor --fields=invoices --strict --json` | [Check the registered bindings](resource-modules.md#inspect-registered-fields) on the resource writer. Omit `--strict` for the declaration alone. |
+| `flint:doctor --fields=invoices --strict --json` | [Check the registered bindings](resources.md#inspect-registered-fields) on the resource writer. Omit `--strict` for the declaration alone. |
 | `flint:prepare-ui` | Materialize a Vite + npm SDK workspace under `flint-ui/<client>`. |
 
 An incompatible client can prevent startup. In that case run the
@@ -88,7 +88,7 @@ go run . flint:make:cell StatusBadge --client both
 | `flint:make:form NAME` | Standalone Form screen and JSON submit handler (`flint.GetForm` / `flint.RenderForm`). |
 | `flint:make:action NAME` | Typed `flint.Action` or `--form` `flint.FormAction` for `flint.Resource[T].Actions`. |
 | `flint:make:relation-manager NAME` | `flint.Related` relation manager binding a parent relation to a child resource. |
-| `flint:make:resource NAME` | Supply `--model` for an existing model. Preview with `--suggest`, then pick columns using `--fields`. Optionally [generate and check names for the editor](resource-modules.md#generate-names-for-the-editor). |
+| `flint:make:resource NAME` | Supply `--model` for an existing model. Preview with `--suggest`, then pick columns using `--fields`. Optionally [generate and check names for the editor](resources.md#generate-names-for-the-editor). |
 
 For example, create a resource for an existing Product. Substitute the
 actual import path and physical column name.
@@ -99,17 +99,17 @@ go run . flint:make:resource Product --model example.com/shop/models.Product --r
 ```
 
 The preview writes no files. The second command creates a
-[resource with read-only fields](resource-modules.md#choose-fields-from-a-model).
+[resource with read-only fields](resources.md#choose-fields-from-a-model).
 If the resource takes no arguments, the command also writes a test.
 Run `go test ./internal/panel/resources` to verify its
 default denial. Review its scope and policy before enabling access.
 Omit both flags to
 keep supplying fields and options at registration time.
 
-Use [host, RBAC or panel authorization](extensions.md#generate-a-page-or-dashboard-widget)
+Use [host, RBAC or panel authorization](modules-and-slots.md#generate-a-page-or-dashboard-widget)
 deliberately. `--auth=panel` exposes the page to every admitted user.
 Check the output directory before using `--force`, which may overwrite files.
-See [resource modules](resource-modules.md) for registration.
+See [resource modules](resources.md) for registration.
 
 ## Manage administrators
 
@@ -124,13 +124,13 @@ See [resource modules](resource-modules.md) for registration.
 | `flint:invitations:recover` | Reconciles enabled administrator invitations. Use `--isolated` with shared locks where appropriate. |
 
 See [independent login](admin-auth.md), [host bootstrap](access.md#move-an-existing-site-to-access)
-and [invitation recovery](admin-invitations.md) before changing permissions.
+and [invitation recovery](admin-invitations-and-profiles.md) before changing permissions.
 
 ## Optional adapters
 
 | Command | When to run it |
 | --- | --- |
-| `flint:mcp-dev` | A local IDE needs [application metadata](developer-mcp.md). |
+| `flint:mcp-dev` | A local IDE needs [application metadata](mcp.md). |
 | `flint:mcp` | A local client uses [authorized record tools](mcp.md). |
 | `flint:uploads:work` | [GoUploads](../integrations/gouploads/README.md) is explicitly configured for an external worker. |
 

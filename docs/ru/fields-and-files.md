@@ -69,10 +69,15 @@ filters := []crud.Filter[Order]{
 
 ## Локализация через `lang/*.json` (Laravel Go v0.5.0)
 
+Флаги `fields.CreateOnly()` и `fields.UpdateOnly()` ограничивают видимость и
+редактирование поля только операцией создания или обновления (проверка
+выполняется на сервере fail-closed). Встраиваемые Go-структуры с тегом
+`db:",embed"` мапятся по именам `<prefix>_<column>`.
+
 На Laravel Go `v0.5.0` Flint интегрируется со стандартным пакетом
 `go.laravel.com/lang`: переводы интерфейса из файлов `lang/ru.json`,
 `lang/en.json` и других локалей вашего приложения подхватываются автоматически.
 Переводы в `flint.Locale(flint.LocaleOptions{...})` позволяют задать список
 доступных языков и точечно переопределить системные подписи, а для
 мультиязычных значений колонок модели используйте `fields.Translatable()`
-([Translated resource fields](../translations.md)).
+([Translated resource fields](../fields-and-files.md)).

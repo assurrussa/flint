@@ -7,7 +7,7 @@
 
 ## Приглашения администраторов на Laravel Workflows
 
-Для независимой аутентификации (`flint.IndependentAuth`) приглашения работают
+Для независимой аутентификации (`adminauth.Module`) приглашения работают
 поверх нативных Laravel Go Workflows:
 
 - **Безопасность токена:** секретное доказательство приглашения никогда не
@@ -28,11 +28,11 @@ go run . flint:invitations:recover --isolated
 
 Чтобы сотрудник мог редактировать дополнительные поля своего профиля на
 `/admin/settings/profile`, опишите поля с помощью конструкторов `form.*` и
-передайте конвертер `flint.ProfileFieldsFromForm(...)`:
+передайте конвертер `profile.FieldsFromForm(...)`:
 
 ```go
-editor := &flint.ProfileEditor{
-    Fields: flint.ProfileFieldsFromForm(
+editor := &profile.Editor{
+    Fields: profile.FieldsFromForm(
         form.Text("job_title", "Должность").Hint("Отображается в каталоге команды."),
         form.Text("department", "Отдел"),
     ),
@@ -43,19 +43,19 @@ editor := &flint.ProfileEditor{
 ```
 
 - Для независимых аккаунтов передайте `Profile: editor` в
-  `flint.IndependentAuthConfig`.
-- Для хост-логина передайте `Editor: editor` в `flint.Profile(flint.ProfileOptions{...})`.
+  `adminauth.Config`.
+- Для хост-логина передайте `Editor: editor` в `profile.Module(profile.Options{...})`.
 - Связывайте хранение в своей таблице с парой `(principal.Namespace, principal.Subject)`;
   ID пользователя никогда не принимается из формы.
 
-## Каталог профилей сотрудников (`flint.StaffProfiles`)
+## Каталог профилей сотрудников (`profile.StaffModule`)
 
 Когда руководителю нужен отдельный справочник с дополнительными полями всех
 сотрудников (например, должность, подразделение, внутренний телефон), подключите
-модуль `flint.StaffProfiles(flint.StaffProfileOptions{...})`:
+модуль `profile.StaffModule(profile.StaffOptions{...})`:
 
-- Секции полей описываются через `flint.ProfileSectionFromForm(key, title, form.Text(...), ...)`
-  или `[]flint.ProfileSection`.
+- Секции полей описываются через `profile.SectionFromForm(key, title, form.Text(...), ...)`
+  или `[]profile.Section`.
 - Права чтения и редактирования каждого поля задаются отдельно через
   `flint.StaffFieldGrants`.
 - После успешного сохранения Flint публикует событие `flint.StaffProfileUpdated`.
@@ -76,5 +76,5 @@ editor := &flint.ProfileEditor{
    дайджесту параметров операции через `otp.Binding` — перехват кода для другой
    операции исключён.
 
-Подробности — в [Admin invitations (EN)](../admin-invitations.md),
-[Staff profiles (EN)](../staff-profiles.md) и [OTP (EN)](../otp.md).
+Подробности — в [Admin invitations (EN)](../admin-invitations-and-profiles.md),
+[Staff profiles (EN)](../admin-invitations-and-profiles.md) и [OTP (EN)](../admin-invitations-and-profiles.md).

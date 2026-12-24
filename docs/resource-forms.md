@@ -3,7 +3,7 @@
 Use `resource.Presentation` to choose the container, tabs, field groups and
 sizes independently for each action. The [starter products](../examples/starter/bootstrap/catalog.go)
 show a record in a drawer, create it in a large dialog, and group media
-in a collapsible section on the edit page. See [resource presentation](resource-fields.md#resource-presentation)
+in a collapsible section on the edit page. See [resource presentation](fields-and-files.md#resource-presentation)
 for direct links and return navigation.
 
 ## Stable URL segments
@@ -126,7 +126,7 @@ Define one keyed tab per step in `Presentation.CreateLayout.Tabs` and
 assign every create field to a tab or a section within one. Flint adds
 the final review. Omit `Wizard` to keep ordinary tabs. Edit and view
 layouts are independent. For a custom page see the
-[controlled Wizard](standalone-forms.md#control-a-wizard).
+[controlled Wizard](forms.md#control-a-wizard).
 
 - Use ordinary fields and single selections. Keep file uploads on a saved
   record. Reactive calculations, repeaters and to-many editors need the
@@ -240,7 +240,7 @@ definition.Presentation.EditLayout = &resource.FormLayout{
   computed controls, repeaters and fields that drive reactive calculations
   outside the group. Flint rejects incompatible
   declarations during registration.
-- Use either a numeric revision or [snapshot mode](relation-forms.md#edit-without-a-revision-column).
+- Use either a numeric revision or [snapshot mode](relations.md#edit-without-a-revision-column).
   Last-write-wins resources cannot opt in. A verified panel principal and
   a stable Laravel `APP_KEY` shared by all replicas are required.
 - Rebuild custom React and Vue clients with the bundled SDK. Flint checks
@@ -354,7 +354,7 @@ for the HTTP contract and working examples in both SDKs.
 
 For a standard field layout, give `SectionEditor` its section and fields.
 Pass a `save` callback to use your own endpoint. The
-[component gallery](component-gallery.md) shows a complete example in both clients.
+[component gallery](ui-components.md) shows a complete example in both clients.
 
 For a custom layout, create a separate `useSectionEditor` for each section.
 In both clients
@@ -395,14 +395,27 @@ all unsaved sections, including hidden tabs.
 
 ## Related records
 
-Add [relation tabs](relation-manager.md) through `flint.Resource[T].RelationManagers`.
+### Full-page detail view (`flint.ModeFullPage`)
+
+Set `Presentation: resource.Presentation{View: flint.ModeFullPage}` on a
+resource to render its detail screen as a dedicated Inertia page
+(`Flint/Resources/Show` at `GET /{key}/{id}/view`) instead of a drawer or
+modal dialog. Table rows navigate via `viewUrl` and preserve list query
+parameters (`KeepQuery`) on the **Back to list** link in `PageHeader`.
+
+The full-page view renders tabs, sections, `ColSpan` grids, custom
+`DisplayComponent` cells, `RelationManagers`, `Gallery` and `History` at full
+content width. If a custom `flint.resource.<key>.detail` slot is registered,
+the page renders that slot inside the standard chrome.
+
+Add [relation tabs](relations.md) through `flint.Resource[T].RelationManagers`.
 They follow the field tabs in the standard viewer and editor. On a new record,
 choose **Save and continue editing** to assign the parent an ID first.
 Each change to a collection is saved immediately. Cancelling the parent
 discards its pending form changes and keeps committed changes to the collection.
 
 For a single draft containing the parent and all its items, use a
-[repeater](reactive-forms.md#save-children-with-the-parent). A repeater key
+[repeater](reactive-and-precognition.md#save-children-with-the-parent). A repeater key
 can appear in a tab or section alongside ordinary controls.
 
 ## Conditional fields
@@ -441,7 +454,7 @@ definition.Presentation.Rules = map[string]resource.FieldRules{
 }
 ```
 
-Use [reactive fields](reactive-forms.md) to filter choices or preview a
+Use [reactive fields](reactive-and-precognition.md) to filter choices or preview a
 calculation in Go. The rules control editing. Continue to use field read
 permissions and the host's policies for disclosure and authorization.
 
@@ -514,7 +527,7 @@ An explicit connection supports ordinary create and edit, including
 `BelongsTo`, `BelongsToMany` and `DependentRelation` selectors. Their
 search, preview and membership checks use the business database. Attach
 and detach policies receive the caller's authority context. See
-[relation forms and snapshots](relation-forms.md) for examples.
+[relation forms and snapshots](relations.md) for examples.
 
 Deletion stays
 disabled until you opt in separately. Choose one of the following.
@@ -529,16 +542,16 @@ delete or restore locks the scoped record, checks its revision when configured
 and runs `AfterWrite` in the business transaction. A failed hook rolls back
 the transition. A revision column alone never enables deletion on this connection.
 
-[Batch editing](batch-edit.md), bulk updates, bulk trash and restore,
+[Batch editing](actions-and-data.md), bulk updates, bulk trash and restore,
 row and record actions, and repeaters can use the business connection.
 Keep every write in a given transaction on one pool. The
 [two-database tests](../internal/laravelmodel/connection_batch_test.go)
 check rollback, row isolation and permissions with overlapping record IDs.
 
-[Built-in history](resource-history.md#business-databases-and-selective-recording)
+[Built-in history](actions-and-data.md#business-databases-and-selective-recording)
 uses the resource connection. Install the journal migrations there only if
-history is enabled. [Gallery uploads](gallery.md) require the parent and
-photo resource to share a pool. [Spreadsheet import](resource-import.md#use-a-business-database)
+history is enabled. [Gallery uploads](files-and-richtext.md) require the parent and
+photo resource to share a pool. [Spreadsheet import](actions-and-data.md#use-a-business-database)
 supports preview and confirmed synchronous writes on the resource connection.
 Other file uploads remain unavailable. Reactive rules on an explicit connection are limited
 to dependent relations.

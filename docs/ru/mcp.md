@@ -73,4 +73,4 @@ go run . flint:mcp
 без доступа к производственным данным в БД.
 
 Подробные примеры настройки — в [MCP (EN)](../mcp.md),
-[Remote MCP (EN)](../remote-mcp.md) и [Developer MCP (EN)](../developer-mcp.md).
+[Remote MCP (EN)](../mcp.md) и [Developer MCP (EN)](../mcp.md).

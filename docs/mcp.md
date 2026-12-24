@@ -1,9 +1,9 @@
 # Use Flint from a local MCP client
 
-For HTTPS clients, see [Remote MCP with OAuth](remote-mcp.md). Personal
+For HTTPS clients, see [Remote MCP with OAuth](mcp.md). Personal
 keys belong to the local command. Both transports support reviewed proposals.
 For an IDE that needs the panel's structure, see
-[Developer MCP](developer-mcp.md). It has its own command and credential.
+[Developer MCP](mcp.md). It has its own command and credential.
 
 A local client launches the application's `flint:mcp` command over stdio.
 It can discover selected model resources, list visible records and read an
@@ -139,7 +139,7 @@ The starter ships with proposals off. To try both operations, follow the
 the panel and the local command. The module adds the prefixed
 `mcp_proposals` table when proposals are enabled. Upgrading an existing
 installation also requires migration. It preserves earlier encrypted
-proposals and their request IDs. For [both transports](remote-mcp.md#embed-the-integration),
+proposals and their request IDs. For [both transports](#embed-the-integration),
 the starter controls remote proposals separately with `FLINT_MCP_REMOTE_PROPOSALS`.
 
 Grant members global `mcp.use` and `mcp.propose` plus the resource permissions
@@ -406,7 +406,7 @@ row policy and the relation's allowed choices. Changing the creation
 contract can require a fresh key. Changing a relation on update is
 unsupported.
 
-Install `flint.IndependentAuth(...)` and built-in `flint.Access(...)` with no external
+Install `adminauth.Module(...)` and built-in `access.Module(...)` with no external
 source. Use `Config.Authorize` for additional admission rules that must
 also run in the CLI. A custom
 bundle must include `Flint/Settings/MCPKeys` and, when proposals are
@@ -465,3 +465,476 @@ Flint records key issuance and revocation in the account security audit.
 Tool diagnostics on stderr include the tool, outcome, duration and count.
 They omit identities, arguments, keys and record contents. Check any custom
 host middleware and loggers separately.
+
+
+## Use Flint from a remote MCP client
+
+See [Delegate creation](mcp.md#delegate-creation) for the separate permissions
+needed to create records directly. Existing connections keep their previous
+limits when an application enables new operations.
+
+A staff member can give a registered OAuth application read access to selected
+model resources for a chosen [duration](mcp.md#key-lifecycle), 30 days by
+default. Over HTTPS the client can call `flint_catalog`,
+`flint_list_records` and `flint_read_record`. With separate consent it can
+[propose a change](#propose-a-change). Only the employee who granted access
+can apply or reject it in Flint. MCP exposes no decision tools. Direct edits require separate
+[field and client grants](#delegate-client-operations).
+
+### Try the starter
+
+Use the [independent starter](../examples/starter/README.md#run-the-example)
+with built-in Access and the demo catalogue. Configure your authorization
+server for a preregistered client, Authorization Code with S256 PKCE, resource
+`https://panel.example.com/mcp` and scope `flint.read`. Register the client's
+exact callback URL there. The authorization server must support discovery
+and the [introspection profile](#introspection-profile) below. Its login
+can be independent of panel sign-in.
+
+Replace the example hosts and IDs with your own. The client ID on the
+access token identifies the assistant. The introspection credentials belong
+to the HTTP service. Store its secret in the server's secret settings.
+
+```dotenv
+FLINT_MCP_REMOTE=true
+FLINT_MCP_REMOTE_PROPOSALS=false
+FLINT_MCP_REMOTE_URL=https://panel.example.com/mcp
+FLINT_MCP_REMOTE_ISSUER=https://auth.example.com
+FLINT_MCP_REMOTE_CLIENT_ID=inventory
+FLINT_MCP_REMOTE_INTROSPECTION_URL=https://auth.example.com/introspect
+FLINT_MCP_REMOTE_INTROSPECTION_CLIENT_ID=flint-resource-server
+FLINT_MCP_REMOTE_INTROSPECTION_CLIENT_SECRET=<server-secret>
+FLINT_MCP_REMOTE_ACCOUNTS='{"17":"staff-subject-42"}'
+```
+
+The map keys are existing numeric Flint account IDs from **Access →
+Administrators**. Values are unique, verified OAuth subject IDs at the
+configured issuer. Check them with the identity administrator. Never infer
+a match from a name or email. The example grants no rights by itself.
+
+1. Run `go run . migrate` from the starter and restart it. For Dokploy,
+   [redeploy the starter](../examples/starter/README.md#deploy-the-starter-on-dokploy)
+   with environment file creation and automatic migrations enabled. Only
+   `admin` receives the remote settings. Route both the MCP endpoint and
+   its metadata path to that service over trusted HTTPS ingress.
+2. Give the employee global `mcp.use` and `mcp.remote` and the ordinary
+   `resource.demo-products.list` permission. Sign in to Flint as that employee.
+3. Open **Settings → MCP clients**, choose **Grant access**, select
+   **Inventory assistant** and **demo-products**, then confirm with your
+   password and any required second factor.
+4. Connect the client to the displayed URL and complete OAuth. Ask for
+   the catalogue and list products. Read the price of a visible product
+   with its exact string ID. The [field conventions](mcp.md#query-the-catalogue)
+   and server policies are shared with local reads.
+5. Revoke the grant and repeat the request. Even an unexpired token loses
+   access. Revocation covers every device using that client for this employee.
+
+![A remote grant in React](starter-mcp-clients-react.png)
+
+[View the mobile grant form in Vue](starter-mcp-clients-mobile-vue.png).
+
+The [starter](../examples/starter/README.md#remote-mcp-client) exposes only
+demo products over HTTP until you enable remote proposals. Local access
+uses independent switches, `FLINT_MCP` and `FLINT_MCP_PROPOSALS`. All four
+switches default to off. Disabling a transport keeps its stored data.
+
+### Propose a change
+
+1. Set `FLINT_MCP_REMOTE_PROPOSALS=true` alongside `FLINT_MCP_REMOTE=true`.
+   Keep `FLINT_DEMO_AUDIT=true` and set `APP_URL` to the panel's public HTTPS
+   origin, such as `https://panel.example.com`, without the panel path.
+   Run `go run . migrate` in the starter and restart the application.
+   The migration preserves existing [local proposals](mcp.md#review-in-the-panel).
+2. Grant the employee `mcp.propose` in addition to the read permissions
+   above. Allow `flint.propose` for the client at the OAuth provider.
+3. Issue a new grant under **Settings → MCP clients**. Existing read grants
+   stay read-only. Select product reads and each desired operation separately.
+
+| Operation | Additional employee permissions | Extra selection in Flint |
+| --- | --- | --- |
+| `flint_propose_update` | `resource.demo-products.update` | Update proposals for product prices |
+| `flint_propose_create` | `resource.demo-products.create`, `resource.demo-sellers.list` | Seller reads and creation proposals for products |
+
+![Proposal permissions for Inventory in React](starter-mcp-remote-permissions-react.png)
+
+Configure the assistant to request **`flint.read flint.propose`** when
+connecting. The initial OAuth challenge requests only `flint.read`. A
+read-only token hides proposal tools and fields. Calling an otherwise
+permitted proposal tool directly can trigger an HTTP 403
+`insufficient_scope` challenge for both scopes. Additional OAuth scopes
+cannot override the employee's grant or the resource policies.
+
+With the [Go SDK v1.8.0](https://github.com/modelcontextprotocol/go-sdk/blob/v1.8.0/auth/authorization_code.go),
+set `ScopeFilter` before creating the assistant's handler. Here `cfg` is
+the client's configured `*auth.AuthorizationCodeHandlerConfig`. See the
+[starter OAuth test](../examples/starter/mcp_oauth_test.go) for a full connection.
+
+```go
+cfg.ScopeFilter = func(_ []string) []string {
+    return []string{"flint.read", "flint.propose"}
+}
+handler, err := auth.NewAuthorizationCodeHandler(cfg)
+```
+
+Ask the assistant to propose a price of RUB 1,299 for product 17. The
+[tool inputs](mcp.md#propose-a-change) match stdio, including the exact
+string `"129900"` in kopecks. For a new desk lamp priced at RUB 2,490, list
+`demo-sellers` first. Submit the name, price `"249000"` and a visible
+seller's string ID.
+
+#### Review and retry
+
+Open the returned `reviewUrl` or go to **Settings → MCP clients → MCP
+proposals**. For pending proposals Flint builds this URL from `APP_URL`
+and the panel-relative `reviewPath`, including any custom prefix. The link
+grants no access. Sign in with the same account and partition, check the
+client, record and proposed values, then choose **Apply** or **Reject**.
+An unchanged price returns `unchanged` without a link.
+
+[Review a proposed price on a phone in Vue](starter-mcp-remote-review-mobile-vue.png).
+
+The deadline is the earliest of 15 minutes after submission, the grant's
+expiry and the original access token's expiry. Refreshing a token cannot
+extend the deadline. Flint does not store the token or check its revocation
+at the provider during browser review. **Revoke or replace the grant in
+Flint** to block pending proposals. Reissuing access cannot revive them.
+
+If a reply is lost, repeat the exact request with its original `requestId`
+within 24 hours using the same grant. A fresh token with both scopes works.
+Changed inputs with that ID conflict. `flint_proposal_status` takes
+`proposalId` and returns only the ID and status under the original grant
+and current operation permissions. Each grant allows 10 new proposal
+requests per minute. The employee may have 25 pending proposals per
+partition across both transports.
+
+### Delegate client operations
+
+Declare the [update fields](mcp.md#delegate-updates) on the model. Grant
+resource keys separately to each remote application. For example, an
+inventory client allowed to update selected product fields can use
+
+```go
+inventory := flintmcp.Client("inventory", "Inventory assistant").
+    Read("demo-products").ProposeUpdate("demo-products").
+    DirectUpdate("demo-products").BulkUpdate("demo-products").
+    QueueUpdate("demo-products")
+```
+
+The starter exposes this option with `FLINT_MCP_REMOTE=true`,
+`FLINT_MCP_REMOTE_PROPOSALS=true` and `FLINT_MCP_COMMANDS=true`.
+The employee chooses fields and duration under **Settings → MCP clients**.
+Existing grants keep their previous permissions and deadlines. Direct
+edits additionally require `flint.write` in the OAuth token alongside
+`flint.read flint.propose`, global `mcp.write`, and the selected fields.
+Bulk edits require `mcp.bulk`. The original token expiry also bounds queued
+work. Review and queued execution recheck the employee's grant.
+
+For [summaries](mcp.md#summarize-visible-orders), declare the summed
+fields on the resource and `.Read("orders").Summary("orders")` on the
+client. Grant `mcp.summary` to the employee and select the resource for
+summaries. The starter keeps its order summary on stdio.
+
+### Embed the integration
+
+Import `github.com/assurrussa/flint/integrations/mcp` as `flintmcp`. Register
+one module alongside Settings and your compiled CRUD models with independent
+sign-in and built-in Access. Configure `flint.Config.Journal`, record revisions and
+[model history](mcp.md#connect-a-host-model) for proposals.
+
+```go
+products := flintmcp.Resource("demo-products").
+    List("id", "name", "price").Detail("id", "name", "price").PageSize(25).
+    ProposeCreate("name", "price", "seller").ProposeUpdate("price")
+sellers := flintmcp.Resource("demo-sellers").
+    List("id", "name").Detail("id", "name").PageSize(25)
+
+inventory := flintmcp.Client("inventory", "Inventory assistant").
+    Read("demo-products", "demo-sellers").
+    ProposeCreate("demo-products").ProposeUpdate("demo-products")
+analytics := flintmcp.Client("analytics", "Analytics").
+    Read("demo-products")
+pricing := flintmcp.Client("pricing", "Pricing assistant").
+    Read("demo-products").ProposeUpdate("demo-products")
+
+remote := flintmcp.Remote("https://panel.example.com/mcp").
+    OAuth("https://auth.example.com", verifyAccessToken).
+    Accounts(resolveAccount).
+    Clients(inventory, analytics, pricing)
+
+modules = append(modules, remote.New(flintmcp.Config{}, products, sellers))
+```
+
+Resource methods name **fields**. Client methods name **resource keys**.
+Declare each operation once with all keys. Proposal targets and related
+lookups must be readable by that client. Omit both proposal methods on
+clients that should only read. For proposals set `APP_URL` to the panel's
+HTTPS origin. Local development also accepts an HTTP loopback origin.
+Rebuild custom bundles with the matching SDK. Include `Flint/Settings/MCPClients`
+for remote access, `Flint/Settings/MCPKeys` for stdio and `Flint/MCP/Proposals`
+when proposals are enabled. Run the application's migrations before use.
+
+Use `remote.WithStdio().New(...)` to also offer all declared resources
+and operations to personal keys. For local product reads alone, use
+`remote.WithStdioReadOnly("demo-products").New(flintmcp.Config{}, products, sellers)`
+instead. Use [`flintmcp.New(...)`](mcp.md) for stdio alone.
+
+Supply `flintmcp.Config{Scope: scope}`
+for [tenant-bound records](mcp.md#connect-a-host-model). The panel captures the
+trusted partition at issuance and checks it on each call. Use a different
+OAuth client ID for another partition, including after revocation.
+
+- `verifyAccessToken(context.Context, string) (flintmcp.Identity, error)`
+  authenticates a user access token. Return `flintmcp.ErrInvalidToken`
+  for invalid credentials. Other errors indicate an unavailable provider.
+- `resolveAccount(context.Context, flint.Principal) (string, error)` returns
+  the employee's unique subject at the configured issuer. Fail on an absent
+  or ambiguous mapping. Only this trusted binding identifies the employee.
+  See the [starter adapter](../examples/starter/mcp_remote.go).
+
+The form revision binds the client, account, partition, available fields,
+operations and required reads. On HTTP 409, reload the form and review the
+options again. Loss of access can return HTTP 403. Neither error replaces
+an existing grant.
+
+The checked grant stores the approved projection, an identity digest, the
+account security version, MFA verification, expiry and last use. Replacing
+a grant retires the previous ID atomically. A token's issuance second must
+be strictly later than the grant creation second. If a token was issued in
+the same second, obtain another one. A new token from an existing refresh
+grant can qualify after reissue. Revoke the OAuth authorization at the
+provider too if the client should lose its ability to refresh.
+
+Every request rechecks the binding, grant, account and permissions. Fields,
+filters and sorts remain limited to the intersection of the confirmed and
+current declarations. Removing a role can suspend access while leaving
+personal revocation available. The response is buffered until a final
+check against the writer and the application policies for the resources
+in the response. Ordinary reads check row visibility during the query.
+For proposal snapshots the final check also reviews the record and its
+relationships again. Data already delivered cannot be recalled.
+
+### Introspection profile
+
+The starter sends an authenticated HTTPS POST to the configured
+[RFC 7662](https://www.rfc-editor.org/rfc/rfc7662.html) endpoint for every
+bearer request. It uses client secret Basic authentication, a three-second
+timeout, a 64 KiB response limit, no redirects and no token cache. Configure
+the endpoint to report only user access tokens as active for this resource.
+ID tokens, refresh tokens and service credentials must be rejected. The
+provider must supply the following claims, some of which are optional in
+the RFC.
+
+- `active: true`, `token_type: Bearer`, matching `iss`, a user `sub` and a
+  registered `client_id`
+- `aud` containing the exact public resource URL, as a string or array
+- space-separated `scope` including `flint.read` and, for proposals,
+  `flint.propose`, plus `flint.write` for direct edits, Unix seconds `iat` and
+  `exp`, and a valid `nbf` when present
+
+### Transport and diagnostics
+
+The supported [Streamable HTTP revision](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)
+is `2026-07-28`. Use a stateless client with JSON responses and the
+[standard authorization flow](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
+For `/mcp`, public discovery is at `/.well-known/oauth-protected-resource/mcp`.
+The canonical URL comes from configuration. Clients send one POST with a
+Bearer header, no query string, and a matching Origin when one is present.
+Neither a panel cookie nor a personal MCP key authorizes this route.
+
+| Response | Action |
+| --- | --- |
+| 401 with metadata challenge | Obtain a valid access token for the resource |
+| 403 with insufficient scope | Request the indicated scope |
+| Other 403 | Check HTTPS, host, origin, client registration, binding, grant, issuance time and current panel permissions |
+| 405 | Use POST for the MCP endpoint |
+| 413 | Reduce the request body to 64 KiB or less |
+| 429 | Back off. The process accepts 16 simultaneous calls and 120 per minute per registered client ID |
+| 503 | Check provider availability, request deadlines and server diagnostics |
+
+Requests have a five-second budget, a 64 KiB input limit, a 256 KiB response
+limit and at most 25 records per page. Custom HTTP middleware must preserve
+read and write deadline support. A Go response writer wrapper can expose
+the underlying writer with `Unwrap() http.ResponseWriter`. At a trusted TLS
+proxy, forward the public host and port unchanged and configure the host
+application to trust only that proxy. Keep Authorization headers, tokens,
+arguments, query strings and response bodies out of proxy and application
+logs. The panel audits issuance and revocation. Tool diagnostics include the
+grant ID, outcome, duration and row count.
+
+To reproduce the end-to-end OAuth test locally, run
+`go test -C examples/starter -count=1 -run '^TestStarterRemoteMCP' .`
+from the repository root. It uses the official Go SDK, local TLS servers,
+a test issuer and a disposable database. No provider credentials are required.
+
+
+## Developer MCP for Flint
+
+Ask an IDE assistant where the product editor puts the price, which controls
+depend on a draft, or which components the current Vue bundle declares.
+`flint:mcp-dev` serves this information from the panel registered by the
+local application. Rebuild and restart the command after changing Go
+declarations or embedded assets.
+
+The command runs over stdio. It exposes no record reads, proposals, HTTP
+endpoint, SQL, shell, source browsing or file editing. The IDE uses its own
+workspace access to inspect code and propose edits. For employee access to
+records, see [personal keys](mcp.md) or [Remote MCP](mcp.md).
+
+To ask about Flint's public Go and SDK APIs without connecting to a host,
+use [Context7](context7.md).
+
+### Connect an IDE to the starter
+
+Use a trusted local checkout. The IDE launches the application itself and
+can receive project metadata. Review which services the IDE can forward
+that information to.
+
+1. Use the [starter's local configuration](../examples/starter/README.md#run-the-example)
+   with an application key and built web assets. Developer MCP works on an
+   empty SQLite database without migrations, seeding, sign-in or a running web
+   server. Either login mode works with `FLINT_MCP=false` and `FLINT_MCP_REMOTE=false`.
+2. Generate a dedicated key and calculate its fingerprint in a private shell.
+   The key consists of 64 hexadecimal characters. Hash those exact characters
+   without a trailing newline.
+
+   ```sh
+   FLINT_MCP_DEV_TOKEN="$(openssl rand -hex 32)"
+   printf '%s' "$FLINT_MCP_DEV_TOKEN" | openssl dgst -sha256 -r | cut -d ' ' -f 1
+   ```
+
+3. Set these entries in `examples/starter/.env`, replacing the placeholder
+   with the printed fingerprint. The starter requires an explicit local
+   environment before it applies example defaults.
+
+   ```dotenv
+   APP_ENV=local
+   FLINT_MCP_DEV=true
+   FLINT_MCP_DEV_TOKEN_SHA256=<fingerprint>
+   ```
+
+4. Store the original key in the IDE's secret store. Supply it to the child
+   process as `FLINT_MCP_DEV_TOKEN`. Keep the key out of project files, command
+   arguments, shared environment settings and Dokploy. A key supplied only
+   by the application's `.env` is rejected.
+5. From `examples/starter`, build the binary and check command discovery.
+
+   ```sh
+   go build -o ./tmp/flint-starter .
+   ./tmp/flint-starter list
+   ```
+
+   The list should include `flint:mcp-dev`. Set the IDE's working directory
+   to `examples/starter`. For clients using an `mcpServers` map, configure
+   the launcher as follows and inject the secret separately.
+
+   ```json
+   {
+     "mcpServers": {
+       "flint-developer": {
+         "command": "./tmp/flint-starter",
+         "args": ["flint:mcp-dev"]
+       }
+     }
+   }
+   ```
+
+   For development with automatic recompilation, use `go` with arguments
+   `["run", ".", "flint:mcp-dev"]`. The process waits for MCP messages on
+   stdin. Only protocol messages go to stdout. Diagnostics go to stderr.
+
+The example trusts one fingerprint at startup. To revoke the key, stop all
+running developer commands, replace the fingerprint and update the IDE secret
+before restarting. To disable the command, set `FLINT_MCP_DEV=false` and
+restart. Remove the original key from the shell with `unset FLINT_MCP_DEV_TOKEN`.
+
+### Inspect a panel
+
+| Tool | Example input | Result |
+| --- | --- | --- |
+| `flint_dev_catalog` | `{}` | Permitted resources in key order with title, versioning and soft deletion |
+| `flint_dev_describe_resource` | `{"resource":"demo-products"}` | Declared fields, filters, layouts, relationships, repeaters and upload hints |
+| `flint_dev_client_contract` | `{}` | Client, contract version, HTML editor support, pages, field components and slot components |
+
+Try asking **Which tab should contain an old price next to the current
+product price?** With the editable starter catalogue, the price is a sortable
+integer in RUB minor units. The `product` tab has separate sections for
+`name`, `price` and the media uploads. The host-login example
+declares a read-only catalogue. The starter exposes `demo-products` and
+`demo-sellers`. Turning off `FLINT_DEMO_CATALOG` leaves just the client tool.
+
+The form description preserves tab and section order and places unassigned
+controls in General. It includes the heading and image preview keys when
+those fields are visible. A field with `savedFileStatus: true` can appear in
+the edit layout to show processing status for an existing file, even when
+`update` is false. Computed fields, dynamic choices and conditions are
+marked without evaluating them. Repeaters describe the child controls, item
+bounds and reorder support. No initial values, choices, formulas, stored
+rows, storage paths or internal columns are included. Declared create and
+update flags do not establish the permissions of an employee or a draft.
+
+The client result describes the selected build. A bundled page can belong
+to a disabled module. `fieldComponents` lists custom field renderers, so it
+can be empty even when the standard editors are available. Only stock IDs
+present in that build, custom components attached to visible fields and
+visible resource preview slots are included. Arbitrary custom pages and
+unrelated slots stay private.
+
+### Register the module in a host
+
+Import `github.com/assurrussa/flint/integrations/mcp` as `flintmcp`. Append the
+module to the same panel that registers the resources. Enable it only in
+the local application. Reuse the existing `panel.Run` entry point and configure
+`LOG_CHANNEL=stderr` for this command.
+
+```go
+func localDeveloper(verify flintmcp.VerifyDeveloper) flint.Module {
+    return flintmcp.Developer().
+        Authorize(verify).
+        Resources("demo-products", "demo-sellers").
+        ClientContract().
+        New()
+}
+```
+
+`VerifyDeveloper` accepts a context and a dedicated token and returns
+`(flintmcp.DeveloperAccess, error)`. Authenticate the developer, check token
+purpose, expiry and revocation, and honor context cancellation. The callback
+may run concurrently and several times per request. Return
+`flintmcp.ErrInvalidToken` for a rejected key. Other errors temporarily
+prevent disclosure. Keep credentials and arguments out of logs.
+
+For example, a verified developer with access only to products and the
+client contract can receive this grant.
+
+```go
+return flintmcp.DeveloperAccess{
+    Subject:        principal.ID,
+    Resources:      []string{"demo-products"},
+    ClientContract: true,
+}, nil
+```
+
+The module declaration caps each grant. Either resource or client access
+can be enabled alone. Empty grants provide no access. Unknown or repeated
+resource declarations, repeated options, a missing authorizer or no declared
+capabilities fail registration. Neither panel membership nor an OAuth or
+personal key provides developer access.
+
+With this grant, the product's `seller` selector remains visible. The
+`seller.name` column and the target resource ID require access to both
+resources and an unambiguous model registration. A related column also
+requires a readable matching field on the target. These restrictions apply
+to descriptions, filters, layouts, nested fields and component discovery.
+
+The service checks access when opening a session, during discovery and on
+every tool call. It rechecks permissions before returning metadata. A changed
+subject or rejected credential ends the session. Missing and forbidden
+resources both return `not_found`. The command allows five seconds per tool
+call, 64 KiB per input line and 256 KiB per result including text and
+structured content. An oversized response fails with `result_too_large`.
+
+See the [starter verifier](../examples/starter/mcp_developer.go) and the
+[order metadata test](../examples/starter/mcp_developer_test.go) for a
+host that explicitly adds the order resource. The optional module adds no
+migrations or background services. Host bootstrap and credential validation
+can still depend on the host's own services.

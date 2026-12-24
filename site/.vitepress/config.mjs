@@ -85,6 +85,9 @@ export default defineConfig({
     siteTitle: 'Flint',
     i18nRouting: false,
     socialLinks: [{ icon: 'github', link: 'https://github.com/assurrussa/flint' }],
-    manual: { ref, versions, channel, shortVersion, installation, goVersion, laravelVersion, prerelease },
+    manual: {
+      ref, versions, channel, shortVersion, installation, goVersion, laravelVersion, prerelease,
+      enPaths: manual.enPaths || [], ruPaths: manual.ruPaths || [],
+    },
   },
 })
