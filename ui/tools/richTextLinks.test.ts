@@ -49,3 +49,67 @@ test('parseRichTextBlocks keeps safe links and drops unsafe hrefs and codeBlock 
   assert.equal(blocks[0].runs[1].href, undefined)
   assert.equal(blocks[1].runs[0].href, undefined)
 })
+
+test('parseRichTextBlocks parses tables and preserves nested bold, italic, and safe link marks', () => {
+  const raw = JSON.stringify({
+    type: 'doc',
+    content: [
+      {
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: [
+              { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Name' }] }] },
+              { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Docs' }] }] },
+            ],
+          },
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                content: [{
+                  type: 'paragraph',
+                  content: [{
+                    type: 'text',
+                    text: 'Flint',
+                    marks: [
+                      { type: 'bold' },
+                      { type: 'italic' },
+                      { type: 'link', attrs: { href: 'https://example.com/flint' } },
+                    ],
+                  }],
+                }],
+              },
+              {
+                type: 'tableCell',
+                content: [{
+                  type: 'paragraph',
+                  content: [{
+                    type: 'text',
+                    text: 'Bad',
+                    marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }],
+                  }],
+                }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const blocks = parseRichTextBlocks(raw)
+  assert.ok(blocks)
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].type, 'table')
+  assert.ok(blocks[0].rows)
+  assert.equal(blocks[0].rows[0][0].header, true)
+  assert.equal(blocks[0].rows[0][0].runs[0].text, 'Name')
+  const linked = blocks[0].rows[1][0].runs[0]
+  assert.equal(linked.text, 'Flint')
+  assert.equal(linked.bold, true)
+  assert.equal(linked.italic, true)
+  assert.equal(linked.href, 'https://example.com/flint')
+  assert.equal(blocks[0].rows[1][1].runs[0].href, undefined)
+})

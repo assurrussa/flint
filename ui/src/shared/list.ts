@@ -465,7 +465,11 @@ function reviewListAction(draft: ActionDraft, page?: ListProps) {
   return reviewActionDraft(draft, control)
 }
 
-export function createListActions(router: ListRouter) {
+export interface ListActionsOptions {
+  onDeleted?: (location: string) => void
+}
+
+export function createListActions(router: ListRouter, options?: ListActionsOptions) {
   const listeners = new Set<() => void>()
   let state: ListState = { busy: false, error: false, message: '', needsRefresh: false }
   let confirming = false
@@ -681,6 +685,11 @@ export function createListActions(router: ListRouter) {
         const result = await refreshList(router, props, () => listeners.size > 0)
         if (!listeners.size || result.status === 'cancelled' && !ownsPage()) return
         update({ error: result.status === 'failed', message: result.status === 'failed' ? refreshError : '', needsRefresh: result.status !== 'loaded' })
+        return
+      }
+      if (response.ok && method === 'DELETE' && options?.onDeleted) {
+        notifyServer(readNotification(data.notification), details)
+        options.onDeleted(data.location === props.resource.url ? data.location : props.resource.url)
         return
       }
       if (response.ok && data.location !== props.resource.url || response.status >= 500) {

@@ -20,7 +20,7 @@ func OpenRecord(r *web.Request, resources map[string]laravelmodel.Compiled, key,
 	}
 	h := handlerFor(source, resources, source.Definition(), "/"+key)
 	if def := source.Definition(); def.Presentation != nil && def.Presentation.View == resource.FullPage {
-		return h.show(r)
+		return h.showRecord(r, id)
 	}
 	record, err := source.FocusedRecord(r, id)
 	if err != nil {
@@ -31,7 +31,10 @@ func OpenRecord(r *web.Request, resources map[string]laravelmodel.Compiled, key,
 }
 
 func (h resourceHandler) show(r *web.Request) *web.Response {
-	id := r.PathValue("id")
+	return h.showRecord(r, r.PathValue("id"))
+}
+
+func (h resourceHandler) showRecord(r *web.Request, id string) *web.Response {
 	record, err := h.resource.FocusedRecord(r, id)
 	if err != nil {
 		return h.resourceError(r, err)

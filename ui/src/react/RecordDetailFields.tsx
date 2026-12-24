@@ -39,6 +39,30 @@ function RichTextDetailView({ raw }: { raw: string }) {
           const Tag = `h${block.level ?? 2}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
           return <Tag key={i}>{renderRichTextRuns(block.runs)}</Tag>
         }
+        if (block.type === 'table' && block.rows?.length) {
+          const head = block.rows[0].every(cell => cell.header) ? block.rows[0] : undefined
+          const body = head ? block.rows.slice(1) : block.rows
+          return (
+            <table key={i}>
+              {head && (
+                <thead>
+                  <tr>{head.map((cell, ci) => <th key={ci}>{renderRichTextRuns(cell.runs)}</th>)}</tr>
+                </thead>
+              )}
+              {body.length > 0 && (
+                <tbody>
+                  {body.map((row, ri) => (
+                    <tr key={ri}>
+                      {row.map((cell, ci) => cell.header
+                        ? <th key={ci}>{renderRichTextRuns(cell.runs)}</th>
+                        : <td key={ci}>{renderRichTextRuns(cell.runs)}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              )}
+            </table>
+          )
+        }
         if (block.type === 'listItem') return <p key={i}>{block.ordered ? '• ' : '– '}{renderRichTextRuns(block.runs)}</p>
         return <p key={i}>{renderRichTextRuns(block.runs)}</p>
       })}

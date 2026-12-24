@@ -302,7 +302,15 @@ export function mountRichText(root: HTMLElement, initial: RichTextOptions) {
       }
       linkDialog.close()
       if (!editor.isEditable) return
-      editor.chain().focus().extendMarkRange('link').setMark('link', { href }).run()
+      if (!hasLink && editor.state.selection.empty) {
+        editor.chain().focus().insertContent({
+          type: 'text',
+          text: href,
+          marks: [{ type: 'link', attrs: { href } }],
+        }).run()
+      } else {
+        editor.chain().focus().extendMarkRange('link').setMark('link', { href }).run()
+      }
     })
     form.append(inputLabel, input, hint, error, actions)
     linkDialog.replaceChildren(title, form)

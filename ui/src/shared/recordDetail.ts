@@ -1,4 +1,4 @@
-import type { Field, FieldValue, ListProps, ListRecord } from './contracts.ts'
+import type { Breadcrumb, Field, FieldValue, ListProps, ListRecord } from './contracts.ts'
 
 // Keep the open card in sync with refreshed values, revisions and available actions.
 export function viewedRecord(props: Pick<ListProps, 'rows' | 'gridScroll' | 'openRecord'>, id?: string) {
@@ -24,7 +24,17 @@ export async function loadDetail(source: ListRecord, signal: AbortSignal): Promi
       return { source, refresh: true }
     }
     // Never import action links or old display values from another snapshot.
-    return { source, record: { ...source, values: detail.values, fieldTooltips: detail.fieldTooltips, fieldLinks: detail.fieldLinks, fileInfo: detail.fileInfo } }
+    return {
+      source,
+      record: {
+        ...source,
+        values: detail.values,
+        fieldTooltips: detail.fieldTooltips,
+        fieldLinks: detail.fieldLinks,
+        fileInfo: detail.fileInfo,
+        ...(detail.richTextDocs && { richTextDocs: detail.richTextDocs }),
+      },
+    }
   } catch {
     return { source }
   }
@@ -49,6 +59,24 @@ export function recordDetailProps(row: ListRecord, fields: readonly Field[]): Re
 
 export function recordDetailSlot(resource: string) {
   return `flint.resource.${resource}.detail`
+}
+
+export function showBreadcrumbs(
+  breadcrumbs: readonly Breadcrumb[] | undefined,
+  resourceUrl: string,
+  backUrl: string,
+  heading: string,
+): Breadcrumb[] | undefined {
+  if (!breadcrumbs?.length) return breadcrumbs ? [...breadcrumbs] : undefined
+  const last = breadcrumbs.length - 1
+  return breadcrumbs.map((crumb, index) => {
+    const next = crumb.url === resourceUrl && backUrl ? { ...crumb, url: backUrl } : { ...crumb }
+    if (index === last) {
+      next.title = heading
+      delete next.titles
+    }
+    return next
+  })
 }
 
 export function isDialogBackdrop(event: Pick<MouseEvent, 'target' | 'currentTarget' | 'clientX' | 'clientY'>) {
