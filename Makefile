@@ -159,7 +159,7 @@ deps:
 	$(NPM) --prefix examples/starter/web ci
 
 lint-install:
-	GOBIN="$(CURDIR)/$(GOLANGCI_LINT_DIR)" $(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	GO="$(GO)" GOLANGCI_LINT_VERSION="$(GOLANGCI_LINT_VERSION)" GOLANGCI_LINT_DIR="$(CURDIR)/$(GOLANGCI_LINT_DIR)" python3 -B scripts/install_golangci_lint.py
 
 browser-install:
 	cd examples/starter/web && $(NPM) exec -- playwright install chromium
