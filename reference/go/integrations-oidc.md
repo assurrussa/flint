@@ -28,7 +28,7 @@ Config identifies a confidential client. MFAAMR is an exact value the issuer doc
 | [`ClientSecret`](../../integrations/oidc/provider.go#L31) | `string` |
 | [`MFAAMR`](../../integrations/oidc/provider.go#L32) | `string` |
 | [`FactorSettingsURL`](../../integrations/oidc/provider.go#L32) | `string` |
-| [`CheckSession`](../../integrations/oidc/provider.go#L35) | `func(context.Context, flint.SSOProof) error` CheckSession optionally checks a live host policy on HTTP and realtime requests. Return flint.ErrSSOUnavailable for a temporary outage. |
+| [`CheckSession`](../../integrations/oidc/provider.go#L35) | `func(context.Context, adminauth.SSOProof) error` CheckSession optionally checks a live host policy on HTTP and realtime requests. Return flint.ErrSSOUnavailable for a temporary outage. |
 
 ### Provider
 
@@ -39,13 +39,13 @@ Provider is bound to one registered callback.
 | Method | Signature and behavior |
 | --- | --- |
 | [`Begin`](../../integrations/oidc/provider.go#L149) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
-| [`Callback`](../../integrations/oidc/provider.go#L174) | `Callback(w http.ResponseWriter, r *http.Request) (flint.SSOProof, error)` |
-| [`Check`](../../integrations/oidc/provider.go#L256) | `Check(ctx context.Context, proof flint.SSOProof) error` |
-| [`Discard`](../../integrations/oidc/provider.go#L267) | `Discard(_ context.Context, proof flint.SSOProof) error` |
+| [`Callback`](../../integrations/oidc/provider.go#L174) | `Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error)` |
+| [`Check`](../../integrations/oidc/provider.go#L256) | `Check(ctx context.Context, proof adminauth.SSOProof) error` |
+| [`Discard`](../../integrations/oidc/provider.go#L267) | `Discard(_ context.Context, proof adminauth.SSOProof) error` |
 | [`FactorSettingsURL`](../../integrations/oidc/provider.go#L98) | `FactorSettingsURL() string` |
 | [`Migrations`](../../integrations/oidc/provider.go#L99) | `Migrations() []db.Migration` |
 | [`Prepare`](../../integrations/oidc/provider.go#L138) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
 | [`Ready`](../../integrations/oidc/provider.go#L100) | `Ready(ctx context.Context) error` |
 | [`Validate`](../../integrations/oidc/provider.go#L60) | `Validate(origin string, requireMFA bool) error` |
 | [`ValidateCallback`](../../integrations/oidc/provider.go#L70) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
-| [`Verify`](../../integrations/oidc/provider.go#L248) | `Verify(r *http.Request) (flint.SSOProof, error)` |
+| [`Verify`](../../integrations/oidc/provider.go#L248) | `Verify(r *http.Request) (adminauth.SSOProof, error)` |

@@ -97,7 +97,7 @@ func Reviews(schedule func(context.Context, ReviewRequest) error, allowed func(*
 - Ответ HTTP 422 от `r.Validate[T]()` автоматически привязывает ошибки к
   соответствующим полям формы в React и Vue, сохраняя черновик.
 - Эти же конструкторы `form.*` можно переиспользовать для полей профиля через
-  `flint.ProfileFieldsFromForm(...)` и `flint.ProfileSectionFromForm(...)`.
+  `profile.FieldsFromForm(...)` и `profile.SectionFromForm(...)`.
 
 Полный пример работы со списком, созданием, редактированием, корзиной и
-восстановлением без CRUD — в [английском руководстве My posts](../standalone-forms.md).
+восстановлением без CRUD — в [английском руководстве My posts](../forms.md).

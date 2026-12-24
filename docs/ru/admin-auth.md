@@ -2,7 +2,7 @@
 
 Если у проекта нет собственного входа или нужно полностью изолировать учётные
 записи и сессии администраторов от пользователей основного сайта, подключите
-модуль `flint.IndependentAuth(cfg...)`.
+модуль `adminauth.Module(cfg...)`.
 
 ## Базовое включение
 
@@ -17,12 +17,12 @@ func IndependentAuthPanel(clientFS fs.FS) *flint.Panel {
         ClientFS: clientFS,
         BasePath: "/admin",
     }, flint.Shell(
-        flint.IndependentAuth(flint.IndependentAuthConfig{
-            Security: flint.AdminSecurityConfig{
-                MFA: flint.MFARequired,
+        adminauth.Module(adminauth.Config{
+            Security: adminauth.SecurityConfig{
+                MFA: adminauth.MFARequired,
             },
         }),
-        flint.Access(flint.AccessConfig{Administrators: true}),
+        access.Module(access.Config{Administrators: true}),
     )...)
 }
 ```
@@ -77,9 +77,9 @@ go run . flint:admin:password staff@example.test
 провайдеров в `IndependentAuthConfig.Providers`:
 
 ```go
-flint.IndependentAuthConfig{
-    Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
-    Providers: []flint.SSOProvider{
+adminauth.Config{
+    Security: adminauth.SecurityConfig{MFA: adminauth.MFARequired},
+    Providers: []adminauth.SSOProvider{
         {Key: "work", Label: "Корпоративный SSO", Adapter: oidcAdapter},
     },
 }
@@ -91,6 +91,6 @@ flint.IndependentAuthConfig{
 ## Приглашения администраторов и профили сотрудников
 
 Выдача одноразовых приглашений поверх нативных Laravel Go Workflows,
-кастомные поля профиля (`flint.ProfileFieldsFromForm`) и одноразовые коды
+кастомные поля профиля (`profile.FieldsFromForm`) и одноразовые коды
 подтверждения (`otp`) разобраны в отдельной главе
 [Приглашения, профили и OTP](admin-invitations-and-profiles.md).

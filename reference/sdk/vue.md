@@ -18,11 +18,11 @@ The server supplies both the action and the grants for this page of records.
 
 ### ActionDownload
 
-`interface ActionDownload { filename: string; contentType?: string; url?: string; dataBase64?: string; }` · [type source](../../ui/src/shared/contracts.ts#L413)
+`interface ActionDownload { filename: string; contentType?: string; url?: string; dataBase64?: string; }` · [type source](../../ui/src/shared/contracts.ts#L416)
 
 ### ActionEffect
 
-`interface ActionEffect { notice?: string; tone?: 'success' | 'info' | 'warning' | 'error'; redirectUrl?: string; operationId?: string; download?: ActionDownload; }` · [type source](../../ui/src/shared/contracts.ts#L420)
+`interface ActionEffect { notice?: string; tone?: 'success' | 'info' | 'warning' | 'error'; redirectUrl?: string; operationId?: string; download?: ActionDownload; }` · [type source](../../ui/src/shared/contracts.ts#L423)
 
 ### ActionRefreshReason
 
@@ -54,31 +54,31 @@ The server supplies both the action and the grants for this page of records.
 
 ### BatchEditApplyResult
 
-`interface BatchEditApplyResult { updated: number; revisions?: Record<string, string>; notification?: unknown; }` · [type source](../../ui/src/shared/contracts.ts#L505)
+`interface BatchEditApplyResult { updated: number; revisions?: Record<string, string>; notification?: unknown; }` · [type source](../../ui/src/shared/contracts.ts#L508)
 
 ### BatchEditChange
 
-`interface BatchEditChange { from: FieldValue; to: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L482)
+`interface BatchEditChange { from: FieldValue; to: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L485)
 
 ### BatchEditColumn
 
-`interface BatchEditColumn { key: string; label: string; labels?: Localized; kind: 'text' | 'integer' | 'boolean' | 'select' | 'date' | 'decimal' | string; currency?: string; required?: boolean; nullable?: boolean; choices?: FieldChoice[]; }` · [type source](../../ui/src/shared/contracts.ts#L458)
+`interface BatchEditColumn { key: string; label: string; labels?: Localized; kind: 'text' | 'integer' | 'boolean' | 'select' | 'date' | 'decimal' | string; currency?: string; required?: boolean; nullable?: boolean; choices?: FieldChoice[]; }` · [type source](../../ui/src/shared/contracts.ts#L461)
 
 ### BatchEditConflict
 
-`interface BatchEditConflict { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L499)
+`interface BatchEditConflict { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L502)
 
 ### BatchEditDescriptor
 
-`interface BatchEditDescriptor { columns: BatchEditColumn[]; rows: Record<string, BatchEditRow>; previewUrl: string; applyUrl: string; }` · [type source](../../ui/src/shared/contracts.ts#L475)
+`interface BatchEditDescriptor { columns: BatchEditColumn[]; rows: Record<string, BatchEditRow>; previewUrl: string; applyUrl: string; }` · [type source](../../ui/src/shared/contracts.ts#L478)
 
 ### BatchEditPreview
 
-`interface BatchEditPreview { rows: BatchEditPreviewRow[]; unchangedCount?: number; confirmation?: string; }` · [type source](../../ui/src/shared/contracts.ts#L493)
+`interface BatchEditPreview { rows: BatchEditPreviewRow[]; unchangedCount?: number; confirmation?: string; }` · [type source](../../ui/src/shared/contracts.ts#L496)
 
 ### BatchEditPreviewRow
 
-`interface BatchEditPreviewRow { id: string; revision: string; changes: Record<string, BatchEditChange>; }` · [type source](../../ui/src/shared/contracts.ts#L487)
+`interface BatchEditPreviewRow { id: string; revision: string; changes: Record<string, BatchEditChange>; }` · [type source](../../ui/src/shared/contracts.ts#L490)
 
 ### BatchEditRecordInput
 
@@ -90,7 +90,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### BatchEditRow
 
-`interface BatchEditRow { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L469)
+`interface BatchEditRow { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L472)
 
 ### BatchEditRowMeta
 
@@ -274,7 +274,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FieldChoice
 
-`interface FieldChoice { value: string; label: string; labels?: Localized; disabled?: boolean; }` · [type source](../../ui/src/shared/contracts.ts#L547)
+`interface FieldChoice { value: string; label: string; labels?: Localized; disabled?: boolean; }` · [type source](../../ui/src/shared/contracts.ts#L550)
 
 ### FieldDisplayProps
 
@@ -322,19 +322,19 @@ The server supplies both the action and the grants for this page of records.
 
 ### FormGroup
 
-`interface FormGroup { tooltip?: string; inline?: boolean; key?: string; saveIndependently?: boolean; title: string; titles?: Localized; fields: string[]; columns?: number; collapsible?: boolean; collapsed?: boolean; }` · [type source](../../ui/src/shared/contracts.ts#L95)
+`interface FormGroup { tooltip?: string; inline?: boolean; key?: string; saveIndependently?: boolean; title: string; titles?: Localized; fields: string[]; columns?: number; collapsible?: boolean; collapsed?: boolean; }` · [type source](../../ui/src/shared/contracts.ts#L96)
 
 ### FormLayout
 
-`interface FormLayout { columns?: number; size?: 'sm' | 'md' | 'lg' | 'xl' | 'full'; tabs?: FormTab[]; }` · [type source](../../ui/src/shared/contracts.ts#L108)
+`interface FormLayout { columns?: number; size?: 'sm' | 'md' | 'lg' | 'xl' | 'full'; tabs?: FormTab[]; }` · [type source](../../ui/src/shared/contracts.ts#L109)
 
 ### FormSurface
 
-`type FormSurface = 'page' | 'modal' | 'drawer';` · [type source](../../ui/src/shared/contracts.ts#L134)
+`type FormSurface = 'page' | 'modal' | 'drawer';` · [type source](../../ui/src/shared/contracts.ts#L135)
 
 ### FormTab
 
-`interface FormTab { tooltip?: string; sections?: FormGroup[]; key: string; title: string; titles?: Localized; fields: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L125)
+`interface FormTab { tooltip?: string; sections?: FormGroup[]; key: string; title: string; titles?: Localized; fields: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L126)
 
 ### GalleryEditor
 
@@ -350,15 +350,15 @@ The server supplies both the action and the grants for this page of records.
 
 ### GalleryItem
 
-`interface GalleryItem { id: string; revision: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; position: number; cover?: boolean; previewUrl: string; downloadUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L689)
+`interface GalleryItem { id: string; revision: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; position: number; cover?: boolean; previewUrl: string; downloadUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L692)
 
 ### GalleryState
 
-`interface GalleryState { field: string; revision: string; items: GalleryItem[]; upload?: GalleryUploadConfig; minItems?: number; maxItems?: number; allowCover?: boolean; canUpload?: boolean; canSave?: boolean; canDelete?: boolean; loadUrl?: string; uploadUrl?: string; saveUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L708)
+`interface GalleryState { field: string; revision: string; items: GalleryItem[]; upload?: GalleryUploadConfig; minItems?: number; maxItems?: number; allowCover?: boolean; canUpload?: boolean; canSave?: boolean; canDelete?: boolean; loadUrl?: string; uploadUrl?: string; saveUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L711)
 
 ### GalleryUploadConfig
 
-`interface GalleryUploadConfig { tus?: Omit<TusClient, 'statusUrl'>; mode: 'multipart' | 'tus'; mediaTypes: string[]; maxBytes: number; }` · [type source](../../ui/src/shared/contracts.ts#L701)
+`interface GalleryUploadConfig { tus?: Omit<TusClient, 'statusUrl'>; mode: 'multipart' | 'tus'; mediaTypes: string[]; maxBytes: number; }` · [type source](../../ui/src/shared/contracts.ts#L704)
 
 ### GridPreferences
 
@@ -366,7 +366,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### GridView
 
-`interface GridView { id: string; name: string; names?: Localized; layout?: import('../datagrid/contract.ts').GridLayout; filters?: Record<string, string>; sort?: string; pageSize?: number; }` · [type source](../../ui/src/shared/contracts.ts#L135)
+`interface GridView { id: string; name: string; names?: Localized; layout?: import('../datagrid/contract.ts').GridLayout; filters?: Record<string, string>; sort?: string; pageSize?: number; }` · [type source](../../ui/src/shared/contracts.ts#L136)
 
 ### HtmlEditor
 
@@ -442,7 +442,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### NavigationBadge
 
-`interface NavigationBadge { tooltip?: string; icon?: string; count?: number; text?: string; texts?: Localized; tone?: 'neutral' | 'primary' | 'success' | 'warning' | 'danger'; }` · [type source](../../ui/src/shared/contracts.ts#L202)
+`interface NavigationBadge { tooltip?: string; icon?: string; count?: number; text?: string; texts?: Localized; tone?: 'neutral' | 'primary' | 'success' | 'warning' | 'danger'; }` · [type source](../../ui/src/shared/contracts.ts#L203)
 
 ### Notification
 
@@ -484,7 +484,7 @@ Inertia props of an application screen registered with flint.Page.
 
 ### PendingUpload
 
-`interface PendingUpload { receipt: string; name: string; expiresAt: string; }` · [type source](../../ui/src/shared/contracts.ts#L561)
+`interface PendingUpload { receipt: string; name: string; expiresAt: string; }` · [type source](../../ui/src/shared/contracts.ts#L564)
 
 ### Popover
 
@@ -496,11 +496,11 @@ Inertia props of an application screen registered with flint.Page.
 
 ### ProfileField
 
-`interface ProfileField { key: string; kind?: ProfileFieldKind; label: string; labels?: Localized; options?: ProfileOption[]; required?: boolean; placeholder?: string; placeholders?: Localized; help?: string; helps?: Localized; rows?: number; }` · [type source](../../ui/src/shared/contracts.ts#L250)
+`interface ProfileField { key: string; kind?: ProfileFieldKind; label: string; labels?: Localized; options?: ProfileOption[]; required?: boolean; placeholder?: string; placeholders?: Localized; help?: string; helps?: Localized; rows?: number; }` · [type source](../../ui/src/shared/contracts.ts#L251)
 
 ### ProfileFieldKind
 
-`type ProfileFieldKind = 'text' | 'textarea' | 'select' | 'boolean' | 'date';` · [type source](../../ui/src/shared/contracts.ts#L242)
+`type ProfileFieldKind = 'text' | 'textarea' | 'select' | 'boolean' | 'date';` · [type source](../../ui/src/shared/contracts.ts#L243)
 
 ### ProfileForm
 
@@ -508,11 +508,11 @@ Inertia props of an application screen registered with flint.Page.
 
 ### ProfileFormDescriptor
 
-`interface ProfileFormDescriptor { url: string; patchUrl?: string; fields: ProfileFormField[]; sections?: ProfileFormSection[]; }` · [type source](../../ui/src/shared/contracts.ts#L290)
+`interface ProfileFormDescriptor { url: string; patchUrl?: string; fields: ProfileFormField[]; sections?: ProfileFormSection[]; }` · [type source](../../ui/src/shared/contracts.ts#L291)
 
 ### ProfileFormField
 
-`interface ProfileFormField extends ProfileField { value: ProfileValue; error?: string; }` · [type source](../../ui/src/shared/contracts.ts#L276)
+`interface ProfileFormField extends ProfileField { value: ProfileValue; error?: string; }` · [type source](../../ui/src/shared/contracts.ts#L277)
 
 ### ProfileFormProps
 
@@ -520,27 +520,27 @@ Inertia props of an application screen registered with flint.Page.
 
 ### ProfileFormSection
 
-`interface ProfileFormSection { key: string; title: string; titles?: Localized; description?: string; descriptions?: Localized; fields: ProfileFormField[]; }` · [type source](../../ui/src/shared/contracts.ts#L281)
+`interface ProfileFormSection { key: string; title: string; titles?: Localized; description?: string; descriptions?: Localized; fields: ProfileFormField[]; }` · [type source](../../ui/src/shared/contracts.ts#L282)
 
 ### ProfileOption
 
-`interface ProfileOption { value: string; label: string; labels?: Localized; }` · [type source](../../ui/src/shared/contracts.ts#L244)
+`interface ProfileOption { value: string; label: string; labels?: Localized; }` · [type source](../../ui/src/shared/contracts.ts#L245)
 
 ### ProfilePageProps
 
-`interface ProfilePageProps extends ShellProps { profileForm?: ProfileFormDescriptor; }` · [type source](../../ui/src/shared/contracts.ts#L297)
+`interface ProfilePageProps extends ShellProps { profileForm?: ProfileFormDescriptor; }` · [type source](../../ui/src/shared/contracts.ts#L298)
 
 ### ProfileSection
 
-`interface ProfileSection { key: string; title: string; titles?: Localized; description?: string; descriptions?: Localized; fields: ProfileField[]; }` · [type source](../../ui/src/shared/contracts.ts#L264)
+`interface ProfileSection { key: string; title: string; titles?: Localized; description?: string; descriptions?: Localized; fields: ProfileField[]; }` · [type source](../../ui/src/shared/contracts.ts#L265)
 
 ### ProfileValue
 
-`type ProfileValue = string | boolean | null;` · [type source](../../ui/src/shared/contracts.ts#L273)
+`type ProfileValue = string | boolean | null;` · [type source](../../ui/src/shared/contracts.ts#L274)
 
 ### ProfileValues
 
-`type ProfileValues = Record<string, ProfileValue>;` · [type source](../../ui/src/shared/contracts.ts#L274)
+`type ProfileValues = Record<string, ProfileValue>;` · [type source](../../ui/src/shared/contracts.ts#L275)
 
 ### Rating
 
@@ -570,7 +570,7 @@ Only the row's readable values reach a host detail component.
 
 ### ResourcePresentation
 
-`interface ResourcePresentation { tooltip?: string; rowActionTooltips?: Partial<Record<RowAction, string>>; lazyDetail?: boolean; viewLayout?: FormLayout; createLayout?: FormLayout; editLayout?: FormLayout; rules?: Record<string, FieldRules>; grid?: { summaryFields?: string[]; filterLinks?: { key: string; values: string[]; labels?: Record<string, Localized>; }; layout?: import('../datagrid/contract.ts').GridLayout; views?: GridView[]; emptyState?: { text: string; translations?: Localized; }; }; view?: 'modal' | 'drawer'; create?: FormSurface; edit?: FormSurface; tabs?: FormTab[]; titleField?: string; previewField?: string; }` · [type source](../../ui/src/shared/contracts.ts#L145)
+`interface ResourcePresentation { tooltip?: string; rowActionTooltips?: Partial<Record<RowAction, string>>; lazyDetail?: boolean; viewLayout?: FormLayout; createLayout?: FormLayout; editLayout?: FormLayout; rules?: Record<string, FieldRules>; grid?: { summaryFields?: string[]; filterLinks?: { key: string; values: string[]; labels?: Record<string, Localized>; }; layout?: import('../datagrid/contract.ts').GridLayout; views?: GridView[]; emptyState?: { text: string; translations?: Localized; }; }; view?: 'modal' | 'drawer'; create?: FormSurface; edit?: FormSurface; tabs?: FormTab[]; titleField?: string; previewField?: string; }` · [type source](../../ui/src/shared/contracts.ts#L146)
 
 ### RichTextEditor
 
@@ -582,11 +582,19 @@ Only the row's readable values reach a host detail component.
 
 ### RichTextImageOption
 
-`interface RichTextImageOption { id: string; label: string; url: string; kind?: 'video'; processing?: 'pending' | 'ready' | 'failed' | 'unavailable'; variant?: 'primary' | 'compressed'; managed?: boolean; retryUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L580)
+`interface RichTextImageOption { id: string; label: string; url: string; kind?: 'video'; processing?: 'pending' | 'ready' | 'failed' | 'unavailable'; variant?: 'primary' | 'compressed'; managed?: boolean; retryUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L583)
 
 ### RichTextUpload
 
-`interface RichTextUpload { video?: TusClient & { confirmUrl: string; maxBytes: number; }; createUrl: string; choicesUrl: string; fileField: string; values: Record<string, string>; idPrefix: string; imageTypes?: string[]; videoTypes?: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L591)
+`interface RichTextUpload { video?: TusClient & { confirmUrl: string; maxBytes: number; }; createUrl: string; choicesUrl: string; fileField: string; values: Record<string, string>; idPrefix: string; imageTypes?: string[]; videoTypes?: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L594)
+
+### RowActions
+
+`RowActions · defineProps<{ label: string, inline?: boolean }>()` · [value source](../../ui/src/vue/RowActions.vue#L1)
+
+### RowActionsProps
+
+`interface RowActionsProps { label: string; inline?: boolean; }` · [type source](../../ui/src/shared/primitives.ts#L91)
 
 ### SearchCommand
 
@@ -594,7 +602,7 @@ Only the row's readable values reach a host detail component.
 
 ### SectionDescriptor
 
-`interface SectionDescriptor { tooltip?: string; relations?: Record<string, string[]>; lockedRatings?: Record<string, boolean>; relationChoices?: Record<string, FieldChoice[]>; key: string; targetKey?: string; saveUrl: string; snapshot: string; values: Values; }` · [type source](../../ui/src/shared/contracts.ts#L647)
+`interface SectionDescriptor { tooltip?: string; relations?: Record<string, string[]>; lockedRatings?: Record<string, boolean>; relationChoices?: Record<string, FieldChoice[]>; key: string; targetKey?: string; saveUrl: string; snapshot: string; values: Values; }` · [type source](../../ui/src/shared/contracts.ts#L650)
 
 ### SectionEditor
 
@@ -612,7 +620,7 @@ An explicit field list keeps the original, host-defined input controls.
 
 ### SectionForm
 
-`interface SectionForm extends SectionDescriptor { inline?: boolean; title?: string; titles?: Localized; searchUrl?: string; targetKey: string; fields: Field[]; choices?: Record<string, FieldChoice[]>; }` · [type source](../../ui/src/shared/contracts.ts#L661)
+`interface SectionForm extends SectionDescriptor { inline?: boolean; title?: string; titles?: Localized; searchUrl?: string; targetKey: string; fields: Field[]; choices?: Record<string, FieldChoice[]>; }` · [type source](../../ui/src/shared/contracts.ts#L664)
 
 An independent section returned by flint.EditSections, ready for SectionEditor.
 
@@ -626,11 +634,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### SectionResult
 
-`interface SectionResult extends FailureDetails { key?: string; changed?: boolean; sectionState?: SectionState; code?: string; message?: string; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; }` · [type source](../../ui/src/shared/contracts.ts#L678)
+`interface SectionResult extends FailureDetails { key?: string; changed?: boolean; sectionState?: SectionState; code?: string; message?: string; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; }` · [type source](../../ui/src/shared/contracts.ts#L681)
 
 ### SectionState
 
-`interface SectionState { sections: Record<string, SectionDescriptor>; remainderSnapshot: string; revision?: string; snapshot?: string; }` · [type source](../../ui/src/shared/contracts.ts#L671)
+`interface SectionState { sections: Record<string, SectionDescriptor>; remainderSnapshot: string; revision?: string; snapshot?: string; }` · [type source](../../ui/src/shared/contracts.ts#L674)
 
 ### Select
 
@@ -638,15 +646,15 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### SettingComponentProps
 
-`interface SettingComponentProps<T = Record<string, unknown>> extends SlotProps<T> { setting: SettingItem; }` · [type source](../../ui/src/shared/contracts.ts#L372)
+`interface SettingComponentProps<T = Record<string, unknown>> extends SlotProps<T> { setting: SettingItem; }` · [type source](../../ui/src/shared/contracts.ts#L373)
 
 ### SettingItem
 
-`interface SettingItem { id: string; group: SettingsSection | 'security'; project?: boolean; settingsPage?: boolean; title: string; titles?: Localized; component?: string; url?: string; inertia?: boolean; }` · [type source](../../ui/src/shared/contracts.ts#L303)
+`interface SettingItem { id: string; group: SettingsSection | 'security'; project?: boolean; settingsPage?: boolean; title: string; titles?: Localized; component?: string; url?: string; inertia?: boolean; }` · [type source](../../ui/src/shared/contracts.ts#L304)
 
 ### SettingsSection
 
-`type SettingsSection = 'interface' | 'appearance';` · [type source](../../ui/src/shared/contracts.ts#L301)
+`type SettingsSection = 'interface' | 'appearance';` · [type source](../../ui/src/shared/contracts.ts#L302)
 
 ### Shell
 
@@ -654,7 +662,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### ShellProps
 
-`interface ShellProps { assistant?: import('./assistant.ts').Assistant; headerLinks?: { tooltip?: string; id: string; label: string; labels?: Record<string, string>; icon?: string; count?: number; url: string; }[]; notificationCenter?: import('./inbox.ts').NotificationCenter; operationCenter?: import('./operations.ts').OperationCenter; recordNavigation?: { url: string; resources: string[]; badgeSeconds: number; }; workspace?: { url: string; scope?: string; dashboardWidths?: boolean; entries: Record<string, { revision: string; value?: unknown; }>; }; navigation?: NavigationLink[]; navigationGroups?: NavigationGroup[]; navigationBadges?: Record<string, NavigationBadge>; searchItems?: NavigationLink[]; breadcrumbs?: Breadcrumb[]; homeUrl?: string; appearance?: Appearance; icons?: Record<string, import('./icons.ts').IconDefinition>; rolePreviewUrl?: string; dashboardUrl?: string; layoutNotice?: { text: string; linkUrl: string; linkLabel: string; }; profile?: Profile; brand?: Brand; locale?: Language; localeRevision?: string; locales?: LocaleSpec[]; localeMessages?: Record<string, string>; feedbackMessages?: Record<string, Notification>; localeUrl?: string; themeUrl?: string; activeUrl?: string; flintVersion?: string; flintDevelopment?: { revision: string; branch?: string; modified?: boolean; }; slots?: Record<string, { id: string; target?: string; }[]>; slotProps?: Record<string, unknown>; settingsItems?: SettingItem[]; settingsFormActions?: string[]; settingsSection?: SettingsSection; }` · [type source](../../ui/src/shared/contracts.ts#L315)
+`interface ShellProps { assistant?: import('./assistant.ts').Assistant; headerLinks?: { tooltip?: string; id: string; label: string; labels?: Record<string, string>; icon?: string; count?: number; url: string; }[]; notificationCenter?: import('./inbox.ts').NotificationCenter; operationCenter?: import('./operations.ts').OperationCenter; recordNavigation?: { url: string; resources: string[]; badgeSeconds: number; }; workspace?: { url: string; scope?: string; dashboardWidths?: boolean; entries: Record<string, { revision: string; value?: unknown; }>; }; navigation?: NavigationLink[]; navigationGroups?: NavigationGroup[]; navigationBadges?: Record<string, NavigationBadge>; searchItems?: NavigationLink[]; breadcrumbs?: Breadcrumb[]; homeUrl?: string; appearance?: Appearance; icons?: Record<string, import('./icons.ts').IconDefinition>; rolePreviewUrl?: string; dashboardUrl?: string; layoutNotice?: { text: string; linkUrl: string; linkLabel: string; }; profile?: Profile; brand?: Brand; locale?: Language; localeRevision?: string; locales?: LocaleSpec[]; localeMessages?: Record<string, string>; feedbackMessages?: Record<string, Notification>; localeUrl?: string; themeUrl?: string; activeUrl?: string; flintVersion?: string; flintDevelopment?: { revision: string; branch?: string; modified?: boolean; }; slots?: Record<string, { id: string; target?: string; }[]>; slotProps?: Record<string, unknown>; settingsItems?: SettingItem[]; settingsFormActions?: string[]; settingsSection?: SettingsSection; }` · [type source](../../ui/src/shared/contracts.ts#L316)
 
 ### Skeleton
 
@@ -666,7 +674,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### SlotProps
 
-`interface SlotProps<T = Record<string, unknown>> extends ShellProps { data?: T; active?: string; sidebarCollapsed?: boolean; onNavigate?: (event: MouseEvent) => void; operationsSummary?: import('./operations.ts').OperationCenter; resource?: Resource; record?: RecordData | ListRecord; mode?: 'create' | 'edit'; }` · [type source](../../ui/src/shared/contracts.ts#L361)
+`interface SlotProps<T = Record<string, unknown>> extends ShellProps { data?: T; active?: string; sidebarCollapsed?: boolean; onNavigate?: (event: MouseEvent) => void; operationsSummary?: import('./operations.ts').OperationCenter; resource?: Resource; record?: RecordData | ListRecord; mode?: 'create' | 'edit'; }` · [type source](../../ui/src/shared/contracts.ts#L362)
 
 ### Stack
 
@@ -678,7 +686,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### StagedGalleryUpload
 
-`interface StagedGalleryUpload { receipt: string; label: string; mime: string; kind: 'image' | 'video' | 'file'; size: number; }` · [type source](../../ui/src/shared/contracts.ts#L724)
+`interface StagedGalleryUpload { receipt: string; label: string; mime: string; kind: 'image' | 'video' | 'file'; size: number; }` · [type source](../../ui/src/shared/contracts.ts#L727)
 
 ### StandaloneSectionOptions
 
@@ -738,11 +746,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### VueFieldProps
 
-`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L795)
+`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L798)
 
 ### When
 
-`interface When { field?: string; op?: 'eq' | 'neq' | 'in' | 'not_in' | 'empty' | 'not_empty'; equals?: string; values?: string[]; all?: When[]; any?: When[]; }` · [type source](../../ui/src/shared/contracts.ts#L114)
+`interface When { field?: string; op?: 'eq' | 'neq' | 'in' | 'not_in' | 'empty' | 'not_empty'; equals?: string; values?: string[]; all?: When[]; any?: When[]; }` · [type source](../../ui/src/shared/contracts.ts#L115)
 
 ### Widget
 
@@ -1290,6 +1298,7 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 - `Flint/Operations`
 - `Flint/Resources/Form`
 - `Flint/Resources/Index`
+- `Flint/Resources/Show`
 - `Flint/Root`
 - `Flint/Settings/AdminInvitations`
 - `Flint/Settings/Appearance`
@@ -1321,12 +1330,14 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 ## Capabilities
 
 - `actionEffects`
+- `fullPageView`
 - `galleryEditor`
 - `htmlEditor`
 - `independentSections`
 - `lazyDetail`
 - `morphToSelect`
 - `relationForms`
+- `richTextLinks`
 - `slugEditor`
 - `softDeleteModes`
 - `tableSummaries`

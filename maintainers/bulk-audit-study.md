@@ -2,7 +2,7 @@
 
 ## Current implementation
 
-[BatchVersions](../docs/resource-history.md#group-version-inserts-during-bulk-writes)
+[BatchVersions](../docs/actions-and-data.md#group-version-inserts-during-bulk-writes)
 uses [Laravel Go Audit](https://github.com/assurrussa/laravel-go-audit/blob/da0f794f785ed2777b5f3478846728aab18f59ea/batch.go).
 Both paths record individual headers and actual generated IDs. The opt-in
 path groups version inserts in the resource transaction, bounding each SQL

@@ -270,7 +270,7 @@ converts leading Go tabs to four spaces.
 <!-- source: testdata/docs/office/posts.go | func Posts -->
 ```
 
-See [the grid example](docs/grids.md) and [the two client examples](docs/components.md).
+See [the grid example](docs/grids.md) and [the two client examples](docs/ui-components.md).
 The markers guard against editing the guide without changing its runnable
 fixture. Add the fixture's test to `docs-test-examples`. A fragment without
 a marker may depend on the surrounding guide. The checker looks up known

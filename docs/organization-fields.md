@@ -130,13 +130,13 @@ func orders(current func(context.Context) Membership) flint.Registration {
             }
             return resource.AllFields(), nil
         },
-        History: flint.History[Order]().Fields("customer", "item", "note", "cost", "margin").
+        History: history.For[Order]().Fields("customer", "item", "note", "cost", "margin").
             AuthorizeView(func(ctx context.Context, row Order) error {
                 return allow(ctx, resource.List, &row)
             }).Scope(func(_ context.Context, row Order) (string, error) {
             return scope(row.OrganizationID), nil
         }),
-        Export: flint.Export[Order]().Fields("customer", "item", "cost", "margin").Formats(excel.CSV, excel.XLSX).
+        Export: operations.Export[Order]().Fields("customer", "item", "cost", "margin").Formats(excel.CSV, excel.XLSX).
             Authorize(func(ctx context.Context) error {
                 return allow(ctx, resource.Export, nil)
             })},
@@ -153,11 +153,11 @@ with HTTP 422 without disclosing whether the field exists. Read-only fields
 
 ## One policy across downloads, history, and extensions
 
-- **Downloads.** The [export declaration](resource-export.md) lists all
+- **Downloads.** The [export declaration](actions-and-data.md) lists all
   exportable fields once. Flint intersects them with `AuthorizeFields` per
   request: a manager receives only `customer` and `item`, and asking for
   `["cost"]` or sorting by `cost` returns HTTP 400.
-- **History.** The [journal](resource-history.md) records the complete audit
+- **History.** The [journal](actions-and-data.md) records the complete audit
   trail on the server, while reading history filters diffs, current values, and
   restorable fields through `AuthorizeFields` and `AuthorizeRecordFields`. A
   manager sees note edits on `/office/orders/1` without seeing cost or margin
@@ -171,4 +171,4 @@ with HTTP 422 without disclosing whether the field exists. Read-only fields
   inside `AuthorizeFields` so Role Preview narrows fields automatically.
 
 For a custom write path, keep the same policy in your application and pass
-only authorized values to a [standalone form](standalone-forms.md).
+only authorized values to a [standalone form](forms.md).

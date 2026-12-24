@@ -1,7 +1,7 @@
 # Flint AuthHub SSO Adapter
 
 `github.com/assurrussa/flint/integrations/authhub` connects an independent Flint
-panel (`flint.IndependentAuth()`) to an AuthHub OpenID Connect issuer.
+panel (`adminauth.Module()`) to an AuthHub OpenID Connect issuer.
 
 ## Installation
 
@@ -12,7 +12,7 @@ go get github.com/assurrussa/flint/integrations/authhub@v0.1.0
 ## Configuration
 
 Create a provider with `authhub.New(authhub.Config{...})` and attach it through
-`flint.IndependentAuthConfig.Providers` to `flint.IndependentAuth(...)`.
+`adminauth.Config.Providers` to `adminauth.Module(...)`.
 
 ```go
 package bootstrap

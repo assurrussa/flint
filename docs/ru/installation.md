@@ -123,6 +123,7 @@ import (
     "app/bootstrap"
 
     "github.com/assurrussa/flint"
+    "github.com/assurrussa/flint/adminauth"
     flintreact "github.com/assurrussa/flint-assets/react"
     flintvue "github.com/assurrussa/flint-assets/vue"
 )
@@ -137,7 +138,7 @@ func main() {
         Client:   client,
         ClientFS: assets,
         BasePath: os.Getenv("FLINT_BASE_PATH"),
-    }, flint.IndependentAuth(), flint.Dashboard())
+    }, adminauth.Module(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {
         log.Fatal(err)
     }
@@ -170,7 +171,7 @@ FLINT_CLIENT=vue FLINT_BASE_PATH=/office SERVER_HOST=127.0.0.1 go run . serve
 ## Существующий сайт с политикой сотрудников
 
 Если у сайта уже есть собственная форма входа и сессия Laravel Go, не
-подключайте `flint.IndependentAuth()`. Передайте в `flint.Config` маршрут входа
+подключайте `adminauth.Module()`. Передайте в `flint.Config` маршрут входа
 сайта (`LoginURL`) и политику допуска (`Authorize`):
 
 ```go
@@ -228,5 +229,5 @@ go run . flint:doctor --strict --json
 | `no client assets configured` при старте | Не передан `Config.ClientFS` вне исходников Flint | Подключите `flintreact.FS()` / `flintvue.FS()` или `os.DirFS("flint-ui/react/dist")`. |
 | Редирект на несуществующий `/login` | Не указан `Config.LoginURL` | Задайте маршрут входа вашего сайта в `LoginURL`. |
 | Авторизованный пользователь видит 403 | Политика `Authorize` отклонила `flint.Principal` | Проверьте `Namespace`, `Subject` и проверку роли сотрудника в политике хоста. |
-| `flint:admin:create is unavailable` | Включён режим логина хоста | Войдите через сайт или подключите `flint.IndependentAuth()` и прогоните миграции. |
+| `flint:admin:create is unavailable` | Включён режим логина хоста | Войдите через сайт или подключите `adminauth.Module()` и прогоните миграции. |
 | Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | Обновите `@assurrussa/flint-{react,vue}@1.0.0-rc.3` (`@next` для предрелизов) и пересоберите `dist/`. |

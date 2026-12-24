@@ -470,6 +470,11 @@ async function exercise(page, name) {
       await button('Save draft').click()
       return expect(output).toHaveText('Order · setup')
     }
+    case 'RowActions': {
+      await button('Row actions').click()
+      await expect(demo.getByRole('button', { name: 'Archive' })).toBeVisible()
+      return page.keyboard.press('Escape')
+    }
     case 'Shell': {
       await button('Preview full page').press('Enter')
       const back = page.getByRole('button', { name: 'Back to gallery' })

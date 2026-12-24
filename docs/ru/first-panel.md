@@ -62,7 +62,7 @@ if err := panel.Run(bootstrap.Options()); err != nil {
 В режиме независимого входа передайте оба модуля в `flint.Shell`:
 
 ```go
-modules := flint.Shell(flint.IndependentAuth(), support())
+modules := flint.Shell(adminauth.Module(), support())
 panel := flint.New(cfg, modules...)
 ```
 

@@ -40,7 +40,7 @@ rt, err := realtime.New(realtime.Config{
 })
 ```
 
-В многорепликовом кластере включите `RedisConnection` в `flint.AccessConfig` —
+В многорепликовом кластере включите `RedisConnection` в `access.Config` —
 изменения ролей и блокировки администраторов будут рассылаться между репликами
 по pub/sub, а канал `panel.Access().WatchChanges(ctx)` позволит мгновенно
 инвалидировать затронутые сокеты по `PrincipalKey`.

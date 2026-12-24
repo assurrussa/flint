@@ -12,6 +12,7 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource/fields"
+	"github.com/assurrussa/flint/testdata/resource-modules/models"
 )
 
 func TestGeneratedFieldsDenyAccessUntilReviewed(t *testing.T) {
@@ -40,11 +41,14 @@ func TestRegistrations(t *testing.T) {
 	wrongType := InventoryModule(MismatchResource(opts, title))
 	missing := InventoryModule(UnknownResource(opts, title))
 	primary := InventoryModule(PrimaryResource(opts, title))
-	opts.Scope = nil
-	unscoped := shop(opts)
-	opts = shopOptions()
-	opts.Authorize = nil
-	noPolicy := shop(opts)
+	unscoped := shop(func(r *flint.Resource[models.Product]) {
+		opts(r)
+		r.Scope = nil
+	})
+	noPolicy := shop(func(r *flint.Resource[models.Product]) {
+		opts(r)
+		r.Authorize = nil
+	})
 	for _, tc := range []struct {
 		name string
 		add  []flint.Module

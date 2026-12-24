@@ -30,12 +30,28 @@ prefix, enabled optional adapters and custom UI workspace directory.
 Always use keyed struct literals (`flint.Config{BasePath: ...}`) rather than
 positional literals so newly added optional fields never break compilation.
 
+### Modular subpackage migration (RC.4)
+
+Domain modules moved out of the root `flint` package into focused subpackages
+with zero cycles. Update imports when upgrading existing callers:
+
+| Previous root symbol | New subpackage symbol |
+| --- | --- |
+| `flint.Access`, `flint.AccessConfig`, `flint.AccessPreview`, `flint.ScopeRef` | `access.Module`, `access.Config`, `access.Preview`, `access.ScopeRef` (`github.com/assurrussa/flint/access`) |
+| `flint.IndependentAuth`, `flint.IndependentAuthConfig`, `flint.SSOProvider` | `adminauth.Module`, `adminauth.Config`, `adminauth.SSOProvider` (`github.com/assurrussa/flint/adminauth`) |
+| `flint.Profile`, `flint.StaffProfiles`, `flint.ProfileFieldsFromForm` | `profile.Module`, `profile.StaffModule`, `profile.FieldsFromForm` (`github.com/assurrussa/flint/profile`) |
+| `flint.BackgroundOperations`, `flint.Export`, `flint.Import`, `flint.ExportFile` | `operations.Module`, `operations.Export`, `operations.Import`, `operations.ExportFile` (`github.com/assurrussa/flint/operations`) |
+| `flint.History`, `flint.AuditSource`, `flint.AuditLog` | `history.For`, `history.AuditSource`, `history.AuditModule` (`github.com/assurrussa/flint/history`) |
+| `flint.NotificationCenter`, `flint.NotificationPreferences`, `flint.InboxMessage` | `inbox.Module`, `inbox.Preferences`, `inbox.Message` (`github.com/assurrussa/flint/inbox`) |
+| `flint.QueueMonitor`, `flint.QueueMonitorTarget`, `flint.WorkflowMonitor`, `flint.ModelFields` | `monitor.Queues`, `monitor.QueueTarget`, `monitor.Workflows`, `monitor.ModelFields` (`github.com/assurrussa/flint/monitor`) |
+| `flint.DashboardWidget` | `dashboard.Widget` (`github.com/assurrussa/flint/dashboard`) |
+| `flint.ModelOptions[T]` / `flint.WithOptions(...)` | Unified `flint.Resource[T]` |
+
 ### Panel, model, MCP and mutation literals
 
-Use keyed fields on `flint.Config`, unified `flint.Resource[T]` (or
-`flint.ModelOptions[T]` when kept separate), `flint.Grid`, `flint.GridAction`,
-`flint.IndependentAuthConfig`, and `resource.Mutation`. Notice the two MCP
-packages have distinct roles:
+Use keyed fields on `flint.Config`, unified `flint.Resource[T]`, `flint.Grid`,
+`flint.GridAction`, `adminauth.Config`, and `resource.Mutation`. Notice the two
+MCP packages have distinct roles:
 
 - `github.com/assurrussa/flint/mcp` (part of the core module) holds the public
   projection, proposal and developer-metadata types (`mcp.Developer*`).
@@ -51,17 +67,17 @@ custom build):
 
 ```go
 panel := flint.Config{BasePath: "/office", Client: flint.React, ClientFS: flintreact.FS()}
-options := flint.ModelOptions[Invoice]{Scope: scope, Authorize: authorize}
+res := flint.Resource[Invoice]{Key: "invoices", Scope: scope, Authorize: authorize}
 input := resource.Mutation{Snapshot: snapshot, Values: values}
 ```
 
 ### Workflow monitor callers
 
-RC.3 removes `List`, `Detail` and `Summary` from `flint.WorkflowMonitorConfig`.
+RC.3 removes `List`, `Detail` and `Summary` from `monitor.WorkflowConfig`.
 Even `rows, err := cfg.Summary(ctx, conn, from, through)` needs migration.
 The internal functions are private to Flint.
 
-For operator screens, register [`flint.WorkflowMonitor(cfg)`](workflow-monitor.md)
+For operator screens, register [`monitor.Workflows(cfg)`](monitoring-and-observability.md)
 with Access. To show totals, enable `DefaultJournalSummary` only with the
 built-in, unprefixed SQL journal and no `AllowRun` callback.
 
@@ -76,9 +92,9 @@ policy in place if required and omit the aggregate.
 
 <!-- source: testdata/docs/guides/workflow.go | func WorkflowTotal -->
 ```go
-func WorkflowTotal(ctx context.Context, cfg flint.WorkflowMonitorConfig, journal *db.DB, name string, from, through time.Time) (int, error) {
+func WorkflowTotal(ctx context.Context, cfg monitor.WorkflowConfig, journal *db.DB, name string, from, through time.Time) (int, error) {
     if _, ok := cfg.Scenarios[name]; !ok || !cfg.DefaultJournalSummary || cfg.AllowRun != nil {
-        return 0, flint.ErrAccessDenied
+        return 0, access.ErrDenied
     }
     q := db.Table("workflow_runs").On(journal.Writer()).
         WhereEq("workflow", name).WhereGe("created_at", from).WhereLe("created_at", through)
@@ -111,12 +127,12 @@ resource.GridPresentation{
 
 ### Independent sign-in
 
-Pass SSO providers through keyed `Providers` entries on `flint.IndependentAuthConfig`:
+Pass SSO providers through keyed `Providers` entries on `adminauth.Config`:
 
 ```go
-flint.IndependentAuthConfig{
+adminauth.Config{
     Security:  security,
-    Providers: []flint.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}},
+    Providers: []adminauth.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}},
 }
 ```
 
@@ -165,7 +181,7 @@ coexist with existing `flint.Route` declarations and `flint.CRUD(...)`. Note:
 ## Refresh an existing custom client
 
 Skip this section if you use prebuilt `flint-assets/{react,vue}`. For
-standalone components, see [React and Vue components](components.md#update-a-standalone-package).
+standalone components, see [React and Vue components](ui-components.md#update-a-standalone-package).
 
 Flint publishes compiled ESM + `.d.ts` SDK packages to npm
 (`@assurrussa/flint-react` and `@assurrussa/flint-vue`, pre-release tag

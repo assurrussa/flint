@@ -1,11 +1,11 @@
 # MCP for Flint
 
-Use [Developer MCP](../../docs/developer-mcp.md) to inspect declarations from
+Use [Developer MCP](../../docs/mcp.md) to inspect declarations from
 an IDE. Register `flintmcp.Developer().Authorize(verifyDeveloper).Resources("products").ClientContract().New()`
 in the local host. The separate `flint:mcp-dev` command works with either
 login mode and does not require personal keys, Settings or MCP migrations.
 
-Use [Remote MCP](../../docs/remote-mcp.md#embed-the-integration) to serve
+Use [Remote MCP](../../docs/mcp.md#embed-the-integration) to serve
 reads, optional summaries and delegated updates over HTTPS with an external OAuth provider. Register
 `remote.New(cfg, resources...)` for HTTP alone or
 `remote.WithStdio().New(cfg, resources...)` for both transports with all
@@ -40,7 +40,7 @@ Each pending proposal contains a `reviewUrl` based on the application's
 trusted public `APP_URL` and a panel-relative `reviewPath`. Only the employee
 who granted access can apply or reject it in Flint.
 
-For [direct and bulk edits](../../docs/remote-mcp.md#delegate-client-operations),
+For [direct and bulk edits](../../docs/mcp.md#delegate-client-operations),
 declare the updated fields, client resources and grant selections separately.
 Choose `Config{DefaultGrantDays: 7, MaxGrantDays: 90}` to set the issuance
 policy for both transports. See the [starter examples](../../docs/mcp.md#delegate-updates)

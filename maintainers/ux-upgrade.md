@@ -88,7 +88,7 @@ even if an icon also has a tooltip. Pass the tooltip ID to its focusable trigger
 Open UI Gallery in the Starter to explore controls, table states, section
 conflicts, HTML and formatted text. Toggle Show validation to demonstrate a
 required field. Code examples are displayed as text. See the
-[extension guide](../docs/extensions.md) for installation and verification in a host.
+[extension guide](../docs/modules-and-slots.md) for installation and verification in a host.
 
 ## Check the interaction changes
 

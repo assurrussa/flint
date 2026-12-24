@@ -1,22 +1,22 @@
 # Роли, права и предпросмотр роли
 
 Когда собственной политики `Authorize` перестаёт хватать и нужно назначать
-роли сотрудникам прямо из админки, подключите встроенный модуль `flint.Access(...)`.
+роли сотрудникам прямо из админки, подключите встроенный модуль `access.Module(...)`.
 
-## Подключение `flint.Access`
+## Подключение `access.Module`
 
 <!-- source: testdata/docs/guides/guides.go | func AccessPanel -->
 ```go
 func AccessPanel(cfg flint.Config) *flint.Panel {
     return flint.New(cfg, flint.Shell(
-        flint.IndependentAuth(),
-        flint.Access(flint.AccessConfig{Administrators: true}),
+        adminauth.Module(),
+        access.Module(access.Config{Administrators: true}),
         flint.RolePreview(),
     )...)
 }
 ```
 
-- `flint.Access(...)` добавляет таблицы ролей, назначений и экран управления
+- `access.Module(...)` добавляет таблицы ролей, назначений и экран управления
   ролями `/admin/access`. Флаг `Administrators: true` включает каталог
   администраторов (с мягким удалением, немедленным отзывом сессий и защитой от
   удаления последнего владельца).
@@ -53,10 +53,10 @@ routes := flint.Prefix("/sales",
 ресурсе:
 
 ```go
-AccessScopes: func(_ context.Context, row Order) ([]flint.ScopeRef, error) {
-    return []flint.ScopeRef{{Kind: "org", ID: strconv.FormatInt(row.OrganizationID, 10)}}, nil
+AccessScopes: func(_ context.Context, row Order) ([]access.ScopeRef, error) {
+    return []access.ScopeRef{{Kind: "org", ID: strconv.FormatInt(row.OrganizationID, 10)}}, nil
 },
-AccessScopeQuery: func(_ context.Context, grants []flint.ScopeRef) (*db.Query, error) {
+AccessScopeQuery: func(_ context.Context, grants []access.ScopeRef) (*db.Query, error) {
     ids := make([]string, 0, len(grants))
     for _, g := range grants {
         if g.Kind == "org" {

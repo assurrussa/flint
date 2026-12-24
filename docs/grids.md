@@ -9,7 +9,7 @@ same columns and controls.
 | --- | --- |
 | Display rows returned by a service in the panel | `flint.RenderGrid` |
 | Page a Laravel model query | [`datagrid/laravel.ReadPage`](#page-a-laravel-query) |
-| Render a table in your own frontend | [DataGrid SDK component](components.md) |
+| Render a table in your own frontend | [DataGrid SDK component](ui-components.md) |
 | Generate standard model operations | [Resource registration](installation.md#add-products-to-the-same-panel) |
 
 ## Render the first row
@@ -73,7 +73,7 @@ func index(r *web.Request) *web.Response {
 
 The full [posts module](../testdata/docs/office/posts.go) below gives
 the same team permission to list and create. It includes a
-[dashboard widget and search provider](dashboard.md).
+[dashboard widget and search provider](ui-components.md).
 Leave out the last two fields until you need those features.
 
 <!-- source: testdata/docs/office/posts.go | func Posts -->
@@ -95,7 +95,7 @@ func Posts(create web.Handler, canPublish func(*web.Request) error) flint.Module
 The new `create` handler is a Laravel Go `web.Handler`. Check authorization
 on the write before saving. If readers and editors differ, use separate
 route policies and omit the link for readers. For a working example with
-storage, see [My posts](standalone-forms.md).
+storage, see [My posts](forms.md).
 
 ## Choose columns and rows
 
@@ -135,7 +135,7 @@ For a model resource use `resource.GridPresentation.SummaryFields`.
 ## Search, filter and sort rows
 
 Start with a plain grid and add the controls your query supports. The
-grid and a [resource index](datagrid.md) share the same toolbar and URL
+grid and a [resource index](datagrid-advanced.md) share the same toolbar and URL
 conventions. A URL like `/office/posts?filter.search=harbour&sort=-title`
 means “look for harbour and order by title descending”.
 
@@ -145,7 +145,11 @@ means “look for harbour and order by title descending”.
 | Control | Declaration | Value read by the handler |
 | --- | --- | --- |
 | Search | `Searchable: true` | `grid.Query.Search` from `filter.search` |
-| Text or choice filter | `Filters: []form.Field{form.Text("team", "Team")}` | `grid.Query.Filters["team"]` from `filter.team` |
+| Text filter | `Filters: []form.Field{form.Text("team", "Team")}` | `grid.Query.Filters["team"]` from `filter.team` |
+| Choice filter | `Filters: []form.Field{form.Select("status", "Status", ...)}` | `grid.Query.Filters["status"]` (validated against choices) |
+| Date filter | `Filters: []form.Field{form.Date("created", "Created")}` | `grid.Query.Filters["created"]` (`YYYY-MM-DD`) |
+| Checkbox filter | `Filters: []form.Field{form.Checkbox("active", "Active")}` | `grid.Query.Filters["active"]` (`""`, `"true"`, `"false"`) |
+| MultiSelect filter | `Filters: []form.Field{form.MultiSelect("tags", "Tags", ...)}` | `grid.Query.Filters["tags"]` (comma-separated, validated via `crud.ParseMultiValues`) |
 | Sort | `Sortable: true` on a column | `grid.Query.Sort` and `grid.Query.Desc` from `sort` |
 | Rows per page | `PageSizes: []int{20, 50, 100}` | `grid.Query.PageSize` from `perPage`, defaulting to 20 |
 
@@ -217,7 +221,7 @@ func postIndex(r *web.Request) *web.Response {
 
 The starter defines `postsPath` as `"/posts"`, `postTitleKey` as `"title"`
 and the permission keys in the same file. `postAuthor` derives a storage
-key from the signed-in principal. Pass your own [scoped query](native-scopes.md)
+key from the signed-in principal. Pass your own [scoped query](fields-and-files.md)
 if your application also partitions records by tenant.
 
 <!-- source: examples/starter/bootstrap/posts.go | func postQuery -->
@@ -256,13 +260,13 @@ If that read fails, the saved operation stays locked until a fresh read.
 An empty page opened directly offers a link back to the results.
 Set `Query.Strategy` to `datagrid.Simple` or `datagrid.Cursor` before
 `ReadQuery` when the application uses those strategies. See
-[pagination strategies](datagrid.md) for cursor ordering requirements.
+[pagination strategies](datagrid-advanced.md) for cursor ordering requirements.
 
 ## Offer row actions
 
 Use the `edit`, `delete` and `restore` action keys for the standard row
 icons. Keep each label for screen readers and the overflow menu. The
-[posts example](standalone-forms.md) uses the saved revision
+[posts example](forms.md) uses the saved revision
 for both delete and restore. Only the server may decide which actions
 to include. The receiving handler must check the target again.
 
@@ -310,5 +314,5 @@ cancelled, [**Refresh list**](standalone-saved-grid-vue.png) reads the
 latest rows and permissions.
 Write buttons stay disabled until a fresh page arrives.
 
-Read [DataGrid](datagrid.md) for custom sources, layout, sorting, filters
+Read [DataGrid](datagrid-advanced.md) for custom sources, layout, sorting, filters
 and the model-backed list. See [standalone forms](forms.md) for the editor.

@@ -9,12 +9,6 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ## Functions
 
-### Access
-
-`func Access(cfg ...AccessConfig) Module` · [Source](../../access.go#L205)
-
-Access installs RBAC runtime, authorization checks and, unless Headless is set, the access management UI. Set Administrators to include the local administrator directory (requires IndependentAuth and the built-in Access store).
-
 ### Action
 
 `func Action[T any](key string, label string) ActionSpec[T]` · [Source](../../actions.go#L43)
@@ -29,115 +23,103 @@ ActionLocale reports the presentation language for action validation messages. D
 
 ### AllRows
 
-`func AllRows[T any](ctx context.Context, query *model.Builder[T]) *model.Builder[T]` · [Source](../../aliases.go#L91)
+`func AllRows[T any](ctx context.Context, query *model.Builder[T]) *model.Builder[T]` · [Source](../../aliases.go#L57)
 
 AllRows keeps the supplied Laravel query intact for a shared table. Use an explicit restricted scope for tenant or owner boundaries. AllRows never grants an operation; Resource.Authorize is still required.
 
 ### AllowInPreview
 
-`func AllowInPreview(mw web.Middleware) web.Middleware` · [Source](../../role_preview.go#L20)
+`func AllowInPreview(mw web.Middleware) web.Middleware` · [Source](../../role_preview.go#L17)
 
 AllowInPreview marks middleware as safe to run under a narrowed role. It still runs on the ordinary route. All module and route middleware must opt in before a ReadOnlyView GET can be served in a role preview.
 
 ### AllowOperationWhen
 
-`func AllowOperationWhen[T any](op resource.Operation, predicate func(context.Context, T) bool) ResourceAuthRule[T]` · [Source](../../auth_adapter.go#L179)
+`func AllowOperationWhen[T any](op resource.Operation, predicate func(context.Context, T) bool) ResourceAuthRule[T]` · [Source](../../auth_adapter.go#L223)
 
 AllowOperationWhen narrows op so it is permitted only when predicate returns true for the target record. A nil predicate fails closed.
 
-### AuditLog
-
-`func AuditLog() Module` · [Source](../../monitors.go#L67)
-
-AuditLog adds a read-only, scoped event list. It neither installs the journal's migrations nor grants access to record snapshots.
-
-### AuditLogFrom
-
-`func AuditLogFrom(sources ...AuditSource) Module` · [Source](../../monitors.go#L70)
-
-AuditLogFrom exposes one selected journal at a time. Sources are checked on every request.
-
 ### AuthorizeAbility
 
-`func AuthorizeAbility[U any, A ~func(context.Context, *U) error](ability A) func(*web.Request) error` · [Source](../../auth_adapter.go#L32)
+`func AuthorizeAbility[U any, A ~func(context.Context, *U) error](ability A) func(*web.Request) error` · [Source](../../auth_adapter.go#L37)
 
 AuthorizeAbility adapts a Laravel Go &#91;auth.Ability&#93; or &#91;auth.GuestAbility&#93; to a Flint route, slot, navigation or dashboard widget authorization callback. A 404 &#91;&#42;auth.Denial&#93; maps to &#91;resource.ErrNotFound&#93;; any other &#91;&#42;auth.Denial&#93; maps to &#91;resource.ErrForbidden&#93;. A nil ability or missing or mismatched guard fails closed, including for guest abilities.
 
 ### AuthorizeModel
 
-`func AuthorizeModel[U, T any](policy ModelPolicy[U, T]) func(context.Context, resource.Operation, *T) error` · [Source](../../auth_adapter.go#L59)
+`func AuthorizeModel[U, T any](policy ModelPolicy[U, T]) func(context.Context, resource.Operation, *T) error` · [Source](../../auth_adapter.go#L64)
 
-AuthorizeModel adapts a typed &#91;ModelPolicy&#93; to &#91;ModelOptions&#93;.Authorize. The context must carry the matching Laravel guard or &#91;auth.WithUser&#93;. Use &#91;AuthorizeModelFor&#93; for principals without a guard, including workers.
+AuthorizeModel adapts a typed &#91;ModelPolicy&#93; to &#91;Resource&#93;.Authorize. The context must carry the matching Laravel guard or &#91;auth.WithUser&#93;. Use &#91;AuthorizeModelFor&#93; for principals without a guard, including workers.
 
 ### AuthorizeModelFor
 
-`func AuthorizeModelFor[U, T any](policy ModelPolicy[U, T], resolve func(context.Context, Principal) (*U, error)) func(context.Context, resource.Operation, *T) error` · [Source](../../auth_adapter.go#L77)
+`func AuthorizeModelFor[U, T any](policy ModelPolicy[U, T], resolve func(context.Context, Principal) (*U, error)) func(context.Context, resource.Operation, *T) error` · [Source](../../auth_adapter.go#L82)
 
 AuthorizeModelFor resolves a typed host actor for each policy check from the verified Flint principal. The host must validate the namespace, exact subject, membership and current account status. A missing principal, nil resolver or nil user fails closed. The Laravel guard is never a fallback.
 
+### AuthorizeOperations
+
+`func AuthorizeOperations[T any](ops []resource.Operation, rules ...ResourceAuthRule[T]) func(context.Context, resource.Operation, *T) error` · [Source](../../auth_adapter.go#L162)
+
+AuthorizeOperations builds a fail-closed &#91;Resource&#93;.Authorize callback for Host Auth applications that do not install the RBAC access module. It checks that a valid Principal is bound, op is explicitly listed in ops, and every optional rule returns nil.
+
 ### AuthorizeRBAC
 
-`func AuthorizeRBAC[T any](resourceKey string, rules ...ResourceAuthRule[T]) func(context.Context, resource.Operation, *T) error` · [Source](../../auth_adapter.go#L194)
+`func AuthorizeRBAC[T any](resourceKey string, rules ...ResourceAuthRule[T]) func(context.Context, resource.Operation, *T) error` · [Source](../../auth_adapter.go#L238)
 
 AuthorizeRBAC builds a fail-closed &#91;Resource&#93;.Authorize callback backed by Flint's Access RBAC permissions (&#60;resourceKey&#62;.&#60;operation&#62;) plus optional per-record narrowing rules. Unknown operations and missing principals are denied.
 
-### BackgroundOperations
-
-`func BackgroundOperations(cfg OperationsConfig) Module` · [Source](../../background.go#L65)
-
-BackgroundOperations installs an optional personal operation centre.
-
 ### BelongsTo
 
-`func BelongsTo[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L150)
+`func BelongsTo[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L153)
 
 BelongsTo declares a labelled list column backed by a Laravel belongs&#95;to association. Use fields.Editable to enable the scoped form selector. The foreign key defaults to &#60;association&#62;&#95;id; override it with fields.Column. Scope must add only WHERE predicates.
 
 ### BelongsToMany
 
-`func BelongsToMany[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) ManyRelation[T, R]` · [Source](../../flint.go#L164)
+`func BelongsToMany[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) ManyRelation[T, R]` · [Source](../../flint.go#L167)
 
 BelongsToMany edits links to existing records together with the parent form. Declare the pivot on the native model, then grant each kind of change explicitly.
 
 ### Breadcrumbs
 
-`func Breadcrumbs() Module` · [Source](../../builtin.go#L35)
+`func Breadcrumbs() Module` · [Source](../../builtin.go#L33)
 
 Breadcrumbs displays the authorized hierarchy of the current page.
 
 ### CRUD
 
-`func CRUD(registrations ...Registration) Module` · [Source](../../builtin.go#L29)
+`func CRUD(registrations ...Registration) Module` · [Source](../../builtin.go#L27)
 
 CRUD serves its model registrations and the Resources contributed by other modules. Install it once per panel when using model-backed resources.
 
 ### Can
 
-`func Can(ctx context.Context, permission string, scopes ...ScopeRef) bool` · [Source](../../access.go#L248)
+`func Can(ctx context.Context, permission string, scopes ...access.ScopeRef) bool` · [Source](../../access.go#L115)
 
 Can reports whether the current request has a registered permission. Use it to decide which controls to show. Authorize the request itself on the route or in the application even when the control is hidden.
 
 ### CheckPermission
 
-`func CheckPermission(ctx context.Context, permission string, scopes ...ScopeRef) error` · [Source](../../access.go#L241)
+`func CheckPermission(ctx context.Context, permission string, scopes ...access.ScopeRef) error` · [Source](../../access.go#L108)
 
-CheckPermission checks a registered RBAC permission against the current request's bound RCU access decision without reloading access storage. It honors RolePreview narrowing and configured AccessPolicies.
+CheckPermission checks a registered RBAC permission against the current request's bound RCU access decision without reloading access storage. It honors RolePreview narrowing and configured access.Policies.
 
 ### Computed
 
-`func Computed[T, V any](key string, deps []string, fn func(context.Context, Draft[T]) (V, error)) Calculation[T, V]` · [Source](../../resource_features.go#L132)
+`func Computed[T, V any](key string, deps []string, fn func(context.Context, Draft[T]) (V, error)) Calculation[T, V]` · [Source](../../resource_features.go#L131)
 
 Computed declares a derived field evaluated from the named controls.
 
 ### Dashboard
 
-`func Dashboard() Module` · [Source](../../builtin.go#L25)
+`func Dashboard() Module` · [Source](../../builtin.go#L23)
 
 Dashboard supplies the standard landing page and its resource links.
 
 ### DashboardWidgets
 
-`func DashboardWidgets(widgets ...DashboardWidget) Module` · [Source](../../shell_navigation.go#L112)
+`func DashboardWidgets(widgets ...dashboard.Widget) Module` · [Source](../../shell_navigation.go#L83)
 
 DashboardWidgets extends Dashboard without replacing the default resource list. Any module can also contribute widgets via &#91;Module&#93;.Widgets; all widgets are aggregated in module order. Role previews do not call host-supplied providers.
 
@@ -147,15 +129,21 @@ DashboardWidgets extends Dashboard without replacing the default resource list. 
 
 Delete declares a panel DELETE route handled by the application.
 
+### DeleteDenied
+
+`func DeleteDenied(message string) error` · [Source](../../validation_helpers.go#L197)
+
+DeleteDenied returns a user-facing HTTP 422 validation error for &#91;Resource&#93;.ValidateDelete or Eloquent Deleting(ctx) hooks.
+
 ### DenyOperationWhen
 
-`func DenyOperationWhen[T any](op resource.Operation, predicate func(context.Context, T) bool) ResourceAuthRule[T]` · [Source](../../auth_adapter.go#L165)
+`func DenyOperationWhen[T any](op resource.Operation, predicate func(context.Context, T) bool) ResourceAuthRule[T]` · [Source](../../auth_adapter.go#L209)
 
 DenyOperationWhen denies op whenever predicate returns true for the target record. For collection-level calls where row is nil, it does not deny on its own.
 
 ### DependentRelation
 
-`func DependentRelation[T, R any](key string, deps []string, fn func(context.Context, Draft[T], *model.Builder[R]) *model.Builder[R]) Reaction[T]` · [Source](../../resource_features.go#L142)
+`func DependentRelation[T, R any](key string, deps []string, fn func(context.Context, Draft[T], *model.Builder[R]) *model.Builder[R]) Reaction[T]` · [Source](../../resource_features.go#L141)
 
 DependentRelation further restricts the existing BelongsTo scope.
 
@@ -167,25 +155,25 @@ DescribeAction loads one registered action for the current page of a custom tabl
 
 ### DescribeBatchEdit
 
-`func DescribeBatchEdit(r *web.Request, resourceKey string, refs []resource.RevisionedID) (*resource.BatchEditDescriptor, error)` · [Source](../../resource_features.go#L74)
+`func DescribeBatchEdit(r *web.Request, resourceKey string, refs []resource.RevisionedID) (*resource.BatchEditDescriptor, error)` · [Source](../../resource_features.go#L71)
 
 DescribeBatchEdit returns batch-editable columns, authorized row baselines, and mutation URLs for a custom admin page showing rows of the named resource. A nil descriptor with no error indicates that batch editing is disabled or no supplied row is editable by the viewer.
 
 ### DynamicChoices
 
-`func DynamicChoices[T any](key string, deps []string, fn func(context.Context, Draft[T]) ([]resource.Choice, error)) Reaction[T]` · [Source](../../resource_features.go#L137)
+`func DynamicChoices[T any](key string, deps []string, fn func(context.Context, Draft[T]) ([]resource.Choice, error)) Reaction[T]` · [Source](../../resource_features.go#L136)
 
 DynamicChoices supplies the options of a dynamic select.
 
 ### EditSection
 
-`func EditSection(r *web.Request, resourceKey string, id string, sectionKey string) (resource.SectionDescriptor, error)` · [Source](../../resource_features.go#L155)
+`func EditSection(r *web.Request, resourceKey string, id string, sectionKey string) (resource.SectionDescriptor, error)` · [Source](../../resource_features.go#L154)
 
 EditSection loads an independent section for a Page loader using this panel request's verified principal, resource scope and edit policy.
 
 ### EditSections
 
-`func EditSections(r *web.Request, resourceKey string, id string, keys ...string) (map[string]resource.SectionForm, error)` · [Source](../../resource_features.go#L171)
+`func EditSections(r *web.Request, resourceKey string, id string, keys ...string) (map[string]resource.SectionForm, error)` · [Source](../../resource_features.go#L170)
 
 EditSections loads the requested independent forms from one authorized row. Supply one or more unique section keys. The automatic editor supports unconditional fields only. Use EditSection for a manually rendered section.
 
@@ -195,21 +183,15 @@ EditSections loads the requested independent forms from one authorized row. Supp
 
 EffectAction declares a record action that performs an explicit side effect (sending mail, generating a download, redirecting, or queueing work) without mutating scalar columns of the record.
 
-### Export
-
-`func Export[T any]() *ExportOptions[T]` · [Source](../../export.go#L35)
-
-Export opts in to downloading a model-backed collection.
-
 ### ExtendResource
 
-`func ExtendResource[T any](key string, configure func(*ResourceExtension[T])) ResourcePatch` · [Source](../../resource_features.go#L86)
+`func ExtendResource[T any](key string, configure func(*ResourceExtension[T])) ResourcePatch` · [Source](../../resource_features.go#L83)
 
 ExtendResource creates a patch for the registered resource key. By default startup fails if key is not registered; call Optional on the returned patch to allow absence.
 
 ### FeatureScopeFor
 
-`func FeatureScopeFor[S feature.Scope](resolve func(context.Context) S) FeatureScope` · [Source](../../flint.go#L234)
+`func FeatureScopeFor[S feature.Scope](resolve func(context.Context) S) FeatureScope` · [Source](../../flint.go#L237)
 
 FeatureScopeFor binds a typed scope resolver (such as auth.User&#91;User&#93;) to evaluate non-global Laravel feature flags across routes, navigation, dashboard widgets and record actions.
 
@@ -227,7 +209,7 @@ FormEffectAction declares a record side-effect action with a typed input modal.
 
 ### From
 
-`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L477)
+`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L389)
 
 From returns the panel registered with the Laravel application carrying ctx. Like laravel.ServicesOf, it panics if the package was not installed. It does not start server services or grant the caller any permissions.
 
@@ -249,41 +231,11 @@ GetForm declares a GET handler that renders the built-in form page. Register the
 
 GetGrid declares a GET handler that renders the built-in grid page.
 
-### GuestAuthView
-
-`func GuestAuthView(r *web.Request, tablePrefix string, name string, data any) *web.Response` · [Source](../../independent_auth.go#L265)
-
-GuestAuthView applies Flint's public brand and guest preferences to a host-owned form.
-
 ### HasOne
 
-`func HasOne[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L174)
+`func HasOne[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L177)
 
 HasOne declares a read-only display column backed by a Laravel has&#95;one association. Scope must add only WHERE predicates; label formats each loaded related record.
-
-### History
-
-`func History[T any]() *HistoryOptions[T]` · [Source](../../history.go#L28)
-
-History opts into event metadata. Fields explicitly enables value snapshots.
-
-### Import
-
-`func Import[T any]() *ImportOptions[T]` · [Source](../../import.go#L44)
-
-Import opts in to an authorized spreadsheet preview.
-
-### ImportMigrations
-
-`func ImportMigrations(prefix string) []db.Migration` · [Source](../../import.go#L50)
-
-ImportMigrations returns receipt and execution migrations for a resource with an explicit Connection and AllowApply. Run them once per business database, alongside the journal migrations. Use the panel's resolved table prefix or an empty string for the default flint&#95; prefix.
-
-### IndependentAuth
-
-`func IndependentAuth(cfg ...IndependentAuthConfig) Module` · [Source](../../independent_auth.go#L39)
-
-IndependentAuth enables Flint's own administrator accounts and a separate browser session scoped under the panel's BasePath.
 
 ### Inertia
 
@@ -299,31 +251,25 @@ Info renders a plain text page with the authorized return link, if any. An empty
 
 ### Inline
 
-`func Inline(key string, title string, fields ...string) resource.FormSection` · [Source](../../resource_features.go#L164)
+`func Inline(key string, title string, fields ...string) resource.FormSection` · [Source](../../resource_features.go#L163)
 
 Inline declares an independently saved group for a resource's EditLayout.
 
-### Install
-
-`func Install(ctx context.Context, opts InstallOptions) ([]string, error)` · [Source](../../assets.go#L48)
-
-Install scaffolds a starter panel.go file and optional Vite + npm UI workspace without requiring Flint to be wired into the host application yet.
-
 ### LastWriteWins
 
-`func LastWriteWins() Concurrency` · [Source](../../auth_adapter.go#L155)
+`func LastWriteWins() Concurrency` · [Source](../../auth_adapter.go#L199)
 
 LastWriteWins explicitly opts an editable resource out of optimistic locking.
 
 ### Load
 
-`func Load[T any](fn func(*web.Request) (T, error)) func(*web.Request) (any, error)` · [Source](../../shell_navigation.go#L94)
+`func Load[T any](fn func(*web.Request) (T, error)) func(*web.Request) (any, error)` · [Source](../../shell_navigation.go#L65)
 
 Load adapts a typed loader func(&#42;web.Request) (T, error) to &#91;PageOptions&#93;.Load.
 
 ### Locale
 
-`func Locale(options ...LocaleOptions) Module` · [Source](../../builtin.go#L51)
+`func Locale(options ...LocaleOptions) Module` · [Source](../../builtin.go#L49)
 
 Locale adds the language switcher and account storage. Without options it installs English and Russian.
 
@@ -335,73 +281,55 @@ MenuGroup declares a sidebar heading. It appears only when it has visible childr
 
 ### Model
 
-`func Model[T any](res Resource[T]) Registration` · [Source](../../flint.go#L405)
+`func Model[T any](res Resource[T]) Registration` · [Source](../../flint.go#L315)
 
 Model compiles a unified &#91;Resource&#93; declaration into a panel registration. Flint validates the registration when Laravel boots the panel; the host owns the model and its migrations.
 
-### ModelFields
-
-`func ModelFields(authorize func(r *web.Request, resource string) bool) Module` · [Source](../../resource_features.go#L121)
-
-ModelFields installs an optional read-only diagnostic page. Authorize must explicitly permit disclosure of a resource's storage metadata. The ordinary CRUD policy grants no such access. With Access, check Can(r, ModelFieldsView).
-
 ### ModelScope
 
-`func ModelScope[T any](scope func(*model.Builder[T]) *model.Builder[T]) func(context.Context, *model.Builder[T]) *model.Builder[T]` · [Source](../../aliases.go#L96)
+`func ModelScope[T any](scope func(*model.Builder[T]) *model.Builder[T]) func(context.Context, *model.Builder[T]) *model.Builder[T]` · [Source](../../aliases.go#L62)
 
 ModelScope adapts a native Laravel model scope to Resource.Scope.
 
 ### MorphOption
 
-`func MorphOption[R any](morphType string, title string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string) MorphTarget` · [Source](../../flint.go#L198)
+`func MorphOption[R any](morphType string, title string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string) MorphTarget` · [Source](../../flint.go#L201)
 
 MorphOption declares one allowed polymorphic target model for &#91;MorphToSelect&#93;. If morphType is empty, it defaults to model.MorphName&#91;R&#93;().
 
 ### MorphTo
 
-`func MorphTo[T any](key string, title string, name string, label func(any) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L185)
+`func MorphTo[T any](key string, title string, name string, label func(any) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L188)
 
 MorphTo declares a read-only display column backed by a Laravel polymorphic morph&#95;to interface field. Label formats each loaded target; nil renders as empty.
 
 ### MorphToSelect
 
-`func MorphToSelect[T any](key string, title string, name string, targets []MorphTarget, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L208)
+`func MorphToSelect[T any](key string, title string, name string, targets []MorphTarget, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L211)
 
 MorphToSelect declares an editable polymorphic selector backed by a Laravel model:"morph&#95;to" association and its &#60;name&#62;&#95;type and &#60;name&#62;&#95;id columns.
 
 ### NavigationBadges
 
-`func NavigationBadges(resolve func(*web.Request, string) NavigationBadge) Module` · [Source](../../shell_navigation.go#L123)
+`func NavigationBadges(resolve func(*web.Request, string) NavigationBadge) Module` · [Source](../../shell_navigation.go#L94)
 
 NavigationBadges asks the host for decorations on authorized, visible destinations. Any module can also contribute badges via &#91;Module&#93;.NavigationBadges. The host must scope counts to the current viewer, and should return an empty badge if none applies. Role preview skips badge providers.
 
 ### New
 
-`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L485)
+`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L397)
 
 New prepares a panel for the host's laravel.Options.Packages. With Laravel authentication, set Config.Authorize to admit staff or install &#91;Access&#93;. Add &#91;CRUD&#93; once for model resources (&#91;StandardModules&#93; includes it). Install &#91;IndependentAuth&#93; for Flint's own administrator accounts and sessions.
 
-### NotificationCenter
-
-`func NotificationCenter(options ...NotificationCenterOptions) Module` · [Source](../../inbox.go#L34)
-
-NotificationCenter adds the personal inbox, Laravel channel and migration. A disabled module leaves previously delivered messages intact.
-
-### NotificationPreferences
-
-`func NotificationPreferences(cfg NotificationPreferencesConfig) Module` · [Source](../../notification_preferences.go#L50)
-
-NotificationPreferences installs per-account delivery preferences for host-defined events. Install Settings alongside it unless Headless is set.
-
 ### Page
 
-`func Page(options PageOptions) Module` · [Source](../../shell_navigation.go#L105)
+`func Page(options PageOptions) Module` · [Source](../../shell_navigation.go#L76)
 
 Page registers one Inertia screen, with no CRUD or model dependencies. Use Module with Route.WithNavigation directly for custom response handling.
 
 ### PageWith
 
-`func PageWith[T any](options PageOptions, load func(*web.Request) (T, error)) Module` · [Source](../../shell_navigation.go#L99)
+`func PageWith[T any](options PageOptions, load func(*web.Request) (T, error)) Module` · [Source](../../shell_navigation.go#L70)
 
 PageWith registers one Inertia screen with a strongly typed loader func(&#42;web.Request) (T, error).
 
@@ -443,7 +371,7 @@ Patch declares a panel PATCH route handled by the application.
 
 ### PersonalTheme
 
-`func PersonalTheme() Module` · [Source](../../builtin.go#L186)
+`func PersonalTheme() Module` · [Source](../../builtin.go#L69)
 
 PersonalTheme installs the independently persisted personal color mode.
 
@@ -459,45 +387,15 @@ Post declares a panel POST route handled by the application.
 
 Prefix returns copies of the routes under a static panel-relative path. A child path of "/" selects the prefix itself. Access stays on each route.
 
-### PrepareUI
-
-`func PrepareUI(ctx context.Context, client Client) error` · [Source](../../assets.go#L62)
-
-PrepareUI materializes a Vite + npm SDK scaffold under flint-ui/&#60;client&#62;. It can run before Laravel starts, including while a custom bundle is absent.
-
 ### PrincipalFrom
 
 `func PrincipalFrom(ctx context.Context) (Principal, bool)` · [Source](../../principal.go#L20)
 
 PrincipalFrom returns the panel account associated with ctx, when present.
 
-### Profile
-
-`func Profile(options ProfileOptions) Module` · [Source](../../builtin.go#L166)
-
-Profile adds the account menu and a profile page. Without an editor it is read-only.
-
-### ProfileFieldFromForm
-
-`func ProfileFieldFromForm(f form.Field) (ProfileField, error)` · [Source](../../builtin.go#L96)
-
-ProfileFieldFromForm converts a standalone &#91;form.Field&#93; into a typed &#91;ProfileField&#93; so profile and staff-profile editors can reuse the fluent form package constructors (Text, Email, Textarea, Select, Checkbox, Date).
-
-### ProfileFieldsFromForm
-
-`func ProfileFieldsFromForm(list ...form.Field) ([]ProfileField, error)` · [Source](../../builtin.go#L139)
-
-ProfileFieldsFromForm converts a list of &#91;form.Field&#93; declarations into typed &#91;ProfileField&#93; definitions.
-
-### ProfileSectionFromForm
-
-`func ProfileSectionFromForm(key string, title string, list ...form.Field) (ProfileSection, error)` · [Source](../../builtin.go#L153)
-
-ProfileSectionFromForm constructs a &#91;ProfileSection&#93; using fluent &#91;form.Field&#93; declarations.
-
 ### ProjectAppearance
 
-`func ProjectAppearance(authorize func(context.Context, Principal) error) Module` · [Source](../../builtin.go#L170)
+`func ProjectAppearance(authorize func(context.Context, Principal) error) Module` · [Source](../../builtin.go#L53)
 
 ProjectAppearance installs shared palette settings with a transport-independent edit policy shared by browser requests and direct Go operations.
 
@@ -507,21 +405,15 @@ ProjectAppearance installs shared palette settings with a transport-independent 
 
 Put declares a panel PUT route handled by the application.
 
-### QueueMonitor
-
-`func QueueMonitor(options QueueMonitorOptions) Module` · [Source](../../monitors.go#L106)
-
-QueueMonitor exposes read-only depths from Laravel's configured queue drivers and optional host-owned queue snapshots. It requires Flint Access and never registers queues, jobs, or migrations.
-
 ### RecordNavigation
 
-`func RecordNavigation(options RecordNavigationOptions) Module` · [Source](../../shell_navigation.go#L129)
+`func RecordNavigation(options RecordNavigationOptions) Module` · [Source](../../shell_navigation.go#L100)
 
 RecordNavigation adds server-side search and direct record previews. Only explicitly selected resources participate. Role preview keeps page search.
 
 ### Related
 
-`func Related[T, R any](name string, resourceKey string) Collection[T, R]` · [Source](../../flint.go#L142)
+`func Related[T, R any](name string, resourceKey string) Collection[T, R]` · [Source](../../flint.go#L145)
 
 Related displays a native has&#95;many or belongs&#95;to&#95;many association in a tab. The target resource supplies columns, filters, forms and access rules. Each write operation must be enabled explicitly.
 
@@ -539,49 +431,49 @@ RenderGrid adds the panel prefix to links on a private copy of the page. Title d
 
 ### Repeater
 
-`func Repeater[T, R any](key string, label string) RepeaterSpec[T, R]` · [Source](../../resource_features.go#L149)
+`func Repeater[T, R any](key string, label string) RepeaterSpec[T, R]` · [Source](../../resource_features.go#L148)
 
 Repeater binds a native has&#95;many relation to an editor saved with its parent.
 
 ### ResourceDestination
 
-`func ResourceDestination(key string) string` · [Source](../../shell_navigation.go#L117)
+`func ResourceDestination(key string) string` · [Source](../../shell_navigation.go#L88)
 
 ResourceDestination returns the navigation ID for a registered resource.
 
 ### ResourceLink
 
-`func ResourceLink(key string) ResourceListLink` · [Source](../../resource_features.go#L92)
+`func ResourceLink(key string) ResourceListLink` · [Source](../../resource_features.go#L89)
 
 ResourceLink declares a list target by its public key. Resolve it with URL inside a panel request to use the current base path and destination policy.
 
 ### ResourcePermission
 
-`func ResourcePermission(key string, operation resource.Operation) string` · [Source](../../access.go#L234)
+`func ResourcePermission(key string, operation resource.Operation) string` · [Source](../../access.go#L101)
 
 ResourcePermission returns the stable key for a registered resource operation.
 
 ### Revision
 
-`func Revision(column string) Concurrency` · [Source](../../auth_adapter.go#L144)
+`func Revision(column string) Concurrency` · [Source](../../auth_adapter.go#L188)
 
 Revision configures optimistic concurrency checks using a monotonic integer revision column on the model.
 
 ### RolePreview
 
-`func RolePreview() Module` · [Source](../../role_preview.go#L15)
+`func RolePreview() Module` · [Source](../../role_preview.go#L12)
 
-RolePreview installs read-only views of the ordinary panel without changing the viewer's identity. It requires AccessConfig and a Profile module for the account-menu entry.
+RolePreview installs read-only views of the ordinary panel without changing the viewer's identity. It requires access.Config and a profile module for the account-menu entry.
 
 ### Search
 
-`func Search() Module` · [Source](../../builtin.go#L38)
+`func Search() Module` · [Source](../../builtin.go#L36)
 
 Search adds keyboard-accessible navigation search for authorized pages.
 
 ### Settings
 
-`func Settings() Module` · [Source](../../builtin.go#L189)
+`func Settings() Module` · [Source](../../builtin.go#L72)
 
 Settings installs the settings hub contributed by modules and the host.
 
@@ -593,31 +485,25 @@ ShareSlot builds a &#91;Module&#93;.Share callback that loads typed data into st
 
 ### Shell
 
-`func Shell(modules ...Module) []Module` · [Source](../../shell_navigation.go#L83)
+`func Shell(modules ...Module) []Module` · [Source](../../shell_navigation.go#L54)
 
 Shell supplies a dashboard, sidebar, breadcrumbs and navigation search followed by the application's modules. It requires no CRUD registrations, database tables or second login.
 
 ### Sidebar
 
-`func Sidebar() Module` · [Source](../../builtin.go#L32)
+`func Sidebar() Module` · [Source](../../builtin.go#L30)
 
 Sidebar adds the navigation drawer and desktop sidebar.
 
 ### SnapshotConcurrency
 
-`func SnapshotConcurrency() Concurrency` · [Source](../../auth_adapter.go#L150)
+`func SnapshotConcurrency() Concurrency` · [Source](../../auth_adapter.go#L194)
 
 SnapshotConcurrency configures optimistic concurrency checks by comparing editable columns and related IDs without requiring a revision column.
 
-### StaffProfiles
-
-`func StaffProfiles(options StaffProfileOptions) Module` · [Source](../../staff_profiles.go#L46)
-
-StaffProfiles installs an isolated module for delegated editing of host-managed staff profiles. Credential and access fields are strictly denied; audit entries and events never store personal values.
-
 ### StandardModules
 
-`func StandardModules() []Module` · [Source](../../shell_navigation.go#L89)
+`func StandardModules() []Module` · [Source](../../shell_navigation.go#L60)
 
 StandardModules returns the baseline host-authenticated panel. Pass the result to New and append modules contributing application resources.
 
@@ -629,13 +515,37 @@ To resolves a route declared with Name, using the same parameters as Laravel's u
 
 ### Translations
 
-`func Translations(column func(field string, locale string) string, locales ...string) *resource.TranslationColumns` · [Source](../../resource_features.go#L67)
+`func Translations(column func(field string, locale string) string, locales ...string) *resource.TranslationColumns` · [Source](../../resource_features.go#L64)
 
 Translations maps each additional language to an explicit Laravel model column. The first locale uses the existing field and its normal column.
 
+### ValidateForm
+
+`func ValidateForm[T, F any](toForm func(T) F) func(context.Context, T) (validation.Errors, error)` · [Source](../../validation_helpers.go#L49)
+
+ValidateForm adapts a Store&#42;/Update&#42; DTO implementing either Rules() validation.Rules or Rules(context.Context) (validation.Rules, error) to Resource.ValidateCreate / ValidateUpdate.
+
+### ValidatePatchForm
+
+`func ValidatePatchForm[T, F any](toForm func(UpdateCheck[T]) (F, error)) func(context.Context, UpdateCheck[T]) (validation.Errors, error)` · [Source](../../validation_helpers.go#L86)
+
+ValidatePatchForm adapts a form DTO to &#91;Resource&#93;.ValidateUpdateWith. When check.IsPatch is true (independent sections, batch edits, inline edits, or partial updates), Input.Filter runs field rules only on touched paths while keeping untouched fields on the DTO available for cross-field rules.
+
+### ValidatePatchRules
+
+`func ValidatePatchRules[T any](build func(UpdateCheck[T], *T) ([]validation.FieldRules, error)) func(context.Context, UpdateCheck[T]) (validation.Errors, error)` · [Source](../../validation_helpers.go#L112)
+
+ValidatePatchRules adapts model-level rule.Field declarations to &#91;Resource&#93;.ValidateUpdateWith. When check.IsPatch is true, Input.Filter limits checks to touched fields while preserving untouched Candidate and Original fields for cross-field rules.
+
+### ValidateRules
+
+`func ValidateRules[T any](build func(*T) []validation.FieldRules) func(context.Context, T) (validation.Errors, error)` · [Source](../../validation_helpers.go#L65)
+
+ValidateRules validates rule.Field declarations directly against the model value without defining an intermediate form DTO.
+
 ### Version
 
-`func Version() Module` · [Source](../../builtin.go#L41)
+`func Version() Module` · [Source](../../builtin.go#L39)
 
 Version displays the version of the installed Flint module.
 
@@ -645,254 +555,13 @@ Version displays the version of the installed Flint module.
 
 WithPrincipal associates an already verified account with ctx. It carries identity for server code and does not grant access to any operation.
 
-### WorkflowMonitor
-
-`func WorkflowMonitor(cfg WorkflowMonitorConfig) Module` · [Source](../../monitors.go#L112)
-
-WorkflowMonitor adds optional read-only views of the native Laravel journal. It requires AccessConfig and does not register workflows or queue jobs.
-
 ### Workspace
 
-`func Workspace(options ...WorkspaceOptions) Module` · [Source](../../shell_navigation.go#L137)
+`func Workspace(options ...WorkspaceOptions) Module` · [Source](../../shell_navigation.go#L108)
 
 Workspace installs per-account grid views, navigation, dashboard and display preferences.
 
 ## Types
-
-### AccessAssignment
-
-`type AccessAssignment struct` · [Source](../../access.go#L29)
-
-AccessAssignment gives a participant a role in a scope.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Principal`](../../internal/rbac/access.go#L64) | `Principal` |
-| [`RoleID`](../../internal/rbac/access.go#L65) | `string` |
-| [`Scope`](../../internal/rbac/access.go#L66) | `ScopeRef` |
-
-### AccessBus
-
-`type AccessBus interface` · [Source](../../access.go#L39)
-
-AccessBus broadcasts committed generations to every subscribing process.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Publish`](../../internal/rbaccache/cache.go#L38) | `Publish(ctx context.Context, generation uint64) error` Publish sends the committed generation. Zero requests an unconditional refresh. |
-| [`Run`](../../internal/rbaccache/cache.go#L41) | `Run(ctx context.Context, subscribed func(), changed func(uint64)) error` Run calls subscribed after each acknowledged subscription and changed upon invalidation. Both callbacks are nonblocking. Run must return on cancellation and stop invoking the callbacks. |
-
-### AccessChange
-
-`type AccessChange struct` · [Source](../../access.go#L33)
-
-AccessChange describes one change at an expected generation.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ExpectedGeneration`](../../internal/rbac/access.go#L95) | `uint64` |
-| [`Operation`](../../internal/rbac/access.go#L96) | `string` |
-| [`Principal`](../../internal/rbac/access.go#L97) | `Principal` |
-| [`Role`](../../internal/rbac/access.go#L98) | `AccessRole` |
-| [`Assignment`](../../internal/rbac/access.go#L99) | `AccessAssignment` |
-| [`RemoveDormantPermissions`](../../internal/rbac/access.go#L102) | `[]string` RemoveDormantPermissions explicitly drops unregistered keys already stored on this role. Panel.ChangeAccess consumes it for PutRole, then passes the complete role to the manager. |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Validate`](../../internal/rbac/access.go#L119) | `Validate() error` Validate checks the fields consumed by the selected mutation. |
-
-### AccessConfig
-
-`type AccessConfig struct` · [Source](../../access.go#L44)
-
-AccessConfig configures Flint RBAC, optional headless mode and the local administrator directory. Pass it to &#91;Access&#93;.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Headless`](../../internal/modules/access/runtime.go#L89) | `bool` Headless installs RBAC storage, runtime and permission checks without the Access management UI pages. Cannot be combined with Administrators. |
-| [`Administrators`](../../internal/modules/access/runtime.go#L92) | `bool` Administrators adds the local administrator directory to the Access UI. Requires IndependentAuth and the built-in Access database store. |
-| [`VerifyBootstrapTarget`](../../internal/modules/access/runtime.go#L98) | `func(context.Context, Principal) error` VerifyBootstrapTarget verifies that an operator-supplied identity names a current account the host already admits to the panel, independently of this grant. A custom admission policy must be reflected in this check. Return an error to deny the grant. Required for host identities and custom admission; default independent Flint accounts are checked by the access store. |
-| [`Source`](../../internal/modules/access/runtime.go#L100) | `AccessSource` Source defaults to Flint's database store. |
-| [`Permissions`](../../internal/modules/access/runtime.go#L102) | `[]string` Permissions declares additional permission keys for host operations. |
-| [`Policies`](../../internal/modules/access/runtime.go#L104) | `*AccessPolicies` Policies optionally replaces admission and business decisions. |
-| [`RefreshInterval`](../../internal/modules/access/runtime.go#L106) | `time.Duration` RefreshInterval defaults to 30 seconds. A zero MaxAge retains the last successful snapshot. |
-| [`MaxAge`](../../internal/modules/access/runtime.go#L107) | `time.Duration` |
-| [`Bus`](../../internal/modules/access/runtime.go#L109) | `AccessBus` Bus is an optional host broadcast adapter. RedisConnection instead uses a named Laravel connection. |
-| [`RedisConnection`](../../internal/modules/access/runtime.go#L110) | `string` |
-| [`InstallationID`](../../internal/modules/access/runtime.go#L113) | `string` InstallationID namespaces a Redis channel. Set the same ID on replicas and distinct IDs for installations sharing a Redis server. By default it uses environment and table prefix. |
-
-### AccessDecision
-
-`type AccessDecision struct` · [Source](../../access.go#L59)
-
-AccessDecision provides the grant and its optional freshness metadata. A policy used for reusable socket leases must set ObservedAt to the beginning of its authoritative observation. ValidUntil optionally shortens the lease.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Mode`](../../internal/modules/access/policy.go#L62) | `AccessMode` |
-| [`Scopes`](../../internal/modules/access/policy.go#L63) | `[]ScopeRef` |
-| [`ObservedAt`](../../internal/modules/access/policy.go#L64) | `time.Time` |
-| [`ValidUntil`](../../internal/modules/access/policy.go#L65) | `time.Time` |
-
-### AccessIntent
-
-`type AccessIntent uint8` · [Source](../../access.go#L61)
-
-AccessIntent distinguishes an operation from a request for query grants.
-
-### AccessInvalidation
-
-`type AccessInvalidation struct` · [Source](../../access.go#L78)
-
-AccessInvalidation describes a published generation and the participants conservatively known to have changed. An empty slice means every participant.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Generation`](../../internal/modules/access/changes.go#L15) | `uint64` |
-| [`Principals`](../../internal/modules/access/changes.go#L16) | `[]Principal` |
-
-### AccessManager
-
-`type AccessManager interface` · [Source](../../access.go#L37)
-
-AccessManager applies authoritative changes atomically, including the last-manager check.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Apply`](../../internal/rbac/access.go#L90) | `Apply(ctx context.Context, actor Principal, change AccessChange) (uint64, error)` |
-| [`Load`](../../internal/rbac/access.go#L82) | `Load(ctx context.Context) (AccessSnapshot, error)` |
-
-### AccessMode
-
-`type AccessMode uint8` · [Source](../../access.go#L55)
-
-AccessMode identifies the kind of an explicit business grant.
-
-### AccessObservation
-
-`type AccessObservation struct` · [Source](../../access.go#L71)
-
-AccessObservation is the freshness of the sources used for an authorization. A zero ObservedAt is insufficient evidence to grant a reusable socket lease.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Generation`](../../internal/modules/access/policy.go#L118) | `uint64` |
-| [`ObservedAt`](../../internal/modules/access/policy.go#L119) | `time.Time` |
-| [`ValidUntil`](../../internal/modules/access/policy.go#L120) | `time.Time` |
-
-### AccessPolicies
-
-`type AccessPolicies struct` · [Source](../../access.go#L46)
-
-AccessPolicies opts in to independent panel admission and business policies.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Admission`](../../internal/modules/access/policy.go#L19) | `func(context.Context, AdmissionRequest, SnapshotView) (AdmissionDecision, error)` Admission replaces panel membership for ordinary operations. Without it, membership and any configured legacy host admission both apply. |
-| [`ByPermission`](../../internal/modules/access/policy.go#L21) | `map[string]BusinessAccessPolicy` ByPermission is tried before Default for matching business permissions. |
-| [`Default`](../../internal/modules/access/policy.go#L23) | `BusinessAccessPolicy` Default is used for business permissions with no specific policy. |
-| [`AllowColdStart`](../../internal/modules/access/policy.go#L26) | `bool` AllowColdStart permits autonomous admission and business policies before the first snapshot. Operations relying on a snapshot still wait for it. |
-
-### AccessRequest
-
-`type AccessRequest struct` · [Source](../../access.go#L64)
-
-AccessRequest describes the operation and any verified target scopes. Flint obtains Principal from ctx and supplies Intent itself when calling a policy.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Principal`](../../internal/modules/access/policy.go#L81) | `Principal` |
-| [`Permission`](../../internal/modules/access/policy.go#L82) | `string` |
-| [`Intent`](../../internal/modules/access/policy.go#L83) | `AccessIntent` |
-| [`Scopes`](../../internal/modules/access/policy.go#L84) | `[]ScopeRef` |
-| [`Socket`](../../internal/modules/access/policy.go#L85) | `*SocketAccess` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Superuser`](../../internal/modules/access/policy.go#L92) | `Superuser() (bool, error)` Superuser reads the system role from the policy's current Flint snapshot. Calling it opts the decision into the snapshot availability and freshness rules. |
-
-### AccessRole
-
-`type AccessRole struct` · [Source](../../access.go#L27)
-
-AccessRole groups permission keys, including stored inactive grants.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/rbac/access.go#L57) | `string` |
-| [`Name`](../../internal/rbac/access.go#L58) | `string` |
-| [`Permissions`](../../internal/rbac/access.go#L59) | `[]string` |
-
-### AccessService
-
-`type AccessService struct` · [Source](../../access.go#L253)
-
-AccessService exposes RBAC runtime lifecycle, authorization checks and catalogue management for a panel.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`AssignRole`](../../access.go#L364) | `AssignRole(ctx context.Context, expectedGeneration uint64, assignment AccessAssignment) (uint64, error)` AssignRole grants a role to an existing participant at expectedGeneration. It retains the assignment's scope and the checks performed by Change. |
-| [`CanManage`](../../access.go#L327) | `CanManage(ctx context.Context) error` CanManage checks cached eligibility for displaying the access navigation. |
-| [`Change`](../../access.go#L352) | `Change(ctx context.Context, change AccessChange) (uint64, error)` Change applies a change with a fresh authoritative check and publishes its committed generation. Publish failure is recorded by the runtime. |
-| [`Check`](../../access.go#L315) | `Check(ctx context.Context, permission string, scopes ...ScopeRef) error` Check checks a host operation under the same admission and scope rules as Flint. |
-| [`CreateRole`](../../access.go#L358) | `CreateRole(ctx context.Context, expectedGeneration uint64, role AccessRole) (uint64, error)` CreateRole inserts a new role at expectedGeneration. It rejects existing IDs and requires a verified manager. |
-| [`Evaluate`](../../access.go#L322) | `Evaluate(ctx context.Context, request AccessRequest) (AccessObservation, error)` Evaluate checks a registered operation and returns its authorization freshness. The caller supplies the verified principal in the Laravel app context. Use Socket only for trusted socket metadata verified by an adapter. |
-| [`Membership`](../../access.go#L295) | `Membership(principal Principal) (bool, error)` Membership reads the current local membership for a verified identity. Intended for transports that own open connections. Session validity is checked by the host. |
-| [`NotifyChange`](../../access.go#L301) | `NotifyChange(ctx context.Context, generation uint64) error` NotifyChange schedules a local reload and publishes a committed generation. Call it after a change committed outside Flint's management API. |
-| [`Permissions`](../../access.go#L340) | `Permissions() []string` Permissions returns all the permission keys registered for this panel. |
-| [`Read`](../../access.go#L346) | `Read(ctx context.Context) (AccessSnapshot, error)` Read reads the authoritative catalogue and checks the manager in the same generation. |
-| [`Ready`](../../access.go#L275) | `Ready() bool` Ready reports whether this registered panel can authorize ordinary operations. A panel with RBAC disabled requires no access snapshot. |
-| [`Start`](../../access.go#L266) | `Start(ctx context.Context) error` Start starts the local snapshot and subscription using the application's context. Pass a context canceled at shutdown and call Stop before app.Close. |
-| [`Status`](../../access.go#L285) | `Status() AccessStatus` Status gives the host diagnostics independently of RBAC admission. |
-| [`Stop`](../../access.go#L271) | `Stop()` Stop cancels and joins Flint's background work. |
-| [`ValidateRevocationDelay`](../../access.go#L378) | `ValidateRevocationDelay(delay time.Duration, reserve time.Duration) error` ValidateRevocationDelay checks the maximum window between successful RCU observations, plus the reserve required by a transport to renew a lease. |
-| [`WaitReady`](../../access.go#L280) | `WaitReady(ctx context.Context) error` WaitReady waits for a usable access snapshot after Start. Temporary load failures are retried by the background runtime. Waiting ends at cancellation or shutdown, and works without a worker when RBAC is disabled. |
-| [`Watch`](../../access.go#L289) | `Watch(ctx context.Context) <-chan struct{}` Watch observes coalesced local publications. On each signal, read the current membership for the host's connections. Cancel ctx to unsubscribe. |
-| [`WatchChanges`](../../access.go#L372) | `WatchChanges(ctx context.Context) <-chan AccessInvalidation` WatchChanges observes locally published generations. The first, missed, or ambiguous change reconciles the whole installation. Cancel ctx to stop. |
-| [`Writable`](../../access.go#L343) | `Writable() bool` Writable reports whether the configured authoritative source accepts changes. |
-
-### AccessSnapshot
-
-`type AccessSnapshot struct` · [Source](../../access.go#L31)
-
-AccessSnapshot is a complete, consistent generation from an access source.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Generation`](../../internal/rbac/access.go#L72) | `uint64` |
-| [`Members`](../../internal/rbac/access.go#L73) | `[]Principal` |
-| [`Superusers`](../../internal/rbac/access.go#L74) | `[]Principal` |
-| [`Roles`](../../internal/rbac/access.go#L75) | `[]AccessRole` |
-| [`Assignments`](../../internal/rbac/access.go#L76) | `[]AccessAssignment` |
-
-### AccessSource
-
-`type AccessSource interface` · [Source](../../access.go#L35)
-
-AccessSource returns consistent generations for one panel installation.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Load`](../../internal/rbac/access.go#L82) | `Load(ctx context.Context) (AccessSnapshot, error)` |
-
-### AccessStatus
-
-`type AccessStatus struct` · [Source](../../access.go#L41)
-
-AccessStatus reports the local authorization runtime to host operations code.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Available`](../../internal/rbaccache/cache.go#L53) | `bool` |
-| [`Generation`](../../internal/rbaccache/cache.go#L54) | `uint64` |
-| [`LoadedAt`](../../internal/rbaccache/cache.go#L55) | `time.Time` |
-| [`ObservedAt`](../../internal/rbaccache/cache.go#L56) | `time.Time` |
-| [`Age`](../../internal/rbaccache/cache.go#L57) | `time.Duration` |
-| [`LastError`](../../internal/rbaccache/cache.go#L58) | `string` |
-| [`BusEnabled`](../../internal/rbaccache/cache.go#L59) | `bool` |
-| [`BusConnected`](../../internal/rbaccache/cache.go#L60) | `bool` |
-| [`BusLastError`](../../internal/rbaccache/cache.go#L61) | `string` |
-| [`PublishError`](../../internal/rbaccache/cache.go#L62) | `string` |
 
 ### ActionDownload
 
@@ -963,230 +632,20 @@ ActionSpec configures an action without a form.
 | [`Tooltip`](../../internal/laravelmodel/action_spec.go#L122) | `Tooltip(text string) ActionSpec[T]` Tooltip adds plain text guidance to permitted action controls. |
 | [`Writes`](../../internal/laravelmodel/action_spec.go#L216) | `Writes(keys ...string) ActionSpec[T]` Writes limits the handler's result to the specified public scalar fields. |
 
-### AdminSSO
-
-`type AdminSSO interface` · [Source](../../independent_auth.go#L103)
-
-AdminSSO is the explicit browser identity integration for IndependentAuth.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Begin`](../../internal/modules/adminauth/sso.go#L30) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
-| [`Callback`](../../internal/modules/adminauth/sso.go#L31) | `Callback(w http.ResponseWriter, r *http.Request) (SSOProof, error)` |
-| [`Check`](../../internal/modules/adminauth/sso.go#L33) | `Check(ctx context.Context, proof SSOProof) error` |
-| [`Discard`](../../internal/modules/adminauth/sso.go#L34) | `Discard(ctx context.Context, proof SSOProof) error` |
-| [`FactorSettingsURL`](../../internal/modules/adminauth/sso.go#L28) | `FactorSettingsURL() string` |
-| [`Migrations`](../../internal/modules/adminauth/sso.go#L26) | `Migrations() []db.Migration` |
-| [`Prepare`](../../internal/modules/adminauth/sso.go#L29) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
-| [`Ready`](../../internal/modules/adminauth/sso.go#L27) | `Ready(ctx context.Context) error` |
-| [`Validate`](../../internal/modules/adminauth/sso.go#L25) | `Validate(origin string, requireMFA bool) error` |
-| [`Verify`](../../internal/modules/adminauth/sso.go#L32) | `Verify(r *http.Request) (SSOProof, error)` |
-
-### AdminSSOWithCallback
-
-`type AdminSSOWithCallback interface` · [Source](../../independent_auth.go#L110)
-
-AdminSSOWithCallback is supported by providers that can move their browser callback route when the panel is mounted away from /admin.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Begin`](../../internal/modules/adminauth/sso.go#L30) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
-| [`Callback`](../../internal/modules/adminauth/sso.go#L31) | `Callback(w http.ResponseWriter, r *http.Request) (SSOProof, error)` |
-| [`Check`](../../internal/modules/adminauth/sso.go#L33) | `Check(ctx context.Context, proof SSOProof) error` |
-| [`Discard`](../../internal/modules/adminauth/sso.go#L34) | `Discard(ctx context.Context, proof SSOProof) error` |
-| [`FactorSettingsURL`](../../internal/modules/adminauth/sso.go#L28) | `FactorSettingsURL() string` |
-| [`Migrations`](../../internal/modules/adminauth/sso.go#L26) | `Migrations() []db.Migration` |
-| [`Prepare`](../../internal/modules/adminauth/sso.go#L29) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
-| [`Ready`](../../internal/modules/adminauth/sso.go#L27) | `Ready(ctx context.Context) error` |
-| [`Validate`](../../internal/modules/adminauth/sso.go#L25) | `Validate(origin string, requireMFA bool) error` |
-| [`ValidateCallback`](../../internal/modules/adminauth/sso.go#L41) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
-| [`Verify`](../../internal/modules/adminauth/sso.go#L32) | `Verify(r *http.Request) (SSOProof, error)` |
-
-### AdminSecurityConfig
-
-`type AdminSecurityConfig struct` · [Source](../../independent_auth.go#L94)
-
-AdminSecurityConfig configures optional security features of IndependentAuth.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`EmailVerification`](../../internal/adminauth/security.go#L59) | `EmailVerificationPolicy` EmailVerification gates independent sign-in separately from local MFA. |
-| [`Templates`](../../internal/adminauth/security.go#L61) | `fs.FS` Templates overlays the built-in mail files using en/ and ru/ directories. |
-| [`EmailDigits`](../../internal/adminauth/security.go#L63) | `int` EmailDigits sets the length of new email codes. Zero defaults to six. |
-| [`PasswordResetMinutes`](../../internal/adminauth/security.go#L66) | `int` PasswordResetMinutes sets the lifetime of newly issued reset proofs. Zero defaults to 60 minutes. |
-| [`RememberDuration`](../../internal/adminauth/security.go#L68) | `time.Duration` RememberDuration is the fixed lifetime of a remembered local login; zero uses seven days. |
-| [`MFA`](../../internal/adminauth/security.go#L69) | `MFAPolicy` |
-| [`EmailFactor`](../../internal/adminauth/security.go#L70) | `bool` |
-| [`Mail`](../../internal/adminauth/security.go#L71) | `AuthMailSender` |
-| [`RecoveryEmail`](../../internal/adminauth/security.go#L72) | `string` |
-| [`RecoveryToken`](../../internal/adminauth/security.go#L73) | `string` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Configured`](../../internal/adminauth/security.go#L384) | `Configured() bool` |
-| [`MFAOn`](../../internal/adminauth/security.go#L165) | `MFAOn() bool` |
-| [`PrepareOTPTemplates`](../../internal/adminauth/mailtemplates.go#L61) | `PrepareOTPTemplates(prefix string) (AdminSecurityConfig, error)` PrepareOTPTemplates keeps a standalone OTP adapter's overrides independent of panel mail. |
-| [`PrepareTemplates`](../../internal/adminauth/mailtemplates.go#L56) | `PrepareTemplates() (AdminSecurityConfig, error)` PrepareTemplates preflights both locales with the configured lifetime before serving requests. |
-| [`RegisterMailViews`](../../internal/adminauth/mailtemplates.go#L78) | `RegisterMailViews(registrar *go.laravel.com.Registrar)` RegisterMailViews installs the effective mail files in the host application's native view registry. |
-| [`Validate`](../../internal/adminauth/security.go#L97) | `Validate(origin string) error` |
-| [`VerificationEnabled`](../../internal/adminauth/verification.go#L42) | `VerificationEnabled() bool` |
-
-### AdministratorRestored
-
-`type AdministratorRestored struct` · [Source](../../access.go#L84)
-
-AdministratorRestored is dispatched after the built-in administrator directory commits restoring an account. IDs refer to local Flint accounts.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`AdministratorID`](../../internal/modules/access/events.go#L13) | `int64` |
-| [`ActorID`](../../internal/modules/access/events.go#L14) | `int64` |
-
-### AdministratorTrashed
-
-`type AdministratorTrashed struct` · [Source](../../access.go#L81)
-
-AdministratorTrashed is dispatched after the built-in administrator directory commits moving an account to the trash. IDs refer to local Flint accounts.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`AdministratorID`](../../internal/modules/access/events.go#L6) | `int64` |
-| [`ActorID`](../../internal/modules/access/events.go#L7) | `int64` |
-
-### AdmissionDecision
-
-`type AdmissionDecision struct` · [Source](../../access.go#L53)
-
-AdmissionDecision grants panel admission. A policy used for reusable socket leases must set ObservedAt to the beginning of its authoritative observation.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Allowed`](../../internal/modules/access/policy.go#L41) | `bool` |
-| [`ObservedAt`](../../internal/modules/access/policy.go#L42) | `time.Time` |
-| [`ValidUntil`](../../internal/modules/access/policy.go#L43) | `time.Time` |
-
-### AdmissionRequest
-
-`type AdmissionRequest struct` · [Source](../../access.go#L50)
-
-AdmissionRequest identifies the authenticated participant seeking panel access.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Principal`](../../internal/modules/access/policy.go#L34) | `Principal` |
-| [`Socket`](../../internal/modules/access/policy.go#L35) | `*SocketAccess` |
-
 ### AppearanceService
 
-`type AppearanceService struct` · [Source](../../operations.go#L158)
+`type AppearanceService struct` · [Source](../../operations.go#L159)
 
 AppearanceService exposes authorized reads and writes of project-wide appearance.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Read`](../../operations.go#L167) | `Read(ctx context.Context) (appearance.Project, error)` Read returns the installed panel's shared appearance and revision. Bind a verified Principal and the Laravel application to ctx. |
-| [`Save`](../../operations.go#L180) | `Save(ctx context.Context, input appearance.Project) (appearance.Outcome, error)` Save saves appearance at the expected revision in input. It requires the shared panel and appearance edit policies to grant access. |
-
-### AuditFilter
-
-`type AuditFilter struct` · [Source](../../monitors.go#L34)
-
-AuditFilter selects a page of event headers. Until is an exclusive bound.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Database`](../../internal/modules/auditlog/list.go#L47) | `string` Database selects a registered journal. Source filters the event channel within that journal. |
-| [`From`](../../internal/modules/auditlog/list.go#L48) | `time.Time` |
-| [`Until`](../../internal/modules/auditlog/list.go#L48) | `time.Time` |
-| [`Resource`](../../internal/modules/auditlog/list.go#L49) | `string` |
-| [`RecordID`](../../internal/modules/auditlog/list.go#L49) | `string` |
-| [`Source`](../../internal/modules/auditlog/list.go#L49) | `string` |
-| [`Actor`](../../internal/modules/auditlog/list.go#L49) | `string` |
-| [`Action`](../../internal/modules/auditlog/list.go#L49) | `string` |
-| [`Outcome`](../../internal/modules/auditlog/list.go#L49) | `string` |
-| [`GroupID`](../../internal/modules/auditlog/list.go#L49) | `string` |
-| [`Cursor`](../../internal/modules/auditlog/list.go#L50) | `int64` |
-| [`Limit`](../../internal/modules/auditlog/list.go#L51) | `int` |
-
-### AuditSource
-
-`type AuditSource struct` · [Source](../../monitors.go#L36)
-
-AuditSource describes a server-owned journal database. A nil connection uses the application pool.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../internal/modules/auditlog/sources.go#L16) | `string` |
-| [`Label`](../../internal/modules/auditlog/sources.go#L17) | `string` |
-| [`Connection`](../../internal/modules/auditlog/sources.go#L18) | `*db.DB` |
-| [`Authorize`](../../internal/modules/auditlog/sources.go#L19) | `func(context.Context) error` |
-
-### AuthMailDelivery
-
-`type AuthMailDelivery struct` · [Source](../../independent_auth.go#L101)
-
-AuthMailDelivery is an immutable delivery attempt, including its expiry and ID.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/adminauth/security.go#L77) | `string` |
-| [`To`](../../internal/adminauth/security.go#L77) | `string` |
-| [`Event`](../../internal/adminauth/security.go#L77) | `string` |
-| [`Subject`](../../internal/adminauth/security.go#L77) | `string` |
-| [`Text`](../../internal/adminauth/security.go#L77) | `string` |
-| [`HTML`](../../internal/adminauth/security.go#L77) | `string` |
-| [`ExpiresAt`](../../internal/adminauth/security.go#L78) | `time.Time` |
-| [`Secret`](../../internal/adminauth/security.go#L79) | `bool` |
-
-### AuthMailSender
-
-`type AuthMailSender interface` · [Source](../../independent_auth.go#L99)
-
-AuthMailSender is the host's explicitly selected transportation for auth mail.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Send`](../../internal/adminauth/security.go#L84) | `Send(ctx context.Context, delivery AuthMailDelivery) error` |
-| [`Validate`](../../internal/adminauth/security.go#L83) | `Validate() error` |
-
-### AuthService
-
-`type AuthService struct` · [Source](../../independent_auth.go#L270)
-
-AuthService exposes independent authentication lifecycle, mail outbox, SSO and realtime session helpers.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`MailReady`](../../independent_auth.go#L291) | `MailReady() bool` MailReady reports the outbox database's last observed status. |
-| [`ReadRealtimeSession`](../../independent_auth.go#L320) | `ReadRealtimeSession(ctx context.Context, reference string) (IndependentRealtimeSession, error)` ReadRealtimeSession checks a previous binding using the writer database and the caller's registered Laravel application context. |
-| [`ReadySSO`](../../independent_auth.go#L332) | `ReadySSO(ctx context.Context) error` ReadySSO retires removed SSO providers and checks configured provider readiness. |
-| [`RealtimeIdentity`](../../independent_auth.go#L314) | `RealtimeIdentity(r *web.Request) (IndependentRealtimeSession, error)` RealtimeIdentity admits only durable sessions loaded by Flint's middleware. A pending MFA session and a Laravel host session both deny. |
-| [`ReportRecovery`](../../independent_auth.go#L296) | `ReportRecovery(ctx context.Context) error` ReportRecovery reports a spent recovery token in the server configuration. |
-| [`ReportSetup`](../../independent_auth.go#L302) | `ReportSetup(ctx context.Context) error` ReportSetup checks the startup status after migrations. A retained token is safe to ignore once the persistent setup fence has closed. |
-| [`RunMail`](../../independent_auth.go#L279) | `RunMail(ctx context.Context) error` RunMail runs the independent authentication outbox until ctx is canceled. The caller supplies the server's Laravel application context and joins on shutdown. |
-| [`RunMailCleanup`](../../independent_auth.go#L286) | `RunMailCleanup(ctx context.Context) error` RunMailCleanup clears expired outbox payloads without sending mail. Run it instead of RunMail when independent authentication has no transport. Supply the server's Laravel application context and join it on shutdown. |
-| [`SSOCallbackPath`](../../independent_auth.go#L327) | `SSOCallbackPath() string` SSOCallbackPath returns the browser callback route for this panel. |
-| [`SessionMiddleware`](../../independent_auth.go#L308) | `SessionMiddleware(r *web.Request, next web.Next) *web.Response` SessionMiddleware loads the separate Flint cookie and checks its CSRF token on a bare HTTP route beneath BasePath, such as its broadcasting/auth route. |
-
-### BackgroundJob
-
-`type BackgroundJob struct` · [Source](../../background.go#L43)
-
-BackgroundJob contains only the operation identifier. The durable command, owner and granted scope are recovered on the application writer.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/modules/operations/worker.go#L33) | `string` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Handle`](../../internal/modules/operations/worker.go#L43) | `Handle(ctx context.Context) error` |
-| [`JobName`](../../internal/modules/operations/worker.go#L41) | `JobName() string` JobName preserves jobs queued before the module moved out of flint. |
-| [`JobOptions`](../../internal/modules/operations/worker.go#L36) | `JobOptions() queue.Options` |
+| [`Read`](../../operations.go#L168) | `Read(ctx context.Context) (appearance.Project, error)` Read returns the installed panel's shared appearance and revision. Bind a verified Principal and the Laravel application to ctx. |
+| [`Save`](../../operations.go#L181) | `Save(ctx context.Context, input appearance.Project) (appearance.Outcome, error)` Save saves appearance at the expected revision in input. It requires the shared panel and appearance edit policies to grant access. |
 
 ### Badge
 
-`type Badge struct` · [Source](../../aliases.go#L30)
+`type Badge struct` · [Source](../../aliases.go#L20)
 
 | Field | Type and behavior |
 | --- | --- |
@@ -1197,7 +656,7 @@ BackgroundJob contains only the operation identifier. The durable command, owner
 
 ### BatchEdited
 
-`type BatchEdited[T any] struct` · [Source](../../resource_features.go#L43)
+`type BatchEdited[T any] struct` · [Source](../../resource_features.go#L40)
 
 BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit transaction commits.
 
@@ -1210,7 +669,7 @@ BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit tr
 
 ### BulkUpdate
 
-`type BulkUpdate struct` · [Source](../../flint.go#L119)
+`type BulkUpdate struct` · [Source](../../flint.go#L127)
 
 | Field | Type and behavior |
 | --- | --- |
@@ -1220,15 +679,9 @@ BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit tr
 | [`Labels`](../../resource/resource.go#L416) | `map[string]string` |
 | [`Values`](../../resource/resource.go#L417) | `map[string]any` |
 
-### BusinessAccessPolicy
-
-`type BusinessAccessPolicy func(context.Context, AccessRequest, SnapshotView) (AccessDecision, error)` · [Source](../../access.go#L48)
-
-BusinessAccessPolicy provides the final grant for one operation.
-
 ### Calculation
 
-`type Calculation[T any, V any] struct` · [Source](../../resource_features.go#L58)
+`type Calculation[T any, V any] struct` · [Source](../../resource_features.go#L55)
 
 Calculation is a server-owned derived value, virtual unless Persist is set.
 
@@ -1237,36 +690,9 @@ Calculation is a server-owned derived value, virtual unless Persist is set.
 | [`Confirm`](../../internal/laravelmodel/reactive.go#L145) | `Confirm() Calculation[T, V]` Confirm requires the draft to acknowledge the new result before saving. A submitted comparison value can never determine the stored value. |
 | [`Persist`](../../internal/laravelmodel/reactive.go#L138) | `Persist() Calculation[T, V]` Persist writes the result to the declared column in the model transaction. |
 
-### ChartPoint
-
-`type ChartPoint struct` · [Source](../../shell_navigation.go#L57)
-
-ChartPoint describes one labelled data point inside a ChartSeries.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Label`](../../internal/panelweb/module.go#L375) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L376) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L377) | `float64` |
-| [`Detail`](../../internal/panelweb/module.go#L378) | `string` |
-
-### ChartSeries
-
-`type ChartSeries struct` · [Source](../../shell_navigation.go#L55)
-
-ChartSeries describes one named series inside a WidgetChart.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../internal/panelweb/module.go#L383) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L384) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L385) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L386) | `string` |
-| [`Points`](../../internal/panelweb/module.go#L387) | `[]ChartPoint` |
-
 ### Choice
 
-`type Choice struct` · [Source](../../aliases.go#L29)
+`type Choice struct` · [Source](../../aliases.go#L19)
 
 | Field | Type and behavior |
 | --- | --- |
@@ -1275,13 +701,13 @@ ChartSeries describes one named series inside a WidgetChart.
 
 ### Client
 
-`type Client string` · [Source](../../flint.go#L217)
+`type Client string` · [Source](../../flint.go#L220)
 
 Client selects the embedded browser client.
 
 ### Collection
 
-`type Collection[T any, R any] struct` · [Source](../../flint.go#L137)
+`type Collection[T any, R any] struct` · [Source](../../flint.go#L140)
 
 Collection configures a typed relationship between a parent and its related model.
 
@@ -1299,7 +725,7 @@ Collection configures a typed relationship between a parent and its related mode
 
 ### Concurrency
 
-`type Concurrency struct` · [Source](../../flint.go#L122)
+`type Concurrency struct` · [Source](../../flint.go#L130)
 
 Concurrency configures how a resource handles concurrent edits.
 
@@ -1311,54 +737,32 @@ Concurrency configures how a resource handles concurrent edits.
 
 ### Config
 
-`type Config struct` · [Source](../../flint.go#L246)
+`type Config struct` · [Source](../../flint.go#L249)
 
 Config describes the core panel settings installed by the host application. Optional subsystems such as IndependentAuth, Access, NotificationPreferences and CRUD are configured through their respective modules passed to &#91;New&#93;.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`BasePath`](../../flint.go#L248) | `string` BasePath mounts panel routes. An empty value defaults to /admin. |
-| [`Client`](../../flint.go#L249) | `Client` |
-| [`ClientFS`](../../flint.go#L250) | `fs.FS` |
-| [`LoginURL`](../../flint.go#L251) | `string` |
-| [`HomeURL`](../../flint.go#L252) | `string` |
-| [`TablePrefix`](../../flint.go#L254) | `string` TablePrefix overrides FLINT&#95;TABLE&#95;PREFIX for Flint-owned tables. Set it before migrating the database. |
-| [`UploadProfiles`](../../flint.go#L257) | `map[string]resource.Upload` UploadProfiles supplies shared settings for fields.FileFromProfile. An unspecified disk still uses the host application's default Laravel disk. |
-| [`ResolvePrincipal`](../../flint.go#L259) | `func(*web.Request) (Principal, bool, error)` ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication. |
-| [`Authorize`](../../flint.go#L262) | `func(context.Context, Principal) error` Authorize checks panel admission for browser, direct Go, MCP and realtime callers. Omit when Access supplies admission through RBAC. |
-| [`DiagnoseError`](../../flint.go#L267) | `func(r *web.Request, failure Failure) (Diagnostic, error)` DiagnoseError grants request-scoped access to a curated internal failure description. A nil callback, an error, or an empty diagnostic withholds it. The host must check the current administrator's permission and return only content safe to include in a browser response. |
-| [`Inspector`](../../flint.go#L270) | `*inspector.Inspector` Inspector measures authorized page and table reads. Install the same inspector on laravel.Options to receive SQL events. |
-| [`Journal`](../../flint.go#L273) | `*audit.Journal` Journal connects opted-in resources and modules to the application's audit journal. Register its migrations once with Laravel, even when several panels share it. |
-| [`FeatureScope`](../../flint.go#L276) | `FeatureScope` FeatureScope evaluates non-global go.laravel.com/feature flags. Build it with &#91;FeatureScopeFor&#93;. Global flags are evaluated automatically. |
-| [`Icons`](../../flint.go#L279) | `map[string]IconSpec` Icons optionally registers custom SVG path icons available to sidebar navigation, actions, and &#60;Icon name="..." /&#62; without requiring a custom frontend bundle. |
-| [`Vite`](../../flint.go#L283) | `*vite.Vite` Vite optionally enables Vite HMR in APP&#95;ENV=local when the dev server hot file is active. Outside APP&#95;ENV=local, Vite is strictly ignored (fail-closed) and Flint serves its embedded assets. |
-| [`ViteEntries`](../../flint.go#L286) | `[]string` ViteEntries lists the Vite entry points passed to Vite.Tags during local HMR. Defaults to &#91;&#93;string{"app.ts"} when empty. |
-
-### DashboardWidget
-
-`type DashboardWidget struct` · [Source](../../shell_navigation.go#L45)
-
-DashboardWidget describes a home-page widget. Span is its width in a twelve-column grid. Destination limits the widget to a visible menu item. Load must scope its own data, including activity, to the current viewer.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L345) | `string` |
-| [`Key`](../../internal/panelweb/module.go#L347) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L348) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L349) | `map[string]string` |
-| [`Kind`](../../internal/panelweb/module.go#L350) | `WidgetKind` |
-| [`Component`](../../internal/panelweb/module.go#L351) | `string` |
-| [`Span`](../../internal/panelweb/module.go#L352) | `int` |
-| [`Destination`](../../internal/panelweb/module.go#L353) | `string` |
-| [`Permission`](../../internal/panelweb/module.go#L354) | `string` |
-| [`Feature`](../../internal/panelweb/module.go#L355) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L356) | `func(*web.Request) error` |
-| [`Load`](../../internal/panelweb/module.go#L357) | `func(*web.Request) (WidgetData, error)` |
-| [`EmptyState`](../../internal/panelweb/module.go#L358) | `*WidgetEmptyState` |
+| [`BasePath`](../../flint.go#L251) | `string` BasePath mounts panel routes. An empty value defaults to /admin. |
+| [`Client`](../../flint.go#L252) | `Client` |
+| [`ClientFS`](../../flint.go#L253) | `fs.FS` |
+| [`LoginURL`](../../flint.go#L254) | `string` |
+| [`HomeURL`](../../flint.go#L255) | `string` |
+| [`TablePrefix`](../../flint.go#L257) | `string` TablePrefix overrides FLINT&#95;TABLE&#95;PREFIX for Flint-owned tables. Set it before migrating the database. |
+| [`UploadProfiles`](../../flint.go#L260) | `map[string]resource.Upload` UploadProfiles supplies shared settings for fields.FileFromProfile. An unspecified disk still uses the host application's default Laravel disk. |
+| [`ResolvePrincipal`](../../flint.go#L262) | `func(*web.Request) (Principal, bool, error)` ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication. |
+| [`Authorize`](../../flint.go#L265) | `func(context.Context, Principal) error` Authorize checks panel admission for browser, direct Go, MCP and realtime callers. Omit when Access supplies admission through RBAC. |
+| [`DiagnoseError`](../../flint.go#L270) | `func(r *web.Request, failure Failure) (Diagnostic, error)` DiagnoseError grants request-scoped access to a curated internal failure description. A nil callback, an error, or an empty diagnostic withholds it. The host must check the current administrator's permission and return only content safe to include in a browser response. |
+| [`Inspector`](../../flint.go#L273) | `*inspector.Inspector` Inspector measures authorized page and table reads. Install the same inspector on laravel.Options to receive SQL events. |
+| [`Journal`](../../flint.go#L276) | `*audit.Journal` Journal connects opted-in resources and modules to the application's audit journal. Register its migrations once with Laravel, even when several panels share it. |
+| [`FeatureScope`](../../flint.go#L279) | `FeatureScope` FeatureScope evaluates non-global go.laravel.com/feature flags. Build it with &#91;FeatureScopeFor&#93;. Global flags are evaluated automatically. |
+| [`Icons`](../../flint.go#L282) | `map[string]IconSpec` Icons optionally registers custom SVG path icons available to sidebar navigation, actions, and &#60;Icon name="..." /&#62; without requiring a custom frontend bundle. |
+| [`Vite`](../../flint.go#L286) | `*vite.Vite` Vite optionally enables Vite HMR in APP&#95;ENV=local when the dev server hot file is active. Outside APP&#95;ENV=local, Vite is strictly ignored (fail-closed) and Flint serves its embedded assets. |
+| [`ViteEntries`](../../flint.go#L289) | `[]string` ViteEntries lists the Vite entry points passed to Vite.Tags during local HMR. Defaults to &#91;&#93;string{"app.ts"} when empty. |
 
 ### Diagnostic
 
-`type Diagnostic struct` · [Source](../../monitors.go#L62)
+`type Diagnostic struct` · [Source](../../monitors.go#L21)
 
 Diagnostic is the browser-safe code and reason approved by the host. Both are required to expose the diagnostic.
 
@@ -1369,7 +773,7 @@ Diagnostic is the browser-safe code and reason approved by the host. Both are re
 
 ### Draft
 
-`type Draft[T any] struct` · [Source](../../resource_features.go#L54)
+`type Draft[T any] struct` · [Source](../../resource_features.go#L51)
 
 Draft contains the candidate and, on edit, the original model.
 
@@ -1409,109 +813,9 @@ EffectActionSpec configures a side-effect action without a form.
 | [`Tooltip`](../../internal/laravelmodel/action_spec.go#L122) | `Tooltip(text string) EffectActionSpec[T]` Tooltip adds plain text guidance to permitted action controls. |
 | [`Writes`](../../internal/laravelmodel/action_spec.go#L216) | `Writes(keys ...string) EffectActionSpec[T]` Writes limits the handler's result to the specified public scalar fields. |
 
-### EmailVerificationPolicy
-
-`type EmailVerificationPolicy string` · [Source](../../independent_auth.go#L97)
-
-### ExportDownload
-
-`type ExportDownload struct` · [Source](../../background.go#L30)
-
-ExportDownload releases the stream on Close, keeping the stored file for later downloads.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ReadCloser`](../../internal/modules/operations/operations.go#L102) | `io.ReadCloser` |
-| [`Name`](../../internal/modules/operations/operations.go#L103) | `string` |
-| [`ContentType`](../../internal/modules/operations/operations.go#L103) | `string` |
-| [`Size`](../../internal/modules/operations/operations.go#L104) | `int64` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| `Close` | `Close() error` |
-| `Read` | `Read(p []byte) (n int, err error)` |
-
-### ExportFile
-
-`type ExportFile struct` · [Source](../../export.go#L20)
-
-ExportFile is a read-only download. The caller must close it to release storage.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Name`](../../internal/exporting/export.go#L55) | `string` |
-| [`ContentType`](../../internal/exporting/export.go#L56) | `string` |
-| [`Rows`](../../internal/exporting/export.go#L57) | `int` |
-| [`Skipped`](../../internal/exporting/export.go#L59) | `int` Skipped counts selected IDs no longer available in the filtered result. |
-| [`Size`](../../internal/exporting/export.go#L60) | `int64` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Close`](../../internal/exporting/export.go#L65) | `Close() error` |
-| [`Read`](../../internal/exporting/export.go#L63) | `Read(p []byte) (int, error)` |
-
-### ExportOptions
-
-`type ExportOptions[T any] struct` · [Source](../../export.go#L16)
-
-ExportOptions declares the fields, formats, limits and policy of a model export.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`AllowQueue`](../../internal/laravelmodel/export.go#L73) | `AllowQueue() *ExportOptions[T]` AllowQueue enables background exports when the panel installs BackgroundOperations. The host's policies and scope must also work outside a browser request. |
-| [`Authorize`](../../internal/laravelmodel/export.go#L83) | `Authorize(policy func(context.Context) error) *ExportOptions[T]` Authorize adds a host policy. This policy is required when Access is absent. |
-| [`Fields`](../../internal/laravelmodel/export.go#L60) | `Fields(keys ...string) *ExportOptions[T]` Fields declares the readable list fields in file order. |
-| [`Formats`](../../internal/laravelmodel/export.go#L66) | `Formats(formats ...excel.Format) *ExportOptions[T]` Formats declares the downloads available for this resource. |
-| [`Limits`](../../internal/laravelmodel/export.go#L97) | `Limits(rows int, bytes int64) *ExportOptions[T]` Limits sets the maximum number of data rows and file bytes. Both must be positive. |
-| [`Scope`](../../internal/laravelmodel/export.go#L91) | `Scope(resolve func(context.Context) (string, error)) *ExportOptions[T]` Scope selects one trusted kind/id partition for a resource using AccessScopes. The partition must be available before the query, even for an empty result. AccessScopes must resolve each row in memory while its cursor is open. |
-
-### ExportRequest
-
-`type ExportRequest struct` · [Source](../../export.go#L18)
-
-ExportRequest selects the records, fields, order and format for a download.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Filters`](../../internal/exporting/export.go#L40) | `map[string]string` |
-| [`Sort`](../../internal/exporting/export.go#L41) | `resource.Sort` |
-| [`Format`](../../internal/exporting/export.go#L42) | `excel.Format` |
-| [`RecordIDs`](../../internal/exporting/export.go#L45) | `[]string` RecordIDs restricts the filtered result to these IDs in list order. Nil selects all matches. An explicit empty slice is invalid. |
-| [`Fields`](../../internal/exporting/export.go#L48) | `[]string` Fields lists unique public keys in file order. Nil uses the declaration. An explicit empty slice is invalid. |
-
-### ExternalHistoryEntry
-
-`type ExternalHistoryEntry struct` · [Source](../../history.go#L21)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/laravelmodel/history_external.go#L28) | `string` |
-| [`Kind`](../../internal/laravelmodel/history_external.go#L29) | `string` |
-| [`Action`](../../internal/laravelmodel/history_external.go#L30) | `string` |
-| [`Actor`](../../internal/laravelmodel/history_external.go#L31) | `string` |
-| [`Source`](../../internal/laravelmodel/history_external.go#L32) | `string` |
-| [`Outcome`](../../internal/laravelmodel/history_external.go#L33) | `string` |
-| [`Revision`](../../internal/laravelmodel/history_external.go#L34) | `string` |
-| [`GroupID`](../../internal/laravelmodel/history_external.go#L35) | `string` |
-| [`Scope`](../../internal/laravelmodel/history_external.go#L36) | `string` |
-| [`CreatedAt`](../../internal/laravelmodel/history_external.go#L37) | `time.Time` |
-| [`Before`](../../internal/laravelmodel/history_external.go#L38) | `map[string]any` |
-| [`After`](../../internal/laravelmodel/history_external.go#L39) | `map[string]any` |
-| [`Masked`](../../internal/laravelmodel/history_external.go#L40) | `[]string` |
-| [`CompleteSnapshot`](../../internal/laravelmodel/history_external.go#L41) | `bool` |
-
-### ExternalHistoryPage
-
-`type ExternalHistoryPage struct` · [Source](../../history.go#L22)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Entries`](../../internal/laravelmodel/history_external.go#L46) | `[]ExternalHistoryEntry` |
-| [`Next`](../../internal/laravelmodel/history_external.go#L47) | `string` |
-
 ### Failure
 
-`type Failure struct` · [Source](../../monitors.go#L59)
+`type Failure struct` · [Source](../../monitors.go#L18)
 
 Failure describes the server error offered to Config.DiagnoseError. Operation uses the registered route pattern and HTTP method, without path values or query data.
 
@@ -1522,13 +826,13 @@ Failure describes the server error offered to Config.DiagnoseError. Operation us
 
 ### FeatureScope
 
-`type FeatureScope func(ctx context.Context, flag feature.Definition) (any, error)` · [Source](../../flint.go#L229)
+`type FeatureScope func(ctx context.Context, flag feature.Definition) (any, error)` · [Source](../../flint.go#L232)
 
 FeatureScope resolves the active scope for non-global go.laravel.com/feature flags. Construct one with &#91;FeatureScopeFor&#93;. Global flags work automatically without configuring FeatureScope.
 
 ### Field
 
-`type Field struct` · [Source](../../flint.go#L117)
+`type Field struct` · [Source](../../flint.go#L125)
 
 Field declares a model field exposed to the panel.
 
@@ -1601,9 +905,19 @@ Field declares a model field exposed to the panel.
 | [`MaxJSONBytes`](../../resource/resource.go#L309) | `int` MaxJSONBytes limits the encoded byte size of a JSON field (default 64 KiB). |
 | [`MaxJSONDepth`](../../resource/resource.go#L311) | `int` MaxJSONDepth limits the container nesting depth of a JSON field (default 16). |
 
+### FieldAccess
+
+`type FieldAccess struct` · [Source](../../aliases.go#L16)
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Read`](../../resource/field_policy.go#L12) | `bool` |
+| [`Create`](../../resource/field_policy.go#L13) | `bool` |
+| [`Update`](../../resource/field_policy.go#L14) | `bool` |
+
 ### FieldPolicy
 
-`type FieldPolicy struct` · [Source](../../aliases.go#L16)
+`type FieldPolicy struct` · [Source](../../aliases.go#L15)
 
 | Method | Signature and behavior |
 | --- | --- |
@@ -1619,16 +933,6 @@ Field declares a model field exposed to the panel.
 | [`Read`](../../resource/field_policy.go#L82) | `Read(keys ...string) resource.FieldPolicy` Read permits reading the named fields while preserving any existing write grants on them. |
 | [`ReadOnly`](../../resource/field_policy.go#L128) | `ReadOnly(keys ...string) resource.FieldPolicy` ReadOnly denies creating and updating the named fields without widening Read. |
 | [`Update`](../../resource/field_policy.go#L98) | `Update(keys ...string) resource.FieldPolicy` Update permits updating the named fields while preserving any existing read or create grants. |
-
-### FieldRules
-
-`type FieldRules struct` · [Source](../../aliases.go#L32)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`VisibleWhen`](../../resource/presentation.go#L154) | `*resource.When` |
-| [`EditableWhen`](../../resource/presentation.go#L155) | `*resource.When` |
-| [`RequiredWhen`](../../resource/presentation.go#L156) | `*resource.When` |
 
 ### FormActionSpec
 
@@ -1688,46 +992,6 @@ FormEffectActionSpec configures a side-effect action with a typed input form.
 | [`Tooltip`](../../internal/laravelmodel/action_spec.go#L122) | `Tooltip(text string) FormEffectActionSpec[T, Input]` Tooltip adds plain text guidance to permitted action controls. |
 | [`Writes`](../../internal/laravelmodel/action_spec.go#L216) | `Writes(keys ...string) FormEffectActionSpec[T, Input]` Writes limits the handler's result to the specified public scalar fields. |
 
-### FormLayout
-
-`type FormLayout struct` · [Source](../../aliases.go#L19)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Size`](../../resource/presentation.go#L63) | `string` |
-| [`Columns`](../../resource/presentation.go#L64) | `int` |
-| [`Tabs`](../../resource/presentation.go#L65) | `[]resource.FormTab` |
-
-### FormSection
-
-`type FormSection struct` · [Source](../../aliases.go#L21)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Tooltip`](../../resource/presentation.go#L70) | `string` |
-| [`Inline`](../../resource/presentation.go#L72) | `bool` Inline opens this group in place, with its own Save and Cancel controls. |
-| [`Key`](../../resource/presentation.go#L75) | `string` Key identifies the section across locales. Independent saving requires a unique key in the resource's EditLayout. |
-| [`SaveIndependently`](../../resource/presentation.go#L77) | `bool` SaveIndependently enables a partial update of this saved record. |
-| [`Title`](../../resource/presentation.go#L78) | `string` |
-| [`Titles`](../../resource/presentation.go#L79) | `map[string]string` |
-| [`Fields`](../../resource/presentation.go#L80) | `[]string` |
-| [`Columns`](../../resource/presentation.go#L81) | `int` |
-| [`Collapsible`](../../resource/presentation.go#L82) | `bool` |
-| [`Collapsed`](../../resource/presentation.go#L83) | `bool` |
-
-### FormTab
-
-`type FormTab struct` · [Source](../../aliases.go#L20)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Tooltip`](../../resource/presentation.go#L52) | `string` |
-| [`Sections`](../../resource/presentation.go#L53) | `[]resource.FormSection` |
-| [`Key`](../../resource/presentation.go#L54) | `string` |
-| [`Title`](../../resource/presentation.go#L55) | `string` |
-| [`Titles`](../../resource/presentation.go#L56) | `map[string]string` |
-| [`Fields`](../../resource/presentation.go#L57) | `[]string` |
-
 ### Grid
 
 `type Grid struct` · [Source](../../standalone.go#L59)
@@ -1748,14 +1012,14 @@ Grid is a page of authorized display data. All paths, including pagination links
 | [`Searchable`](../../standalone.go#L69) | `bool` |
 | [`SummaryFields`](../../standalone.go#L72) | `[]string` SummaryFields lists the columns shown before expanding a narrow row. By default every declared column is shown. Only declared keys are valid. |
 | [`Summaries`](../../standalone.go#L74) | `map[string][]datagrid.SummaryItem` Summaries supplies optional table footer aggregations keyed by column key. |
-| [`Filters`](../../standalone.go#L76) | `[]form.Field` Filters accepts form.Text and form.Select controls. The host applies them. |
+| [`Filters`](../../standalone.go#L76) | `[]form.Field` Filters accepts form.Text, form.Date, form.Checkbox, form.Select and form.MultiSelect controls. The host applies them. |
 | [`PageSizes`](../../standalone.go#L78) | `[]int` PageSizes lists the allowed sizes. The first is the default. |
 | [`Query`](../../standalone.go#L80) | `datagrid.Query` Query is the current selection, supplied by the host or filled by ReadQuery. |
 | [`Navigation`](../../standalone.go#L82) | `datagrid.Navigation` Navigation accepts the native pager result, including numbered links. |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`ReadQuery`](../../grid_query.go#L24) | `ReadQuery(r *web.Request, listURL string) error` ReadQuery fills Query from the standard list controls. Pass a panel-relative list URL containing only fixed parameters the host wants to carry forward. Set Query.Strategy first for simple or cursor pagination. The host still chooses how to scope, filter and order its data. A custom handler may set Query directly instead of calling this helper. |
+| [`ReadQuery`](../../grid_query.go#L26) | `ReadQuery(r *web.Request, listURL string) error` ReadQuery fills Query from the standard list controls. Pass a panel-relative list URL containing only fixed parameters the host wants to carry forward. Set Query.Strategy first for simple or cursor pagination. The host still chooses how to scope, filter and order its data. A custom handler may set Query directly instead of calling this helper. |
 
 ### GridAction
 
@@ -1790,47 +1054,6 @@ GridColumn names a visible column in the projected rows.
 | [`Sortable`](../../standalone.go#L90) | `bool` |
 | [`Format`](../../standalone.go#L93) | `string` Format "datetime" localizes an RFC 3339 value in the reader's time zone. Use "timestamp" to include seconds, for example in an audit log. |
 
-### GridEmptyState
-
-`type GridEmptyState struct` · [Source](../../aliases.go#L27)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Text`](../../resource/grid.go#L27) | `string` |
-| [`Translations`](../../resource/grid.go#L28) | `map[string]string` |
-
-### GridFilterLinks
-
-`type GridFilterLinks struct` · [Source](../../aliases.go#L23)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../resource/grid.go#L18) | `string` |
-| [`Values`](../../resource/grid.go#L19) | `[]string` |
-| [`Labels`](../../resource/grid.go#L21) | `map[string]map[string]string` Labels overrides the badge text for links only, keyed by value and then language. |
-
-### GridLayout
-
-`type GridLayout struct` · [Source](../../aliases.go#L24)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Columns`](../../resource/grid.go#L33) | `[]resource.GridColumn` |
-| [`Density`](../../resource/grid.go#L34) | `string` |
-| [`StickyHeader`](../../resource/grid.go#L35) | `bool` |
-
-### GridPresentation
-
-`type GridPresentation struct` · [Source](../../aliases.go#L22)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`SummaryFields`](../../resource/grid.go#L7) | `[]string` SummaryFields enables a narrow-screen summary using readable index fields, in order. |
-| [`FilterLinks`](../../resource/grid.go#L8) | `*resource.GridFilterLinks` |
-| [`Layout`](../../resource/grid.go#L9) | `resource.GridLayout` |
-| [`Views`](../../resource/grid.go#L10) | `[]resource.GridView` |
-| [`EmptyState`](../../resource/grid.go#L11) | `*resource.GridEmptyState` |
-
 ### GridRow
 
 `type GridRow struct` · [Source](../../standalone.go#L97)
@@ -1844,23 +1067,9 @@ GridRow contains only values and actions this reader may see.
 | [`Values`](../../standalone.go#L100) | `map[string]any` |
 | [`Actions`](../../standalone.go#L101) | `[]GridAction` |
 
-### GridView
-
-`type GridView struct` · [Source](../../aliases.go#L26)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../resource/grid.go#L49) | `string` |
-| [`Name`](../../resource/grid.go#L50) | `string` |
-| [`Names`](../../resource/grid.go#L51) | `map[string]string` |
-| [`Layout`](../../resource/grid.go#L52) | `*resource.GridLayout` |
-| [`Filters`](../../resource/grid.go#L53) | `map[string]string` |
-| [`Sort`](../../resource/grid.go#L54) | `string` |
-| [`PageSize`](../../resource/grid.go#L55) | `int` |
-
 ### Group
 
-`type Group[T any] interface` · [Source](../../resource_features.go#L60)
+`type Group[T any] interface` · [Source](../../resource_features.go#L57)
 
 Group is a typed collection of inline children owned by one resource.
 
@@ -1882,128 +1091,9 @@ HeaderLink opens one authorized destination or filtered resource list in the sha
 | [`Authorize`](../../internal/panelweb/module.go#L216) | `func(*web.Request) error` |
 | [`Count`](../../internal/panelweb/module.go#L217) | `func(*web.Request) (int, error)` |
 
-### HistoryChange
-
-`type HistoryChange struct` · [Source](../../history.go#L34)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../internal/history/history.go#L57) | `string` |
-| [`Label`](../../internal/history/history.go#L58) | `string` |
-| [`Before`](../../internal/history/history.go#L59) | `string` |
-| [`After`](../../internal/history/history.go#L60) | `string` |
-| [`Currency`](../../internal/history/history.go#L61) | `string` |
-
-### HistoryEntry
-
-`type HistoryEntry struct` · [Source](../../history.go#L33)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/history/history.go#L25) | `string` |
-| [`Kind`](../../internal/history/history.go#L26) | `string` |
-| [`Action`](../../internal/history/history.go#L27) | `string` |
-| [`Actor`](../../internal/history/history.go#L28) | `string` |
-| [`Source`](../../internal/history/history.go#L29) | `string` |
-| [`Outcome`](../../internal/history/history.go#L30) | `string` |
-| [`ExportFormat`](../../internal/history/history.go#L31) | `string` |
-| [`ExportMode`](../../internal/history/history.go#L32) | `string` |
-| [`ExportRequested`](../../internal/history/history.go#L33) | `int` |
-| [`ExportSkipped`](../../internal/history/history.go#L34) | `int` |
-| [`ExportColumns`](../../internal/history/history.go#L35) | `int` |
-| [`ExportRows`](../../internal/history/history.go#L36) | `*int` |
-| [`Resource`](../../internal/history/history.go#L37) | `string` |
-| [`RecordID`](../../internal/history/history.go#L38) | `string` |
-| [`Revision`](../../internal/history/history.go#L39) | `string` |
-| [`RestoredFrom`](../../internal/history/history.go#L40) | `string` |
-| [`GroupID`](../../internal/history/history.go#L41) | `string` |
-| [`CreatedAt`](../../internal/history/history.go#L42) | `string` |
-| [`Version`](../../internal/history/history.go#L43) | `bool` |
-| [`Changes`](../../internal/history/history.go#L44) | `[]HistoryChange` |
-
-### HistoryOptions
-
-`type HistoryOptions[T any] struct` · [Source](../../history.go#L16)
-
-HistoryOptions controls the projection and policies of one resource.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`AllowRestore`](../../internal/laravelmodel/history.go#L106) | `AllowRestore() *HistoryOptions[T]` AllowRestore enables restoration of eligible fields on a versioned model. |
-| [`AuthorizeArchivedRow`](../../internal/laravelmodel/history.go#L60) | `AuthorizeArchivedRow(fn func(context.Context, T, string, string) error) *HistoryOptions[T]` AuthorizeArchivedRow lets the host approve historical values of removed child rows. Active rows always require the repeater's current list policy. |
-| [`AuthorizeRestore`](../../internal/laravelmodel/history.go#L112) | `AuthorizeRestore(fn func(context.Context, T) error) *HistoryOptions[T]` AuthorizeRestore supplies the additional policy for version restoration. |
-| [`AuthorizeView`](../../internal/laravelmodel/history.go#L100) | `AuthorizeView(fn func(context.Context, T) error) *HistoryOptions[T]` AuthorizeView adds the history permission to the existing detail checks. |
-| [`BatchVersions`](../../internal/laravelmodel/history.go#L82) | `BatchVersions() *HistoryOptions[T]` BatchVersions buffers projected entries during import, batch edit and fixed-value bulk updates. All entries are persisted in the same transaction as the mutations. Leave this disabled when hooks or policies need to read previous rows' history before the operation has finished. |
-| [`ConnectionName`](../../internal/laravelmodel/history_connection.go#L21) | `ConnectionName(name string) *HistoryOptions[T]` ConnectionName assigns a diagnostic label. It never selects a database. |
-| [`ExternalSource`](../../internal/laravelmodel/history_external.go#L65) | `ExternalSource(source HistorySource) *HistoryOptions[T]` ExternalSource binds a read-only external history source to this resource. Flint does not write mutations to an external source and does not require Config.Journal. |
-| [`Fields`](../../internal/laravelmodel/history.go#L41) | `Fields(keys ...string) *HistoryOptions[T]` Fields permits snapshots of the named readable public scalar fields. |
-| [`IsExternal`](../../internal/laravelmodel/history_external.go#L71) | `IsExternal() bool` IsExternal reports whether history is served from a host-owned ExternalSource. |
-| [`Mask`](../../internal/laravelmodel/history.go#L47) | `Mask(keys ...string) *HistoryOptions[T]` Mask replaces the specified tracked fields before they reach storage. |
-| [`Repeaters`](../../internal/laravelmodel/history.go#L53) | `Repeaters(keys ...string) *HistoryOptions[T]` Repeaters includes the declared detail fields of named owned collections. |
-| [`Scope`](../../internal/laravelmodel/history.go#L94) | `Scope(fn func(context.Context, T) (string, error)) *HistoryOptions[T]` Scope binds events to a stable host partition when Flint Access is absent. |
-| [`TrackActions`](../../internal/laravelmodel/history.go#L73) | `TrackActions() *HistoryOptions[T]` TrackActions includes the registered action key, never its submitted form. |
-| [`TrackViews`](../../internal/laravelmodel/history.go#L88) | `TrackViews() *HistoryOptions[T]` TrackViews opts into explicit detail-open events, without logging list reads. |
-| [`TransactionalWriters`](../../internal/laravelmodel/history.go#L67) | `TransactionalWriters() *HistoryOptions[T]` TransactionalWriters confirms that every custom writer uses the current transaction, returns database errors and updates the supplied model. |
-| [`When`](../../internal/laravelmodel/history_connection.go#L28) | `When(include func(context.Context, string, string) bool) *HistoryOptions[T]` When filters ordinary updates, link events and views. Lifecycle events and version restores always remain in the journal. |
-
-### HistoryPage
-
-`type HistoryPage struct` · [Source](../../history.go#L32)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Entries`](../../internal/history/history.go#L48) | `[]HistoryEntry` |
-| [`Revision`](../../internal/history/history.go#L49) | `string` |
-| [`Next`](../../internal/history/history.go#L50) | `string` |
-| [`Restorable`](../../internal/history/history.go#L51) | `[]string` |
-| [`CompareURL`](../../internal/history/history.go#L52) | `string` |
-| [`RestoreURL`](../../internal/history/history.go#L53) | `string` |
-
-### HistoryQuery
-
-`type HistoryQuery struct` · [Source](../../history.go#L20)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Resource`](../../internal/laravelmodel/history_external.go#L17) | `string` |
-| [`RecordID`](../../internal/laravelmodel/history_external.go#L18) | `string` |
-| [`Scope`](../../internal/laravelmodel/history_external.go#L19) | `string` |
-| [`Cursor`](../../internal/laravelmodel/history_external.go#L20) | `string` |
-| [`Limit`](../../internal/laravelmodel/history_external.go#L21) | `int` |
-
-### HistoryService
-
-`type HistoryService struct` · [Source](../../history.go#L72)
-
-HistoryService exposes authorized record history, version diffs, restores and audit log reads.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`AuditEvents`](../../monitors.go#L90) | `AuditEvents(ctx context.Context, f AuditFilter) (HistoryPage, error)` AuditEvents runs the same policy as the HTTP log and never returns snapshot contents, arbitrary metadata or counts of inaccessible events. |
-| [`Compare`](../../history.go#L91) | `Compare(ctx context.Context, key string, id string, from string, to string) ([]HistoryChange, error)` Compare compares two event IDs in the active lifetime of a record. |
-| [`PreviewRestore`](../../history.go#L100) | `PreviewRestore(ctx context.Context, key string, id string, version string) (RestorePreview, error)` PreviewRestore returns the permitted changes and the expected current revision. |
-| [`Read`](../../history.go#L82) | `Read(ctx context.Context, key string, id string, cursor string) (HistoryPage, error)` Read lists changes currently visible to this principal using an opaque cursor string (supported by both built-in journals and external HistorySource adapters). Start with an empty string. |
-| [`Restore`](../../history.go#L109) | `Restore(ctx context.Context, key string, id string, command RestoreVersionCommand) (resource.UpdateOutcome, error)` Restore applies only the selected fields through the regular update path. |
-
-### HistorySource
-
-`type HistorySource interface` · [Source](../../history.go#L23)
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`List`](../../internal/laravelmodel/history_external.go#L53) | `List(ctx context.Context, query HistoryQuery) (ExternalHistoryPage, error)` |
-
-### HistoryVersionFinder
-
-`type HistoryVersionFinder interface` · [Source](../../history.go#L24)
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Find`](../../internal/laravelmodel/history_external.go#L60) | `Find(ctx context.Context, resourceKey string, recordID string, versionID string) (ExternalHistoryEntry, error)` |
-
 ### IconSpec
 
-`type IconSpec struct` · [Source](../../flint.go#L303)
+`type IconSpec struct` · [Source](../../flint.go#L306)
 
 IconSpec defines a custom SVG path icon registered via &#91;Config.Icons&#93;.
 
@@ -2012,227 +1102,9 @@ IconSpec defines a custom SVG path icon registered via &#91;Config.Icons&#93;.
 | [`ViewBox`](../../internal/panelweb/module.go#L63) | `string` |
 | [`Paths`](../../internal/panelweb/module.go#L64) | `[]string` |
 
-### ImportApplyRequest
-
-`type ImportApplyRequest struct` · [Source](../../import.go#L27)
-
-ImportApplyRequest supplies the original source, column mapping and signed confirmation.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Request`](../../internal/importing/apply.go#L10) | `ImportRequest` |
-| [`Confirmation`](../../internal/importing/apply.go#L11) | `string` |
-
-### ImportField
-
-`type ImportField struct` · [Source](../../import.go#L21)
-
-ImportField describes an input offered for mapping.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../internal/importing/preview.go#L24) | `string` |
-| [`Label`](../../internal/importing/preview.go#L25) | `string` |
-| [`Labels`](../../internal/importing/preview.go#L26) | `map[string]string` |
-
-### ImportOptions
-
-`type ImportOptions[T any] struct` · [Source](../../import.go#L15)
-
-ImportOptions declares one resource's allowed inputs, matching rules and policy.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`AllowApply`](../../internal/laravelmodel/import.go#L118) | `AllowApply() *ImportOptions[T]` AllowApply opts into confirmed, transactional writes. The model must have revisions, history and database uniqueness for the declared match key. |
-| [`AllowCreate`](../../internal/laravelmodel/import.go#L105) | `AllowCreate() *ImportOptions[T]` AllowCreate permits predicting a create when there is no match. |
-| [`AllowQueue`](../../internal/laravelmodel/import.go#L125) | `AllowQueue() *ImportOptions[T]` AllowQueue enables background previews and, with AllowApply, confirmed writes. Separate writers need the execution table from ImportMigrations. |
-| [`AllowUpdate`](../../internal/laravelmodel/import.go#L111) | `AllowUpdate() *ImportOptions[T]` AllowUpdate permits predicting an update for a single authorized match. |
-| [`Authorize`](../../internal/laravelmodel/import.go#L144) | `Authorize(policy func(context.Context) error) *ImportOptions[T]` Authorize adds a host policy. This is required when Access is absent. |
-| [`CreateMatchField`](../../internal/laravelmodel/import.go#L132) | `CreateMatchField(key string, column string) *ImportOptions[T]` CreateMatchField initializes the nullable text column underlying a read-only MatchField projection on creation only. It never enables general form writes. |
-| [`Fields`](../../internal/laravelmodel/import.go#L67) | `Fields(keys ...string) *ImportOptions[T]` Fields declares required public input keys in display order. |
-| [`Formats`](../../internal/laravelmodel/import.go#L138) | `Formats(formats ...excel.Format) *ImportOptions[T]` Formats restricts the input formats. The default accepts CSV and XLSX. |
-| [`Limits`](../../internal/laravelmodel/import.go#L150) | `Limits(rows int, size int64) *ImportOptions[T]` Limits sets the maximum number of data rows and encoded file bytes. |
-| [`MatchBy`](../../internal/laravelmodel/import.go#L85) | `MatchBy(keys ...string) *ImportOptions[T]` MatchBy identifies one existing record by the combined values of these keys. |
-| [`MatchField`](../../internal/laravelmodel/import.go#L73) | `MatchField(key string, projection string) *ImportOptions[T]` MatchField binds a match-only key to a readable has&#95;one text projection. |
-| [`MaxLength`](../../internal/laravelmodel/import.go#L97) | `MaxLength(chars int, keys ...string) *ImportOptions[T]` MaxLength limits one or more text inputs by character count after normalization. |
-| [`Observe`](../../internal/laravelmodel/import.go#L61) | `Observe(observer telemetry.ImportObserver) *ImportOptions[T]` Observe measures reads, batch validation and writes for this import. |
-| [`ResolveBy`](../../internal/laravelmodel/import.go#L79) | `ResolveBy(key string, target string, field string) *ImportOptions[T]` ResolveBy looks up an explicit belongs-to field by an exact, readable text field of the target resource. |
-| [`Unique`](../../internal/laravelmodel/import.go#L91) | `Unique(keys ...string) *ImportOptions[T]` Unique requires each listed field to be individually unique, including records in the trash. |
-
-### ImportPreview
-
-`type ImportPreview struct` · [Source](../../import.go#L19)
-
-ImportPreview reports complete counts and bounded samples. It never authorizes a subsequent write.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Confirmation`](../../internal/importing/preview.go#L49) | `string` Confirmation binds a clean, complete preview to its source and actor. |
-| [`Headers`](../../internal/importing/preview.go#L50) | `[]string` |
-| [`Sample`](../../internal/importing/preview.go#L51) | `[]string` |
-| [`Fields`](../../internal/importing/preview.go#L52) | `[]ImportField` |
-| [`Mapping`](../../internal/importing/preview.go#L53) | `map[string]int` |
-| [`Ready`](../../internal/importing/preview.go#L54) | `bool` |
-| [`Total`](../../internal/importing/preview.go#L55) | `int` |
-| [`Create`](../../internal/importing/preview.go#L56) | `int` |
-| [`Update`](../../internal/importing/preview.go#L57) | `int` |
-| [`Conflicts`](../../internal/importing/preview.go#L58) | `int` |
-| [`Invalid`](../../internal/importing/preview.go#L59) | `int` |
-| [`Rows`](../../internal/importing/preview.go#L60) | `[]ImportRow` |
-| [`Errors`](../../internal/importing/preview.go#L61) | `[]ImportProblem` |
-| [`ErrorCount`](../../internal/importing/preview.go#L62) | `int` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Add`](../../internal/importing/preview.go#L66) | `Add(row ImportRow, problems []ImportProblem)` Add counts a validated row and keeps the first 50 rows and 100 problems independently. |
-
-### ImportProblem
-
-`type ImportProblem struct` · [Source](../../import.go#L25)
-
-ImportProblem is a public row and field diagnostic.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Number`](../../internal/importing/preview.go#L38) | `int` |
-| [`Field`](../../internal/importing/preview.go#L39) | `string` |
-| [`Code`](../../internal/importing/preview.go#L40) | `string` |
-| [`Message`](../../internal/importing/preview.go#L41) | `string` |
-| [`Params`](../../internal/importing/preview.go#L42) | `map[string]int` |
-
-### ImportReport
-
-`type ImportReport struct` · [Source](../../import.go#L29)
-
-ImportReport contains the committed counts and one outcome per source record.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Total`](../../internal/importing/apply.go#L22) | `int` |
-| [`Created`](../../internal/importing/apply.go#L23) | `int` |
-| [`Updated`](../../internal/importing/apply.go#L24) | `int` |
-| [`Unchanged`](../../internal/importing/apply.go#L25) | `int` |
-| [`Rows`](../../internal/importing/apply.go#L26) | `[]ImportResult` |
-| [`ErrorCount`](../../internal/importing/apply.go#L27) | `int` |
-| [`Errors`](../../internal/importing/apply.go#L28) | `[]ImportProblem` |
-
-### ImportRequest
-
-`type ImportRequest struct` · [Source](../../import.go#L17)
-
-ImportRequest supplies a caller-owned ReaderAt, actual size, format and optional one-based column mapping.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Reader`](../../internal/importing/preview.go#L16) | `io.ReaderAt` |
-| [`Size`](../../internal/importing/preview.go#L17) | `int64` |
-| [`Format`](../../internal/importing/preview.go#L18) | `excel.Format` |
-| [`Mapping`](../../internal/importing/preview.go#L19) | `map[string]int` |
-
-### ImportResult
-
-`type ImportResult struct` · [Source](../../import.go#L31)
-
-ImportResult identifies a source record and its outcome without exposing stored fields.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Number`](../../internal/importing/apply.go#L16) | `int` |
-| [`Status`](../../internal/importing/apply.go#L17) | `string` |
-
-### ImportRow
-
-`type ImportRow struct` · [Source](../../import.go#L23)
-
-ImportRow describes one numbered input and its predicted outcome.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Number`](../../internal/importing/preview.go#L31) | `int` |
-| [`Values`](../../internal/importing/preview.go#L32) | `map[string]string` |
-| [`Status`](../../internal/importing/preview.go#L33) | `string` |
-
-### InboxMessage
-
-`type InboxMessage struct` · [Source](../../inbox.go#L29)
-
-InboxMessage is plain text intended for one verified recipient. Use a stable IdempotencyKey for each logical event. Never include secrets or credentials.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`IdempotencyKey`](../../internal/modules/inbox/inbox.go#L103) | `string` |
-| [`Kind`](../../internal/modules/inbox/inbox.go#L104) | `string` |
-| [`Title`](../../internal/modules/inbox/inbox.go#L105) | `string` |
-| [`Message`](../../internal/modules/inbox/inbox.go#L106) | `string` |
-| [`Destination`](../../internal/modules/inbox/inbox.go#L107) | `string` |
-| [`Reference`](../../internal/modules/inbox/inbox.go#L108) | `string` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Messages`](../../internal/modules/inbox/inbox.go#L130) | `Messages(context.Context, notification.Routes) (notification.Messages, error)` Messages supplies this notification to the inbox channel only. |
-| [`Validate`](../../internal/modules/inbox/inbox.go#L112) | `Validate() error` Validate applies the same limits to synchronous and queued deliveries. |
-
-### InboxService
-
-`type InboxService struct` · [Source](../../inbox.go#L50)
-
-InboxService exposes personal notification delivery and channel preference operations.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Contact`](../../inbox.go#L59) | `Contact(ctx context.Context) (NotificationContact, error)` Contact returns a native verified destination for NotificationPreferencesConfig. Bind the recipient, not the user who generated the event, to the application context. |
-| [`Notify`](../../inbox.go#L70) | `Notify(ctx context.Context, msg InboxMessage) error` Notify delivers to the verified recipient bound to ctx. On the same database it participates in an existing transaction. No queue or external provider is needed. |
-| [`Queue`](../../inbox.go#L80) | `Queue(ctx context.Context, msg InboxMessage) error` Queue enqueues a native Laravel notification. Workers must have a transport-independent admission policy and the same NotificationCenter module. |
-| [`ResolvePreference`](../../notification_preferences.go#L64) | `ResolvePreference(ctx context.Context, id string) (NotificationDelivery, error)` ResolvePreference looks up the current principal's policy before the host constructs its usual notification.Messages and calls notification.Send/Queue. Use the panel application's context and a verified recipient principal, with the same transport-independent admission policy required by other Go operations. |
-| [`SetPreference`](../../notification_preferences.go#L81) | `SetPreference(ctx context.Context, id string, choice string) error` SetPreference changes an event choice for the verified principal on the panel application's context. The host must authenticate the acting account before binding the principal and enforce CSRF on its own HTTP form. It does not send a message. Use NotificationDefault or NotificationOff to restore the project default or turn off an optional event. |
-
-### IndependentAuthConfig
-
-`type IndependentAuthConfig struct` · [Source](../../independent_auth.go#L30)
-
-IndependentAuthConfig configures Flint's separate administrator accounts, browser sessions, MFA, optional SSO, invitations and default profile.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Security`](../../internal/modules/adminauth/module.go#L22) | `AdminSecurityConfig` Security configures independent login, MFA, recovery and optional mail. |
-| [`Providers`](../../internal/modules/adminauth/module.go#L25) | `[]SSOProvider` Providers registers independent SSO methods in display order. Use key "default" for the /auth/sso/callback route. |
-| [`SocialProviders`](../../internal/modules/adminauth/module.go#L27) | `[]sociallogin.Provider` SocialProviders explicitly enables Laravel Social drivers for the panel. |
-| [`Invitations`](../../internal/modules/adminauth/module.go#L29) | `bool` Invitations enables owner-issued invitations for independent accounts. |
-| [`FirstAdminSetupToken`](../../internal/modules/adminauth/module.go#L31) | `string` FirstAdminSetupToken enables one-time browser setup for an empty installation. |
-| [`Profile`](../../internal/modules/adminauth/module.go#L34) | `*ProfileEditor` Profile adds host-owned fields to the built-in independent profile. For a host-owned profile, install flint.Profile instead. |
-
-### IndependentRealtimeSession
-
-`type IndependentRealtimeSession struct` · [Source](../../independent_auth.go#L116)
-
-IndependentRealtimeSession is an observation of a server-side Flint session. SessionRef is for a trusted authorization service. Keep it out of browser responses.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Principal`](../../internal/modules/adminauth/realtime.go#L27) | `Principal` |
-| [`SessionRef`](../../internal/modules/adminauth/realtime.go#L28) | `string` |
-| [`ObservedAt`](../../internal/modules/adminauth/realtime.go#L29) | `time.Time` |
-| [`ExpiresAt`](../../internal/modules/adminauth/realtime.go#L30) | `time.Time` |
-
-### InstallOptions
-
-`type InstallOptions struct` · [Source](../../assets.go#L24)
-
-InstallOptions configures standalone Flint panel scaffolding via &#91;Install&#93; or cmd/flint.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Client`](../../assets.go#L25) | `Client` |
-| [`Auth`](../../assets.go#L26) | `string` |
-| [`BasePath`](../../assets.go#L27) | `string` |
-| [`Dir`](../../assets.go#L28) | `string` |
-| [`Package`](../../assets.go#L29) | `string` |
-| [`UI`](../../assets.go#L30) | `bool` |
-| [`Force`](../../assets.go#L31) | `bool` |
-
 ### LocaleOptions
 
-`type LocaleOptions struct` · [Source](../../builtin.go#L47)
+`type LocaleOptions struct` · [Source](../../builtin.go#L45)
 
 LocaleOptions configures supported panel languages and optional server-shared translations.
 
@@ -2250,7 +1122,7 @@ LocaleOptions configures supported panel languages and optional server-shared tr
 
 ### LocaleSpec
 
-`type LocaleSpec struct` · [Source](../../builtin.go#L44)
+`type LocaleSpec struct` · [Source](../../builtin.go#L42)
 
 LocaleSpec describes one selectable panel language.
 
@@ -2261,15 +1133,9 @@ LocaleSpec describes one selectable panel language.
 | [`ShortLabel`](../../internal/locale/locale.go#L30) | `string` |
 | [`Dir`](../../internal/locale/locale.go#L31) | `string` |
 
-### MFAPolicy
-
-`type MFAPolicy string` · [Source](../../independent_auth.go#L96)
-
-MFAPolicy defines when independent password sign-in needs a second factor.
-
 ### ManyRelation
 
-`type ManyRelation[T any, R any] struct` · [Source](../../flint.go#L160)
+`type ManyRelation[T any, R any] struct` · [Source](../../flint.go#L163)
 
 ManyRelation configures a many-to-many selector before Build adds it to Relations.
 
@@ -2285,59 +1151,24 @@ ManyRelation configures a many-to-many selector before Build adds it to Relation
 | [`MinItems`](../../internal/laravelmodel/many.go#L45) | `MinItems(n int) ManyRelation[T, R]` MinItems sets the lower bound, including on create. |
 | [`PivotFields`](../../internal/laravelmodel/many.go#L63) | `PivotFields(pivotFields ...resource.Field) ManyRelation[T, R]` PivotFields declares editable scalar attributes persisted on the belongs&#95;to&#95;many join table. |
 
-### ModelOptions
-
-`type ModelOptions[T any] struct` · [Source](../../flint.go#L127)
-
-ModelOptions is retained as an alias for callers that pass model options separately (for example into generator helpers); prefer declaring all fields directly on &#91;Resource&#93; with &#91;Model&#93;.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Translations`](../../internal/laravelmodel/compile.go#L30) | `*resource.TranslationColumns` |
-| [`Wizard`](../../internal/laravelmodel/compile.go#L32) | `*Wizard[T]` Wizard enables step checks for a model's create layout. |
-| [`Connection`](../../internal/laravelmodel/compile.go#L38) | `*db.DB` Connection optionally selects one Laravel database for this resource. Single-pool writes, batch edits, actions, relation managers on the same pool, and repeaters run in one transaction on its writer while policies and RBAC continue reading the calling application connection. Deletion requires SoftDelete or a Delete callback. Leave this nil for the app connection. |
-| [`Scope`](../../internal/laravelmodel/compile.go#L42) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` Scope defines which rows the active principal may see. Add predicates to the supplied query and return it. Flint groups these predicates separately from record IDs and user-supplied filters. |
-| [`MediaScope`](../../internal/laravelmodel/compile.go#L46) | `func(*model.Builder[T]) *model.Builder[T]` MediaScope adds record liveness predicates for the background reader and publisher of an admitted upload. Use the supplied query and its writer; the worker does not have a request or a current principal. |
-| [`Authorize`](../../internal/laravelmodel/compile.go#L49) | `func(context.Context, resource.Operation, *T) error` Authorize grants an operation by returning nil. List, Export, Import and Create receive no record. Return resource.ErrForbidden for an ordinary denial. |
-| [`AuthorizeEdit`](../../internal/laravelmodel/compile.go#L52) | `func(context.Context, T) error` AuthorizeEdit further restricts ordinary editing and legacy updates. Actions still require Update and their own action policy. |
-| [`AuthorizeFields`](../../internal/laravelmodel/compile.go#L57) | `func(context.Context) (resource.FieldPolicy, error)` AuthorizeFields narrows static field visibility and editability once per request across lists, filters, sorting, search, forms, exports, imports, batch edits and MCP. Returning an error fails closed. The zero FieldPolicy denies every field; start from resource.NoFields() or resource.AllFields(). |
-| [`AuthorizeRecordFields`](../../internal/laravelmodel/compile.go#L62) | `func(context.Context, T) (resource.FieldPolicy, error)` AuthorizeRecordFields further narrows field visibility and editability for one specific record across details, edit forms, updates, independent sections, batch edits, exports, history and MCP. The effective permission is the intersection of static field flags, AuthorizeFields and this policy. |
-| [`Actions`](../../internal/laravelmodel/compile.go#L64) | `[]RecordAction[T]` Actions are typed, explicitly authorized transitions on a saved record. |
-| [`History`](../../internal/laravelmodel/compile.go#L66) | `*HistoryOptions[T]` History declares the subset of the record that may enter the application journal. |
-| [`Export`](../../internal/laravelmodel/compile.go#L68) | `*ExportOptions[T]` Export declares the readable scalar columns and allowed formats for full-list downloads. |
-| [`Import`](../../internal/laravelmodel/compile.go#L70) | `*ImportOptions[T]` Import enables spreadsheet previews. Writing additionally requires AllowApply. |
-| [`AccessScopes`](../../internal/laravelmodel/compile.go#L73) | `func(ctx context.Context, row T) ([]ScopeRef, error)` AccessScopes resolves a stored row or a write candidate with validated fields to its exact scope followed by verified ancestors. Omit for panel-wide records. |
-| [`AccessScopeQuery`](../../internal/laravelmodel/compile.go#L76) | `func(ctx context.Context, grants []ScopeRef) (*db.Query, error)` AccessScopeQuery builds a correlated EXISTS subquery for the typed scopes granted to the current reader. It must match AccessScopes for the queried model. |
-| [`ValidateCreate`](../../internal/laravelmodel/compile.go#L80) | `func(context.Context, T) (validation.Errors, error)` ValidateCreate and ValidateUpdate accept a prospective model inside the write transaction. Return validation.Validate results for public field keys. Update includes existing values for fields omitted from the patch. |
-| [`ValidateUpdate`](../../internal/laravelmodel/compile.go#L81) | `func(context.Context, T) (validation.Errors, error)` |
-| [`Create`](../../internal/laravelmodel/compile.go#L83) | `func(context.Context, *T) error` Create replaces model.Create. It must populate the stored ID. |
-| [`Update`](../../internal/laravelmodel/compile.go#L86) | `func(context.Context, *T, db.Values) error` Update replaces model.Update. It receives validated changed columns, including any new revision, and must update the supplied model. |
-| [`Delete`](../../internal/laravelmodel/compile.go#L88) | `func(context.Context, *T) error` Delete replaces model.Delete. |
-| [`AfterWrite`](../../internal/laravelmodel/compile.go#L90) | `func(context.Context, resource.Operation, T) error` AfterWrite runs in the same Laravel database transaction as the write. |
-| [`TitleAction`](../../internal/laravelmodel/compile.go#L93) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` TitleAction can replace the default create button with an authorized local link or hint. A zero result retains the standard list header. |
-| [`Filters`](../../internal/laravelmodel/compile.go#L95) | `[]crud.Option[T]` Filters adds to or excludes filters inherited from fields and the model. |
-| [`DefaultFilters`](../../internal/laravelmodel/compile.go#L98) | `map[string]string` DefaultFilters supplies server-side fallbacks for absent list filters. A request can override these values. Keep access restrictions in Scope. |
-| [`ListScope`](../../internal/laravelmodel/compile.go#L101) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` ListScope adds a condition group after validating the effective list filters. The map is private to this call. Return nil for no extra condition. |
-| [`Relations`](../../internal/laravelmodel/compile.go#L103) | `[]Relation[T]` Relations declares native belongs&#95;to and belongs&#95;to&#95;many form selectors. |
-| [`RelationManagers`](../../internal/laravelmodel/compile.go#L105) | `[]RelationManager[T]` RelationManagers adds collection tabs to the saved record's viewer and editor. |
-| [`Reactive`](../../internal/laravelmodel/compile.go#L107) | `[]Reaction[T]` Reactive resolves choices and derived fields using the authorized draft. |
-| [`Repeaters`](../../internal/laravelmodel/compile.go#L109) | `[]Group[T]` Repeaters binds child collections saved in the parent transaction. |
-
 ### ModelPolicy
 
-`type ModelPolicy[U any, T any] struct` · [Source](../../auth_adapter.go#L17)
+`type ModelPolicy[U any, T any] struct` · [Source](../../auth_adapter.go#L19)
 
-ModelPolicy maps Flint resource operations to native Laravel Go auth abilities. Any nil policy method fails closed with &#91;resource.ErrForbidden&#93;.
+ModelPolicy maps Flint resource operations to native Laravel Go auth abilities matching standard go.laravel.com/auth policies/&#42; signatures (&#42;T). Any nil policy method fails closed with &#91;resource.ErrForbidden&#93;.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`List`](../../auth_adapter.go#L18) | `func() auth.Ability[U]` |
-| [`Create`](../../auth_adapter.go#L19) | `func() auth.Ability[U]` |
-| [`Update`](../../auth_adapter.go#L20) | `func(T) auth.Ability[U]` |
-| [`Delete`](../../auth_adapter.go#L21) | `func(T) auth.Ability[U]` |
-| [`Restore`](../../auth_adapter.go#L22) | `func(T) auth.Ability[U]` |
-| [`Export`](../../auth_adapter.go#L23) | `func() auth.Ability[U]` |
-| [`Import`](../../auth_adapter.go#L24) | `func() auth.Ability[U]` |
+| [`ViewAny`](../../auth_adapter.go#L20) | `func() auth.Ability[U]` |
+| [`List`](../../auth_adapter.go#L21) | `func() auth.Ability[U]` |
+| [`View`](../../auth_adapter.go#L22) | `func(*T) auth.Ability[U]` |
+| [`Create`](../../auth_adapter.go#L23) | `func() auth.Ability[U]` |
+| [`Update`](../../auth_adapter.go#L24) | `func(*T) auth.Ability[U]` |
+| [`Delete`](../../auth_adapter.go#L25) | `func(*T) auth.Ability[U]` |
+| [`Restore`](../../auth_adapter.go#L26) | `func(*T) auth.Ability[U]` |
+| [`ForceDelete`](../../auth_adapter.go#L27) | `func(*T) auth.Ability[U]` |
+| [`Export`](../../auth_adapter.go#L28) | `func() auth.Ability[U]` |
+| [`Import`](../../auth_adapter.go#L29) | `func() auth.Ability[U]` |
 
 ### Module
 
@@ -2359,7 +1190,7 @@ Module contributes resources, routes, navigation, settings, migrations and clien
 | [`Migrations`](../../internal/panelweb/module.go#L81) | `[]db.Migration` |
 | [`Resources`](../../internal/panelweb/module.go#L83) | `[]Registration` Resources adds model registrations to the panel's installed CRUD module. |
 | [`ResourcePatches`](../../internal/panelweb/module.go#L85) | `[]ResourcePatch` ResourcePatches extends already-registered resources before compilation. |
-| [`Widgets`](../../internal/panelweb/module.go#L87) | `[]DashboardWidget` Widgets contributes home-page widgets aggregated across all installed modules. |
+| [`Widgets`](../../internal/panelweb/module.go#L87) | `[]dashboard.Widget` Widgets contributes home-page widgets aggregated across all installed modules. |
 | [`HeaderLinks`](../../internal/panelweb/module.go#L89) | `[]HeaderLink` HeaderLinks adds shortcuts to the shared header in module order. |
 | [`NavigationBadges`](../../internal/panelweb/module.go#L91) | `NavigationBadgeProvider` NavigationBadges decorates visible authorized navigation destinations. |
 | [`SearchProviders`](../../internal/panelweb/module.go#L93) | `[]SearchProvider` SearchProviders adds server-side search sources to the command palette. |
@@ -2372,7 +1203,7 @@ Module contributes resources, routes, navigation, settings, migrations and clien
 
 ### MorphTarget
 
-`type MorphTarget interface` · [Source](../../flint.go#L194)
+`type MorphTarget interface` · [Source](../../flint.go#L197)
 
 MorphTarget configures one allowed polymorphic model target for &#91;MorphToSelect&#93;.
 
@@ -2399,7 +1230,7 @@ Navigation declares an authorized destination or breadcrumb.
 
 ### NavigationBadge
 
-`type NavigationBadge struct` · [Source](../../shell_navigation.go#L64)
+`type NavigationBadge struct` · [Source](../../shell_navigation.go#L35)
 
 NavigationBadge decorates a sidebar entry. Icon names come from Flint's icon set. A positive Count takes precedence over a localized Text label. Tone may be neutral (default), primary, success, warning or danger.
 
@@ -2414,7 +1245,7 @@ NavigationBadge decorates a sidebar entry. Icon names come from Flint's icon set
 
 ### NavigationBadgeProvider
 
-`type NavigationBadgeProvider func(r *web.Request, destinationID string) (NavigationBadge, bool)` · [Source](../../shell_navigation.go#L66)
+`type NavigationBadgeProvider func(r *web.Request, destinationID string) (NavigationBadge, bool)` · [Source](../../shell_navigation.go#L37)
 
 NavigationBadgeProvider returns an optional decoration for a visible destination ID.
 
@@ -2435,210 +1266,9 @@ NavigationItem is the public projection of an authorized destination.
 | [`Group`](../../internal/panelweb/module.go#L200) | `bool` |
 | [`Icon`](../../internal/panelweb/module.go#L201) | `string` |
 
-### NotificationCenterOptions
-
-`type NotificationCenterOptions struct` · [Source](../../inbox.go#L26)
-
-NotificationCenterOptions controls personal history independently of channel preferences.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`IntervalSeconds`](../../internal/modules/inbox/inbox.go#L37) | `*int` IntervalSeconds defaults to 30. A pointer to zero disables polling. |
-| [`Scope`](../../internal/modules/inbox/inbox.go#L39) | `OperationScope` Scope must be supplied when the principal alone does not identify a tenant. |
-| [`ResolveReference`](../../internal/modules/inbox/inbox.go#L42) | `func(r *web.Request, destination string, reference string) string` ResolveReference checks record visibility and returns a panel URL, or an empty string. Called only for authorized destinations. |
-
-### NotificationContact
-
-`type NotificationContact struct` · [Source](../../notification_preferences.go#L36)
-
-NotificationContact is a server-resolved, currently verified destination. Name is the registered Laravel channel name (e.g. "mail", "telegram", "notifyhub"); Value has the route type expected by that channel. Never return unverified contacts.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Name`](../../internal/modules/notifprefs/config.go#L60) | `string` |
-| [`Value`](../../internal/modules/notifprefs/config.go#L61) | `any` |
-
-### NotificationDelivery
-
-`type NotificationDelivery struct` · [Source](../../notification_preferences.go#L45)
-
-NotificationDelivery is the outcome of a preference lookup, not a sent receipt. If Disabled is true, do not call Send or Queue.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Channel`](../../internal/modules/notifprefs/config.go#L91) | `string` |
-| [`Routes`](../../internal/modules/notifprefs/config.go#L92) | `notification.Routes` |
-| [`Disabled`](../../internal/modules/notifprefs/config.go#L93) | `bool` |
-
-### NotificationKind
-
-`type NotificationKind struct` · [Source](../../notification_preferences.go#L32)
-
-NotificationKind defines the host's policy for one ordinary business event.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/modules/notifprefs/config.go#L48) | `string` |
-| [`Title`](../../internal/modules/notifprefs/config.go#L49) | `string` |
-| [`Titles`](../../internal/modules/notifprefs/config.go#L50) | `map[string]string` |
-| [`Channels`](../../internal/modules/notifprefs/config.go#L51) | `[]string` |
-| [`Default`](../../internal/modules/notifprefs/config.go#L52) | `string` |
-| [`Required`](../../internal/modules/notifprefs/config.go#L53) | `bool` |
-
-### NotificationPreferencesConfig
-
-`type NotificationPreferencesConfig struct` · [Source](../../notification_preferences.go#L39)
-
-NotificationPreferencesConfig enables preferences without installing a mailer, Telegram bot, NotifyHub adapter, queue or authentication flow.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Headless`](../../internal/modules/notifprefs/config.go#L69) | `bool` Headless installs preference resolution and storage without routes, a Settings section, or a Telegram test. |
-| [`Kinds`](../../internal/modules/notifprefs/config.go#L70) | `[]NotificationKind` |
-| [`VerifiedContacts`](../../internal/modules/notifprefs/config.go#L73) | `func(context.Context, Principal) (map[string]NotificationContact, error)` VerifiedContacts maps logical channels to the verified principal's own destinations. Omit an unconfigured channel or an unverified destination. |
-| [`TelegramTest`](../../internal/modules/notifprefs/config.go#L76) | `TelegramSelfTest` TelegramTest optionally tests one fixed synthetic message through the real, registered channel. Nil disables both the button and its endpoint. |
-
-### Operation
-
-`type Operation struct` · [Source](../../background.go#L22)
-
-Operation never exposes the file key, source, filters, row IDs or credentials.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/modules/operations/operations.go#L64) | `string` |
-| [`Kind`](../../internal/modules/operations/operations.go#L65) | `string` |
-| [`Resource`](../../internal/modules/operations/operations.go#L66) | `string` |
-| [`Format`](../../internal/modules/operations/operations.go#L67) | `string` |
-| [`Status`](../../internal/modules/operations/operations.go#L68) | `string` |
-| [`Code`](../../internal/modules/operations/operations.go#L69) | `string` |
-| [`Attempt`](../../internal/modules/operations/operations.go#L70) | `int` |
-| [`Processed`](../../internal/modules/operations/operations.go#L71) | `int` |
-| [`Total`](../../internal/modules/operations/operations.go#L72) | `*int` |
-| [`Rows`](../../internal/modules/operations/operations.go#L73) | `int` |
-| [`Skipped`](../../internal/modules/operations/operations.go#L74) | `int` |
-| [`CreatedAt`](../../internal/modules/operations/operations.go#L75) | `time.Time` |
-| [`ExpiresAt`](../../internal/modules/operations/operations.go#L76) | `*time.Time` |
-| [`Unread`](../../internal/modules/operations/operations.go#L77) | `bool` |
-| [`Superseded`](../../internal/modules/operations/operations.go#L78) | `bool` |
-
-### OperationNotice
-
-`type OperationNotice struct` · [Source](../../background.go#L40)
-
-OperationNotice lets a host build one message for an authorized operation owner. URL is panel-relative to the host origin. IdempotencyKey is stable across delivery attempts, including recovery after a worker crash.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Operation`](../../internal/modules/operations/notifications.go#L27) | `Operation` |
-| [`Event`](../../internal/modules/operations/notifications.go#L28) | `string` |
-| [`Channel`](../../internal/modules/operations/notifications.go#L29) | `string` |
-| [`URL`](../../internal/modules/operations/notifications.go#L30) | `string` |
-| [`IdempotencyKey`](../../internal/modules/operations/notifications.go#L31) | `string` |
-
-### OperationNoticeJob
-
-`type OperationNoticeJob struct` · [Source](../../background.go#L46)
-
-OperationNoticeJob carries only the operation ID. Resolve the recipient and delivery route in the worker, after claiming the corresponding outbox row.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/modules/operations/notifications.go#L37) | `string` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Handle`](../../internal/modules/operations/notifications.go#L130) | `Handle(ctx context.Context) error` Handle claims one delivery. A retry rereads all permissions and contacts. A lease prevents a previous attempt from acknowledging a newer one. |
-| [`JobName`](../../internal/modules/operations/notifications.go#L126) | `JobName() string` JobName preserves jobs queued before the module moved out of flint. |
-
-### OperationPage
-
-`type OperationPage struct` · [Source](../../background.go#L26)
-
-OperationPage includes owner-wide counts independent of pagination.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Items`](../../internal/modules/operations/operations.go#L89) | `[]Operation` |
-| [`Next`](../../internal/modules/operations/operations.go#L90) | `string` |
-| [`Unread`](../../internal/modules/operations/operations.go#L91) | `int` |
-| [`Active`](../../internal/modules/operations/operations.go#L91) | `int` |
-
-### OperationPreview
-
-`type OperationPreview struct` · [Source](../../background.go#L36)
-
-OperationPreview keeps the confirmation proof on the server.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ImportPreview`](../../internal/modules/operations/import.go#L37) | `ImportPreview` |
-| [`CanApply`](../../internal/modules/operations/import.go#L38) | `bool` |
-| [`ConfirmBefore`](../../internal/modules/operations/import.go#L39) | `*time.Time` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Add`](../../internal/importing/preview.go#L66) | `Add(row ImportRow, problems []ImportProblem)` Add counts a validated row and keeps the first 50 rows and 100 problems independently. |
-
-### OperationQuery
-
-`type OperationQuery struct` · [Source](../../background.go#L24)
-
-OperationQuery selects a bounded page, newest first.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`After`](../../internal/modules/operations/operations.go#L83) | `string` |
-| [`Limit`](../../internal/modules/operations/operations.go#L84) | `int` |
-
-### OperationScope
-
-`type OperationScope interface` · [Source](../../background.go#L17)
-
-OperationScope recovers trusted host context, never a browser-specified tenant. Current must identify the active partition. Restore must verify membership anew.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Current`](../../internal/panel/operations.go#L21) | `Current(ctx context.Context, principal Principal) (string, error)` Current returns the stable partition for the verified principal in ctx. |
-| [`Restore`](../../internal/panel/operations.go#L23) | `Restore(ctx context.Context, principal Principal, partition string) (context.Context, error)` Restore rebuilds the trusted context of partition for principal. |
-
-### OperationService
-
-`type OperationService struct` · [Source](../../background.go#L136)
-
-OperationService exposes queued export, import and personal operation tracking for a panel.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Dismiss`](../../background.go#L190) | `Dismiss(ctx context.Context, id string) error` Dismiss removes a terminal operation from its owner's history without deleting its result, idempotency record or audit data. |
-| [`List`](../../background.go#L195) | `List(ctx context.Context, query OperationQuery) (OperationPage, error)` List returns metadata only, without loading encrypted commands or samples. |
-| [`MarkRead`](../../background.go#L184) | `MarkRead(ctx context.Context, id string) error` MarkRead acknowledges only a terminal operation belonging to this caller. |
-| [`OpenExport`](../../background.go#L149) | `OpenExport(ctx context.Context, id string) (*ExportDownload, error)` OpenExport rechecks the complete ordered projection on the writer before releasing any bytes. |
-| [`QueueExport`](../../background.go#L144) | `QueueExport(ctx context.Context, key string, req QueueExportRequest) (Operation, error)` QueueExport validates and freezes one selection, preserving the resource's existing limits. |
-| [`QueueImportApply`](../../background.go#L167) | `QueueImportApply(ctx context.Context, id string, req QueueImportApplyRequest) (Operation, error)` QueueImportApply never extends the original 15-minute write window. The worker validates the same token, file, mapping and plan inside the ordinary import path. |
-| [`QueueImportPreview`](../../background.go#L154) | `QueueImportPreview(ctx context.Context, key string, req QueueImportPreviewRequest) (Operation, error)` QueueImportPreview stages a bounded input before accepting the command. |
-| [`Read`](../../background.go#L179) | `Read(ctx context.Context, id string) (Operation, error)` Read returns one safe status summary for the current owner and partition. |
-| [`ReadImportPreview`](../../background.go#L161) | `ReadImportPreview(ctx context.Context, id string) (OperationPreview, error)` ReadImportPreview returns a private sample without minting or extending a confirmation. |
-| [`ReadImportReport`](../../background.go#L174) | `ReadImportReport(ctx context.Context, id string) (ImportReport, error)` ReadImportReport reauthorizes the committed receipt without a write path. |
-
-### OperationsConfig
-
-`type OperationsConfig struct` · [Source](../../background.go#L20)
-
-OperationsConfig uses a durable Laravel queue and a private disk shared by web and workers. Retention defaults to 24 hours. Import receipts keep their own 24-hour lifetime.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Connection`](../../internal/modules/operations/operations.go#L28) | `string` |
-| [`Queue`](../../internal/modules/operations/operations.go#L28) | `string` |
-| [`Disk`](../../internal/modules/operations/operations.go#L28) | `string` |
-| [`Retention`](../../internal/modules/operations/operations.go#L29) | `time.Duration` |
-| [`Scope`](../../internal/modules/operations/operations.go#L31) | `OperationScope` Scope is required when the application selects a partition outside the principal. |
-| [`Notify`](../../internal/modules/operations/operations.go#L33) | `func(context.Context, OperationNotice) (notification.Messages, error)` Notify builds one native payload for the currently selected verified channel. |
-
 ### PageOptions
 
-`type PageOptions struct` · [Source](../../shell_navigation.go#L38)
+`type PageOptions struct` · [Source](../../shell_navigation.go#L30)
 
 PageOptions declares an application screen and its optional API. ID names both the module and the navigation destination. All paths are panel-relative.
 
@@ -2661,20 +1291,20 @@ PageOptions declares an application screen and its optional API. ID names both t
 
 ### Panel
 
-`type Panel struct` · [Source](../../flint.go#L463)
+`type Panel struct` · [Source](../../flint.go#L375)
 
 Panel is a Laravel package that mounts a Flint administrative panel.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Access`](../../access.go#L258) | `Access() AccessService` Access returns the RBAC runtime and authorization operations for this panel. |
-| [`Appearance`](../../operations.go#L163) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
-| [`Auth`](../../independent_auth.go#L275) | `Auth() AuthService` Auth returns the independent authentication operations for this panel. |
-| [`History`](../../history.go#L77) | `History() HistoryService` History returns the record history and audit log operations for this panel. |
-| [`Inbox`](../../inbox.go#L55) | `Inbox() InboxService` Inbox returns the personal inbox and notification preference operations for this panel. |
-| [`Operations`](../../background.go#L141) | `Operations() OperationService` Operations returns the background operation center methods for this panel. |
-| [`Records`](../../operations.go#L197) | `Records() RecordService` Records returns the resource record operations for this panel. |
-| [`Register`](../../flint.go#L584) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
+| [`Access`](../../access.go#L120) | `Access() access.Service` Access returns the RBAC runtime and authorization operations for this panel. |
+| [`Appearance`](../../operations.go#L164) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
+| [`Auth`](../../independent_auth.go#L178) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
+| [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
+| [`Inbox`](../../inbox.go#L30) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
+| [`Operations`](../../background.go#L74) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
+| [`Records`](../../operations.go#L198) | `Records() RecordService` Records returns the resource record operations for this panel. |
+| [`Register`](../../flint.go#L496) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
 | [`Run`](../../runtime.go#L39) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |
 | [`RunServerRuntime`](../../runtime.go#L143) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
 | [`ServerReady`](../../runtime.go#L27) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
@@ -2745,216 +1375,9 @@ Principal identifies a stable panel account through Namespace and Subject.
 | [`Valid`](../../internal/panel/principal.go#L40) | `Valid() bool` Valid reports whether p is a structurally valid identity, including identities from the built-in adapters. The caller still has to authenticate the actor. |
 | [`ValidExternal`](../../internal/panel/principal.go#L46) | `ValidExternal() bool` ValidExternal reports whether p can be returned by an external identity adapter. |
 
-### ProfileEditor
-
-`type ProfileEditor struct` · [Source](../../builtin.go#L88)
-
-ProfileEditor connects editable fields to the host's data for a verified principal.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Fields`](../../internal/modules/profile/editor.go#L31) | `[]ProfileField` |
-| [`Sections`](../../internal/modules/profile/editor.go#L32) | `[]ProfileSection` |
-| [`Load`](../../internal/modules/profile/editor.go#L34) | `func(context.Context, Principal) (ProfileValues, error)` Load returns the current values keyed by public field names. |
-| [`Validate`](../../internal/modules/profile/editor.go#L37) | `func(context.Context, Principal, ProfileValues) (map[string]string, error)` Validate can normalize submitted values in place. Return safe field messages for invalid input or an error for infrastructure failures. |
-| [`Save`](../../internal/modules/profile/editor.go#L42) | `func(context.Context, Principal, ProfileValues) (bool, error)` Save receives only submitted fields. Absent keys are unchanged (Has == false), explicit null clears (IsNull == true), and false/"" carry exact typed values. Return true for a change. With IndependentAuth.Profile use the supplied transaction context for all panel DB writes. |
-
-### ProfileField
-
-`type ProfileField struct` · [Source](../../builtin.go#L79)
-
-ProfileField declares one typed input on a personal or delegated staff profile.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../internal/modules/profile/editor.go#L14) | `string` |
-| [`Kind`](../../internal/modules/profile/editor.go#L15) | `ProfileFieldKind` |
-| [`Label`](../../internal/modules/profile/editor.go#L16) | `string` |
-| [`Labels`](../../internal/modules/profile/editor.go#L17) | `map[string]string` |
-| [`Options`](../../internal/modules/profile/editor.go#L18) | `[]ProfileOption` |
-| [`Required`](../../internal/modules/profile/editor.go#L19) | `bool` |
-| [`Placeholder`](../../internal/modules/profile/editor.go#L20) | `string` |
-| [`Placeholders`](../../internal/modules/profile/editor.go#L21) | `map[string]string` |
-| [`Help`](../../internal/modules/profile/editor.go#L22) | `string` |
-| [`Helps`](../../internal/modules/profile/editor.go#L23) | `map[string]string` |
-| [`Rows`](../../internal/modules/profile/editor.go#L24) | `int` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`EffectiveKind`](../../internal/modules/profile/values.go#L144) | `EffectiveKind() ProfileFieldKind` EffectiveKind returns the normalized kind of f, defaulting empty to KindText. |
-
-### ProfileFieldKind
-
-`type ProfileFieldKind string` · [Source](../../builtin.go#L60)
-
-ProfileFieldKind selects the typed input control for a profile field.
-
-### ProfileIdentity
-
-`type ProfileIdentity struct` · [Source](../../builtin.go#L54)
-
-ProfileIdentity contains the public information displayed by Flint.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Name`](../../internal/modules/profile/profile.go#L18) | `string` |
-| [`Email`](../../internal/modules/profile/profile.go#L19) | `string` |
-| [`Role`](../../internal/modules/profile/profile.go#L20) | `string` |
-| [`AvatarURL`](../../internal/modules/profile/profile.go#L21) | `string` |
-| [`Roles`](../../internal/modules/profile/profile.go#L22) | `[]ProfileRole` |
-
-### ProfileOption
-
-`type ProfileOption struct` · [Source](../../builtin.go#L76)
-
-ProfileOption declares one allowed choice for a ProfileSelect field.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Value`](../../internal/modules/profile/values.go#L39) | `string` |
-| [`Label`](../../internal/modules/profile/values.go#L40) | `string` |
-| [`Labels`](../../internal/modules/profile/values.go#L41) | `map[string]string` |
-
-### ProfileOptions
-
-`type ProfileOptions struct` · [Source](../../builtin.go#L91)
-
-ProfileOptions configures the account menu and optional profile editor.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`UpdateName`](../../internal/modules/profile/profile.go#L33) | `func(*web.Request) *web.Response` |
-| [`Identity`](../../internal/modules/profile/profile.go#L34) | `func(*web.Request) (ProfileIdentity, error)` |
-| [`LogoutURL`](../../internal/modules/profile/profile.go#L35) | `string` |
-| [`Editor`](../../internal/modules/profile/profile.go#L36) | `*ProfileEditor` |
-
-### ProfileRole
-
-`type ProfileRole struct` · [Source](../../builtin.go#L57)
-
-ProfileRole describes one visible assignment on ProfileIdentity.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Name`](../../internal/modules/profile/profile.go#L27) | `string` |
-| [`Scope`](../../internal/modules/profile/profile.go#L28) | `string` |
-
-### ProfileSection
-
-`type ProfileSection struct` · [Source](../../builtin.go#L82)
-
-ProfileSection groups declared ProfileField items under a heading and optional description.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../internal/modules/profile/values.go#L46) | `string` |
-| [`Title`](../../internal/modules/profile/values.go#L47) | `string` |
-| [`Titles`](../../internal/modules/profile/values.go#L48) | `map[string]string` |
-| [`Description`](../../internal/modules/profile/values.go#L49) | `string` |
-| [`Descriptions`](../../internal/modules/profile/values.go#L50) | `map[string]string` |
-| [`Fields`](../../internal/modules/profile/values.go#L51) | `[]ProfileField` |
-
-### ProfileValues
-
-`type ProfileValues map[string]any` · [Source](../../builtin.go#L85)
-
-ProfileValues holds typed profile values with exact omit / null / false / "" / date semantics.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Bool`](../../internal/modules/profile/values.go#L91) | `Bool(key string) (value bool, ok bool)` Bool returns the boolean value for key and true when key holds a bool (including false). |
-| [`Clone`](../../internal/modules/profile/values.go#L136) | `Clone() ProfileValues` Clone returns a shallow copy of the Values map. |
-| [`Date`](../../internal/modules/profile/values.go#L105) | `Date(key string) (date.Date, bool)` Date returns the calendar date for key and true when key holds a non-zero date.Date (or a valid YYYY-MM-DD string). |
-| [`Has`](../../internal/modules/profile/values.go#L60) | `Has(key string) bool` Has reports whether key is present in the values map (even when explicitly nil). |
-| [`IsNull`](../../internal/modules/profile/values.go#L69) | `IsNull(key string) bool` IsNull reports whether key is explicitly present with a nil value (explicit clear). |
-| [`String`](../../internal/modules/profile/values.go#L78) | `String(key string) (string, bool)` String returns the string value for key and true when key holds a string (including ""). |
-
-### QueueExportRequest
-
-`type QueueExportRequest struct` · [Source](../../background.go#L28)
-
-QueueExportRequest identifies a single command across transport retries.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`IdempotencyKey`](../../internal/modules/operations/operations.go#L96) | `string` |
-| [`Request`](../../internal/modules/operations/operations.go#L97) | `ExportRequest` |
-
-### QueueImportApplyRequest
-
-`type QueueImportApplyRequest struct` · [Source](../../background.go#L34)
-
-QueueImportApplyRequest records explicit acceptance of one immutable preview.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`IdempotencyKey`](../../internal/modules/operations/import.go#L29) | `string` |
-| [`Confirmed`](../../internal/modules/operations/import.go#L30) | `bool` |
-
-### QueueImportPreviewRequest
-
-`type QueueImportPreviewRequest struct` · [Source](../../background.go#L32)
-
-QueueImportPreviewRequest either supplies a fresh file or maps a previous preview's private source.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`IdempotencyKey`](../../internal/modules/operations/import.go#L22) | `string` |
-| [`Request`](../../internal/modules/operations/import.go#L23) | `ImportRequest` |
-| [`PreviewID`](../../internal/modules/operations/import.go#L24) | `string` |
-
-### QueueMonitorOptions
-
-`type QueueMonitorOptions struct` · [Source](../../monitors.go#L43)
-
-QueueMonitorOptions configures read-only queue monitoring targets and optional host-owned queue snapshots.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Targets`](../../internal/modules/monitor/queue_module.go#L48) | `[]QueueMonitorTarget` |
-| [`Snapshots`](../../internal/modules/monitor/queue_module.go#L49) | `[]QueueSnapshotSource` |
-
-### QueueMonitorTarget
-
-`type QueueMonitorTarget struct` · [Source](../../monitors.go#L40)
-
-QueueMonitorTarget names one queue the host is willing to expose to operators. An empty connection or queue uses the native Laravel default.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Title`](../../internal/modules/monitor/queue_module.go#L34) | `string` |
-| [`Connection`](../../internal/modules/monitor/queue_module.go#L35) | `string` |
-| [`Queue`](../../internal/modules/monitor/queue_module.go#L36) | `string` |
-| [`DatabaseJobs`](../../internal/modules/monitor/queue_module.go#L39) | `bool` DatabaseJobs opts this configured target into inspection of Laravel's built-in database queue. Do not enable it on custom or overridden queue connections. |
-| [`Workflows`](../../internal/modules/monitor/queue_module.go#L42) | `*WorkflowMonitorConfig` Workflows is the same visibility policy used by this panel's WorkflowMonitor. Nil disables workflow links and cleanup; ordinary queue metadata remains visible. |
-
-### QueueSnapshot
-
-`type QueueSnapshot struct` · [Source](../../monitors.go#L46)
-
-QueueSnapshot reports queue depth and optional timing from a host source. A nil count or zero timestamp is unknown; a pointer to zero is a known count.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Ready`](../../internal/modules/monitor/queue_snapshots.go#L13) | `*int64` |
-| [`Active`](../../internal/modules/monitor/queue_snapshots.go#L14) | `*int64` |
-| [`OldestEligibleAt`](../../internal/modules/monitor/queue_snapshots.go#L16) | `time.Time` OldestEligibleAt is the earliest eligibility instant among ready jobs. |
-
-### QueueSnapshotSource
-
-`type QueueSnapshotSource struct` · [Source](../../monitors.go#L50)
-
-QueueSnapshotSource reads one queue from a host-owned backend. Flint calls Read on the authorized queue page only. Read must respect the supplied context deadline and must not enqueue, claim or mutate work.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Backend`](../../internal/modules/monitor/queue_snapshots.go#L23) | `string` |
-| [`Title`](../../internal/modules/monitor/queue_snapshots.go#L24) | `string` |
-| [`Read`](../../internal/modules/monitor/queue_snapshots.go#L25) | `func(context.Context) (QueueSnapshot, error)` |
-
 ### Reaction
 
-`type Reaction[T any] interface` · [Source](../../resource_features.go#L56)
+`type Reaction[T any] interface` · [Source](../../resource_features.go#L53)
 
 Reaction resolves a field in the parent form or in a repeater row.
 
@@ -2966,7 +1389,7 @@ RecordAction is a typed, server-defined record mutation or effect in Resource.Ac
 
 ### RecordActionExecuted
 
-`type RecordActionExecuted[T any] struct` · [Source](../../resource_features.go#L41)
+`type RecordActionExecuted[T any] struct` · [Source](../../resource_features.go#L38)
 
 RecordActionExecuted is dispatched via go.laravel.com/event after a record action transaction commits.
 
@@ -2979,7 +1402,7 @@ RecordActionExecuted is dispatched via go.laravel.com/event after a record actio
 
 ### RecordNavigationOptions
 
-`type RecordNavigationOptions struct` · [Source](../../shell_navigation.go#L69)
+`type RecordNavigationOptions struct` · [Source](../../shell_navigation.go#L40)
 
 RecordNavigationOptions selects the command palette resources and badge interval.
 
@@ -2990,35 +1413,35 @@ RecordNavigationOptions selects the command palette resources and badge interval
 
 ### RecordService
 
-`type RecordService struct` · [Source](../../operations.go#L192)
+`type RecordService struct` · [Source](../../operations.go#L193)
 
 RecordService exposes authorized CRUD, action, export and import operations on registered resources.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`ApplyImport`](../../import.go#L92) | `ApplyImport(ctx context.Context, key string, request ImportApplyRequest) (ImportReport, error)` ApplyImport atomically applies a confirmed preview under the current principal. Retry the identical request after a lost response. A stale or invalid plan may include a report describing rejected rows, with zero committed changes. |
-| [`Count`](../../operations.go#L382) | `Count(ctx context.Context, key string) (int, error)` Count counts active records under the same list policy and visibility predicates as List, without fetching a page. Leave Limit and Offset to pagination. Count respects any bounds set by the host's Scope. |
-| [`Create`](../../operations.go#L392) | `Create(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error)` Create validates and creates a record using the registered model operation. It returns an ID without values if the caller cannot read the result. |
-| [`Delete`](../../operations.go#L401) | `Delete(ctx context.Context, key string, id string, revision string) error` Delete removes an authorized record at the expected revision. |
-| [`Export`](../../export.go#L40) | `Export(ctx context.Context, key string, request ExportRequest) (*ExportFile, error)` Export prepares the whole authorized selection. The caller must close the returned file even if it does not finish reading it. With a journal configured, call Export outside any host transaction. |
-| [`ExportRows`](../../export.go#L56) | `ExportRows(ctx context.Context, source StandaloneExport, format excel.Format, options ...excel.FormatOptions) (*ExportFile, error)` ExportRows prepares a bounded download for a host-owned list with no CRUD registration. Pass at most one excel.FormatOptions for server-controlled codec settings (for example a CSV delimiter). Close the returned file even if it is not delivered. |
-| [`List`](../../operations.go#L371) | `List(ctx context.Context, key string, query resource.Query) (resource.Page, error)` List returns one page under the resource's read policy and scope. |
-| [`PreviewImport`](../../import.go#L77) | `PreviewImport(ctx context.Context, key string, request ImportRequest) (ImportPreview, error)` PreviewImport checks an entire spreadsheet using the current principal and resource policies. The caller retains ownership of the source. A nil mapping asks Flint to suggest a mapping. |
-| [`Read`](../../operations.go#L203) | `Read(ctx context.Context, key string, id string) (resource.RecordDetail, error)` Read returns the display values of an active record under the list policy and scope. Supply the registered application's context and a verified Principal. The result omits uploads and does not require edit permission. Use ReadForUpdate for editable values and the current revision. |
-| [`ReadForUpdate`](../../operations.go#L213) | `ReadForUpdate(ctx context.Context, key string, id string) (resource.Record, error)` ReadForUpdate returns the fields and revision that the verified caller can see when editing the identified record in a registered model. |
+| [`ApplyImport`](../../import.go#L49) | `ApplyImport(ctx context.Context, key string, request operations.ImportApplyRequest) (operations.ImportReport, error)` ApplyImport atomically applies a confirmed preview under the current principal. Retry the identical request after a lost response. A stale or invalid plan may include a report describing rejected rows, with zero committed changes. |
+| [`Count`](../../operations.go#L383) | `Count(ctx context.Context, key string) (int, error)` Count counts active records under the same list policy and visibility predicates as List, without fetching a page. Leave Limit and Offset to pagination. Count respects any bounds set by the host's Scope. |
+| [`Create`](../../operations.go#L393) | `Create(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error)` Create validates and creates a record using the registered model operation. It returns an ID without values if the caller cannot read the result. |
+| [`Delete`](../../operations.go#L402) | `Delete(ctx context.Context, key string, id string, revision string) error` Delete removes an authorized record at the expected revision. |
+| [`Export`](../../export.go#L18) | `Export(ctx context.Context, key string, request operations.ExportRequest) (*operations.ExportFile, error)` Export prepares the whole authorized selection. The caller must close the returned file even if it does not finish reading it. With a journal configured, call Export outside any host transaction. |
+| [`ExportRows`](../../export.go#L34) | `ExportRows(ctx context.Context, source operations.StandaloneExport, format excel.Format, options ...excel.FormatOptions) (*operations.ExportFile, error)` ExportRows prepares a bounded download for a host-owned list with no CRUD registration. Pass at most one excel.FormatOptions for server-controlled codec settings (for example a CSV delimiter). Close the returned file even if it is not delivered. |
+| [`List`](../../operations.go#L372) | `List(ctx context.Context, key string, query resource.Query) (resource.Page, error)` List returns one page under the resource's read policy and scope. |
+| [`PreviewImport`](../../import.go#L32) | `PreviewImport(ctx context.Context, key string, request operations.ImportRequest) (operations.ImportPreview, error)` PreviewImport checks an entire spreadsheet using the current principal and resource policies. The caller retains ownership of the source. A nil mapping asks Flint to suggest a mapping. |
+| [`Read`](../../operations.go#L204) | `Read(ctx context.Context, key string, id string) (resource.RecordDetail, error)` Read returns the display values of an active record under the list policy and scope. Supply the registered application's context and a verified Principal. The result omits uploads and does not require edit permission. Use ReadForUpdate for editable values and the current revision. |
+| [`ReadForUpdate`](../../operations.go#L214) | `ReadForUpdate(ctx context.Context, key string, id string) (resource.Record, error)` ReadForUpdate returns the fields and revision that the verified caller can see when editing the identified record in a registered model. |
 | [`RunAction`](../../actions.go#L80) | `RunAction(ctx context.Context, key string, id string, action string, cmd resource.ActionCommand) (resource.ActionOutcome, error)` RunAction applies an authorized action to a single saved record. |
 | [`RunBulkAction`](../../actions.go#L90) | `RunBulkAction(ctx context.Context, key string, action string, cmd resource.BulkActionCommand) (resource.ActionOutcome, error)` RunBulkAction applies the action to the whole selection atomically. |
-| [`Update`](../../operations.go#L346) | `Update(ctx context.Context, key string, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)` Update applies the supplied fields to a registered model. It applies the same scope, edit policy, revision checks and transaction as the web panel. A successful move can return an ID without values if the caller cannot read the destination. |
+| [`Update`](../../operations.go#L347) | `Update(ctx context.Context, key string, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)` Update applies the supplied fields to a registered model. It applies the same scope, edit policy, revision checks and transaction as the web panel. A successful move can return an ID without values if the caller cannot read the destination. |
 
 ### Registration
 
-`type Registration struct` · [Source](../../flint.go#L307)
+`type Registration struct` · [Source](../../flint.go#L310)
 
 Registration is a resource returned by &#91;Model&#93;. Pass it to &#91;CRUD&#93; or contribute it through &#91;Module&#93;.Resources when the panel already has CRUD.
 
 ### Relation
 
-`type Relation[T any] struct` · [Source](../../flint.go#L130)
+`type Relation[T any] struct` · [Source](../../flint.go#L133)
 
 Relation connects a resource field to a Laravel model relationship.
 
@@ -3028,13 +1451,13 @@ Relation connects a resource field to a Laravel model relationship.
 
 ### RelationManager
 
-`type RelationManager[T any] interface` · [Source](../../flint.go#L134)
+`type RelationManager[T any] interface` · [Source](../../flint.go#L137)
 
 RelationManager adds a native collection to a saved record's viewer and editor. Use &#91;Related&#93; to bind the collection to a registered resource.
 
 ### RepeaterSpec
 
-`type RepeaterSpec[T any, R any] struct` · [Source](../../resource_features.go#L62)
+`type RepeaterSpec[T any, R any] struct` · [Source](../../resource_features.go#L59)
 
 RepeaterSpec configures an inline group before registration.
 
@@ -3053,75 +1476,73 @@ RepeaterSpec configures an inline group before registration.
 
 ### Resource
 
-`type Resource[T any] struct` · [Source](../../flint.go#L55)
+`type Resource[T any] struct` · [Source](../../flint.go#L61)
 
 Resource declares a model-backed Flint CRUD resource in one cohesive struct. Key determines the resource URL under the panel. Fields, Relations and Repeaters declare exposed data; Scope and Authorize are required and fail closed.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../flint.go#L57) | `string` Identity, navigation and presentation. |
-| [`Title`](../../flint.go#L58) | `string` |
-| [`Titles`](../../flint.go#L59) | `map[string]string` |
-| [`PrimaryKeyColumn`](../../flint.go#L60) | `string` |
-| [`Navigation`](../../flint.go#L61) | `resource.Navigation` |
-| [`Presentation`](../../flint.go#L62) | `resource.Presentation` |
-| [`Pagination`](../../flint.go#L63) | `datagrid.Pagination` |
-| [`UploadDirectory`](../../flint.go#L64) | `string` |
-| [`DirectView`](../../flint.go#L65) | `bool` |
-| [`CompactActions`](../../flint.go#L66) | `bool` |
-| [`OverflowActions`](../../flint.go#L67) | `[]resource.RowAction` |
-| [`Fields`](../../flint.go#L70) | `[]Field` Fields, relationships, repeaters and reactivity. |
-| [`Relations`](../../flint.go#L71) | `[]Relation[T]` |
-| [`RelationManagers`](../../flint.go#L72) | `[]RelationManager[T]` |
-| [`Repeaters`](../../flint.go#L73) | `[]Group[T]` |
-| [`Reactive`](../../flint.go#L74) | `[]Reaction[T]` |
-| [`Translations`](../../flint.go#L75) | `*resource.TranslationColumns` |
-| [`Wizard`](../../flint.go#L76) | `*Wizard[T]` |
-| [`Concurrency`](../../flint.go#L79) | `Concurrency` Concurrency, trash, bulk/batch operations and actions. |
-| [`SoftDelete`](../../flint.go#L80) | `bool` |
-| [`BulkRestore`](../../flint.go#L81) | `bool` |
-| [`BulkTrash`](../../flint.go#L82) | `bool` |
-| [`ForceDelete`](../../flint.go#L83) | `bool` |
-| [`BulkForceDelete`](../../flint.go#L84) | `bool` |
-| [`BulkUpdates`](../../flint.go#L85) | `[]BulkUpdate` |
-| [`BatchEdit`](../../flint.go#L86) | `[]string` |
-| [`Actions`](../../flint.go#L87) | `[]RecordAction[T]` |
-| [`TitleAction`](../../flint.go#L88) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` |
-| [`Connection`](../../flint.go#L91) | `*db.DB` Filtering, scoping and authorization. |
-| [`Scope`](../../flint.go#L92) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` |
-| [`MediaScope`](../../flint.go#L93) | `func(*model.Builder[T]) *model.Builder[T]` |
-| [`Authorize`](../../flint.go#L94) | `func(context.Context, resource.Operation, *T) error` |
-| [`AuthorizeEdit`](../../flint.go#L95) | `func(context.Context, T) error` |
-| [`AuthorizeFields`](../../flint.go#L96) | `func(context.Context) (resource.FieldPolicy, error)` |
-| [`AuthorizeRecordFields`](../../flint.go#L97) | `func(context.Context, T) (resource.FieldPolicy, error)` |
-| [`AccessScopes`](../../flint.go#L98) | `func(ctx context.Context, row T) ([]ScopeRef, error)` |
-| [`AccessScopeQuery`](../../flint.go#L99) | `func(ctx context.Context, grants []ScopeRef) (*db.Query, error)` |
-| [`Filters`](../../flint.go#L100) | `[]crud.Option[T]` |
-| [`DefaultFilters`](../../flint.go#L101) | `map[string]string` |
-| [`ListScope`](../../flint.go#L102) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` |
-| [`ValidateCreate`](../../flint.go#L105) | `func(context.Context, T) (validation.Errors, error)` Validation, custom persistence hooks and data lifecycle. |
-| [`ValidateUpdate`](../../flint.go#L106) | `func(context.Context, T) (validation.Errors, error)` |
-| [`Create`](../../flint.go#L107) | `func(context.Context, *T) error` |
-| [`Update`](../../flint.go#L108) | `func(context.Context, *T, db.Values) error` |
-| [`Delete`](../../flint.go#L109) | `func(context.Context, *T) error` |
-| [`AfterWrite`](../../flint.go#L110) | `func(context.Context, resource.Operation, T) error` |
-| [`History`](../../flint.go#L111) | `*HistoryOptions[T]` |
-| [`Export`](../../flint.go#L112) | `*ExportOptions[T]` |
-| [`Import`](../../flint.go#L113) | `*ImportOptions[T]` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`WithOptions`](../../flint.go#L311) | `WithOptions(opts ModelOptions[T]) Resource[T]` WithOptions applies a &#91;ModelOptions&#93; value onto r and returns the updated &#91;Resource&#93;. Prefer declaring all fields directly on &#91;Resource&#93; when writing new resources. |
+| [`Key`](../../flint.go#L63) | `string` Identity, navigation and presentation. |
+| [`Title`](../../flint.go#L64) | `string` |
+| [`Titles`](../../flint.go#L65) | `map[string]string` |
+| [`PrimaryKeyColumn`](../../flint.go#L66) | `string` |
+| [`Navigation`](../../flint.go#L67) | `resource.Navigation` |
+| [`Presentation`](../../flint.go#L68) | `resource.Presentation` |
+| [`Pagination`](../../flint.go#L69) | `datagrid.Pagination` |
+| [`UploadDirectory`](../../flint.go#L70) | `string` |
+| [`DirectView`](../../flint.go#L71) | `bool` |
+| [`CompactActions`](../../flint.go#L72) | `bool` |
+| [`OverflowActions`](../../flint.go#L73) | `[]resource.RowAction` |
+| [`Fields`](../../flint.go#L76) | `[]Field` Fields, relationships, repeaters and reactivity. |
+| [`Relations`](../../flint.go#L77) | `[]Relation[T]` |
+| [`RelationManagers`](../../flint.go#L78) | `[]RelationManager[T]` |
+| [`Repeaters`](../../flint.go#L79) | `[]Group[T]` |
+| [`Reactive`](../../flint.go#L80) | `[]Reaction[T]` |
+| [`Translations`](../../flint.go#L81) | `*resource.TranslationColumns` |
+| [`Wizard`](../../flint.go#L82) | `*Wizard[T]` |
+| [`Concurrency`](../../flint.go#L85) | `Concurrency` Concurrency, trash, bulk/batch operations and actions. |
+| [`SoftDelete`](../../flint.go#L86) | `bool` |
+| [`BulkRestore`](../../flint.go#L87) | `bool` |
+| [`BulkTrash`](../../flint.go#L88) | `bool` |
+| [`ForceDelete`](../../flint.go#L89) | `bool` |
+| [`BulkForceDelete`](../../flint.go#L90) | `bool` |
+| [`BulkUpdates`](../../flint.go#L91) | `[]BulkUpdate` |
+| [`BatchEdit`](../../flint.go#L92) | `[]string` |
+| [`Actions`](../../flint.go#L93) | `[]RecordAction[T]` |
+| [`TitleAction`](../../flint.go#L94) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` |
+| [`Connection`](../../flint.go#L97) | `*db.DB` Filtering, scoping and authorization. |
+| [`Scope`](../../flint.go#L98) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` |
+| [`MediaScope`](../../flint.go#L99) | `func(*model.Builder[T]) *model.Builder[T]` |
+| [`Authorize`](../../flint.go#L100) | `func(context.Context, resource.Operation, *T) error` |
+| [`AuthorizeEdit`](../../flint.go#L101) | `func(context.Context, T) error` |
+| [`AuthorizeFields`](../../flint.go#L102) | `func(context.Context) (resource.FieldPolicy, error)` |
+| [`AuthorizeRecordFields`](../../flint.go#L103) | `func(context.Context, T) (resource.FieldPolicy, error)` |
+| [`AccessScopes`](../../flint.go#L104) | `func(ctx context.Context, row T) ([]access.ScopeRef, error)` |
+| [`AccessScopeQuery`](../../flint.go#L105) | `func(ctx context.Context, grants []access.ScopeRef) (*db.Query, error)` |
+| [`Filters`](../../flint.go#L106) | `[]crud.Option[T]` |
+| [`DefaultFilters`](../../flint.go#L107) | `map[string]string` |
+| [`ListScope`](../../flint.go#L108) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` |
+| [`ValidateCreate`](../../flint.go#L111) | `func(context.Context, T) (validation.Errors, error)` Validation, custom persistence hooks and data lifecycle. |
+| [`ValidateUpdate`](../../flint.go#L112) | `func(context.Context, T) (validation.Errors, error)` |
+| [`ValidateUpdateWith`](../../flint.go#L113) | `func(context.Context, UpdateCheck[T]) (validation.Errors, error)` |
+| [`ValidateDelete`](../../flint.go#L114) | `func(context.Context, resource.Operation, T) error` |
+| [`Create`](../../flint.go#L115) | `func(context.Context, *T) error` |
+| [`Update`](../../flint.go#L116) | `func(context.Context, *T, db.Values) error` |
+| [`Delete`](../../flint.go#L117) | `func(context.Context, *T) error` |
+| [`AfterWrite`](../../flint.go#L118) | `func(context.Context, resource.Operation, T) error` |
+| [`History`](../../flint.go#L119) | `*history.Options[T]` |
+| [`Export`](../../flint.go#L120) | `*operations.ExportOptions[T]` |
+| [`Import`](../../flint.go#L121) | `*operations.ImportOptions[T]` |
 
 ### ResourceAuthRule
 
-`type ResourceAuthRule[T any] func(ctx context.Context, op resource.Operation, row *T) error` · [Source](../../auth_adapter.go#L161)
+`type ResourceAuthRule[T any] func(ctx context.Context, op resource.Operation, row *T) error` · [Source](../../auth_adapter.go#L205)
 
 ResourceAuthRule refines &#91;AuthorizeRBAC&#93; with an operation- or record-level check. Return nil to allow, &#91;resource.ErrForbidden&#93; to deny, or another error to fail closed.
 
 ### ResourceCreated
 
-`type ResourceCreated[T any] struct` · [Source](../../resource_features.go#L33)
+`type ResourceCreated[T any] struct` · [Source](../../resource_features.go#L30)
 
 ResourceCreated is dispatched via go.laravel.com/event after a create transaction commits.
 
@@ -3133,7 +1554,7 @@ ResourceCreated is dispatched via go.laravel.com/event after a create transactio
 
 ### ResourceDeleted
 
-`type ResourceDeleted[T any] struct` · [Source](../../resource_features.go#L37)
+`type ResourceDeleted[T any] struct` · [Source](../../resource_features.go#L34)
 
 ResourceDeleted is dispatched via go.laravel.com/event after a delete or trash transaction commits.
 
@@ -3146,7 +1567,7 @@ ResourceDeleted is dispatched via go.laravel.com/event after a delete or trash t
 
 ### ResourceExtension
 
-`type ResourceExtension[T any] struct` · [Source](../../resource_features.go#L49)
+`type ResourceExtension[T any] struct` · [Source](../../resource_features.go#L46)
 
 ResourceExtension describes a type-safe, fail-closed extension to a registered resource.
 
@@ -3172,20 +1593,9 @@ ResourceExtension describes a type-safe, fail-closed extension to a registered r
 | [`ValidateUpdate`](../../internal/panelweb/extend.go#L47) | `func(context.Context, T) (validation.Errors, error)` |
 | [`AfterWrite`](../../internal/panelweb/extend.go#L48) | `func(context.Context, resource.Operation, T) error` |
 
-### ResourceGridColumn
-
-`type ResourceGridColumn struct` · [Source](../../aliases.go#L25)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../resource/grid.go#L40) | `string` |
-| [`Hidden`](../../resource/grid.go#L41) | `bool` |
-| [`Width`](../../resource/grid.go#L42) | `int` |
-| [`Pin`](../../resource/grid.go#L43) | `string` |
-
 ### ResourceListLink
 
-`type ResourceListLink struct` · [Source](../../resource_features.go#L51)
+`type ResourceListLink struct` · [Source](../../resource_features.go#L48)
 
 ResourceListLink is an immutable selection of rows from a registered resource.
 
@@ -3200,25 +1610,13 @@ ResourceListLink is an immutable selection of rows from a registered resource.
 | [`Sort`](../../internal/panelweb/resource_link.go#L48) | `Sort(order resource.Sort) ResourceListLink` Sort selects a registered sort key and restarts pagination. |
 | [`URL`](../../internal/panelweb/resource_link.go#L160) | `URL(ctx context.Context) (string, error)` URL resolves a panel-relative link for a verified request. Invalid or inaccessible selections return an error and never an unfiltered fallback. |
 
-### ResourceNavigation
-
-`type ResourceNavigation struct` · [Source](../../aliases.go#L28)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Tooltip`](../../resource/resource.go#L336) | `string` |
-| [`Parent`](../../resource/resource.go#L338) | `string` Parent is a destination ID, including a group or another resource. Defaults to Home. |
-| [`Order`](../../resource/resource.go#L340) | `int` Order sorts destinations in ascending order. Zero keeps registration order. |
-| [`Hidden`](../../resource/resource.go#L342) | `bool` Hidden omits the link from the sidebar and page search, retaining breadcrumbs. |
-| [`Icon`](../../resource/resource.go#L344) | `string` Icon sets a built-in sidebar icon for the list. |
-
 ### ResourceOperation
 
-`type ResourceOperation string` · [Source](../../aliases.go#L15)
+`type ResourceOperation string` · [Source](../../aliases.go#L14)
 
 ### ResourcePatch
 
-`type ResourcePatch struct` · [Source](../../resource_features.go#L47)
+`type ResourcePatch struct` · [Source](../../resource_features.go#L44)
 
 ResourcePatch extends an existing model-backed resource registration before compilation. Create one with &#91;ExtendResource&#93; and contribute it through &#91;Module&#93;.ResourcePatches.
 
@@ -3228,7 +1626,7 @@ ResourcePatch extends an existing model-backed resource registration before comp
 
 ### ResourceRestored
 
-`type ResourceRestored[T any] struct` · [Source](../../resource_features.go#L39)
+`type ResourceRestored[T any] struct` · [Source](../../resource_features.go#L36)
 
 ResourceRestored is dispatched via go.laravel.com/event after a restore transaction commits.
 
@@ -3240,7 +1638,7 @@ ResourceRestored is dispatched via go.laravel.com/event after a restore transact
 
 ### ResourceUpdated
 
-`type ResourceUpdated[T any] struct` · [Source](../../resource_features.go#L35)
+`type ResourceUpdated[T any] struct` · [Source](../../resource_features.go#L32)
 
 ResourceUpdated is dispatched via go.laravel.com/event after an update transaction commits.
 
@@ -3249,25 +1647,6 @@ ResourceUpdated is dispatched via go.laravel.com/event after an update transacti
 | [`Resource`](../../resource/events.go#L12) | `string` |
 | [`ID`](../../resource/events.go#L13) | `string` |
 | [`Record`](../../resource/events.go#L14) | `T` |
-
-### RestorePreview
-
-`type RestorePreview struct` · [Source](../../history.go#L35)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Revision`](../../internal/history/history.go#L65) | `string` |
-| [`Changes`](../../internal/history/history.go#L66) | `[]HistoryChange` |
-
-### RestoreVersionCommand
-
-`type RestoreVersionCommand struct` · [Source](../../history.go#L36)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Version`](../../internal/history/history.go#L70) | `string` |
-| [`Revision`](../../internal/history/history.go#L71) | `string` |
-| [`Fields`](../../internal/history/history.go#L72) | `[]string` |
 
 ### Route
 
@@ -3328,51 +1707,6 @@ Routes is a slice of panel routes. Group methods return copies so a base declara
 | [`Can`](../../routes.go#L66) | `Can(permission string) Routes` Can requires permission on every route, including routes with their own permissions. |
 | [`Policy`](../../routes.go#L75) | `Policy(check func(*web.Request) error) Routes` Policy checks the whole group before any route-specific host policy. |
 
-### SSOProof
-
-`type SSOProof struct` · [Source](../../independent_auth.go#L113)
-
-SSOProof contains verified identity and the provider session ownership fence. Transient carries provider-owned callback state and is excluded from sessions.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Issuer`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`Subject`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`ReturnPath`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`Login`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`Binding`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`Transient`](../../internal/modules/adminauth/sso.go#L53) | `any` |
-| [`MFA`](../../internal/modules/adminauth/sso.go#L54) | `bool` |
-| [`Deadline`](../../internal/modules/adminauth/sso.go#L55) | `time.Time` |
-
-### SSOProvider
-
-`type SSOProvider struct` · [Source](../../independent_auth.go#L105)
-
-SSOProvider names one adapter in IndependentAuthConfig.Providers.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../internal/modules/adminauth/providers.go#L30) | `string` |
-| [`Label`](../../internal/modules/adminauth/providers.go#L31) | `string` |
-| [`Adapter`](../../internal/modules/adminauth/providers.go#L32) | `AdminSSO` |
-
-### ScopeRef
-
-`type ScopeRef struct` · [Source](../../access.go#L25)
-
-ScopeRef identifies an application scope. Its zero value is panel-wide.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Kind`](../../internal/rbac/access.go#L43) | `string` |
-| [`ID`](../../internal/rbac/access.go#L44) | `string` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Global`](../../internal/rbac/access.go#L48) | `Global() bool` Global indicates a panel-wide scope. |
-| [`Valid`](../../internal/rbac/access.go#L51) | `Valid() bool` Valid reports whether the scope is global or has a complete kind and identifier. |
-
 ### SearchItem
 
 `type SearchItem struct` · [Source](../../module.go#L88)
@@ -3396,7 +1730,7 @@ SearchProvider returns authorized command-palette results for a search term.
 
 ### Setting
 
-`type Setting struct` · [Source](../../shell_navigation.go#L74)
+`type Setting struct` · [Source](../../shell_navigation.go#L45)
 
 Setting contributes a component or local host link to Settings.
 
@@ -3415,7 +1749,7 @@ Setting contributes a component or local host link to Settings.
 
 ### SettingGroup
 
-`type SettingGroup string` · [Source](../../shell_navigation.go#L72)
+`type SettingGroup string` · [Source](../../shell_navigation.go#L43)
 
 SettingGroup identifies a section of the settings navigation.
 
@@ -3435,323 +1769,26 @@ Slot installs a client component in a panel position.
 | [`Authorize`](../../internal/panelweb/module.go#L229) | `func(*web.Request) error` |
 | [`ShowReadOnly`](../../internal/panelweb/module.go#L230) | `bool` |
 
-### SnapshotView
+### UpdateCheck
 
-`type SnapshotView struct` · [Source](../../access.go#L75)
+`type UpdateCheck[T any] struct` · [Source](../../validation_helpers.go#L15)
 
-SnapshotView lets a policy read one immutable generation of Flint's usual grants. Keep the view within the policy call. An unavailable or expired snapshot cannot supply grants. Reads never switch to a different generation.
+UpdateCheck describes a prospective update for &#91;Resource&#93;.ValidateUpdateWith.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Original`](../../internal/laravelmodel/update_check.go#L10) | `T` |
+| [`Candidate`](../../internal/laravelmodel/update_check.go#L11) | `T` |
+| [`Changed`](../../internal/laravelmodel/update_check.go#L12) | `map[string]bool` |
+| [`IsPatch`](../../internal/laravelmodel/update_check.go#L13) | `bool` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Allows`](../../internal/modules/access/policy.go#L153) | `Allows(permission string, scopes ...ScopeRef) (bool, error)` Allows checks a registered permission under Flint's ordinary snapshot policy. |
-| [`Grants`](../../internal/modules/access/policy.go#L162) | `Grants(permission string) (AccessDecision, error)` Grants returns an explicit grant for a registered permission under Flint's ordinary snapshot policy. |
-| [`Member`](../../internal/modules/access/policy.go#L145) | `Member() (bool, error)` Member checks admission under Flint's ordinary snapshot policy. |
-| [`Observation`](../../internal/modules/access/policy.go#L190) | `Observation() (AccessObservation, error)` Observation describes the available snapshot's source observation. |
-| [`Superuser`](../../internal/modules/access/policy.go#L137) | `Superuser() (bool, error)` Superuser reports the system role from the same generation as other grants. |
-
-### SocialProvider
-
-`type SocialProvider struct` · [Source](../../independent_auth.go#L107)
-
-SocialProvider selects a Laravel Social driver for independent sign-in.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Driver`](../../sociallogin/login.go#L28) | `social.Provider` |
-| [`Label`](../../sociallogin/login.go#L29) | `string` |
-| [`Source`](../../sociallogin/login.go#L30) | `string` |
-| [`Client`](../../sociallogin/login.go#L31) | `config.OAuthClient` |
-| [`VerifyMFA`](../../sociallogin/login.go#L32) | `func(context.Context, string, social.Token) (bool, error)` |
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Begin`](../../sociallogin/login.go#L100) | `Begin(r *web.Request, callback string) *web.Response` |
-| [`Finish`](../../sociallogin/login.go#L111) | `Finish(r *web.Request, callback string) (sociallogin.Identity, error)` |
-| [`Settings`](../../sociallogin/login.go#L61) | `Settings(ctx context.Context, callback string) (social.Options, string)` Settings pins the client and principal namespace for both halves of a flow. The framework owns provider endpoints, tenant selection and token exchange. |
-| [`Validate`](../../sociallogin/login.go#L45) | `Validate() error` |
-
-### SocketAccess
-
-`type SocketAccess struct` · [Source](../../access.go#L68)
-
-SocketAccess carries trusted metadata from a socket adapter.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Action`](../../internal/modules/access/policy.go#L106) | `SocketAccessAction` |
-| [`AppID`](../../internal/modules/access/policy.go#L107) | `string` |
-| [`SocketID`](../../internal/modules/access/policy.go#L108) | `string` |
-| [`Channel`](../../internal/modules/access/policy.go#L109) | `string` |
-| [`SessionRef`](../../internal/modules/access/policy.go#L110) | `string` |
-| [`EventName`](../../internal/modules/access/policy.go#L111) | `string` |
-| [`EventData`](../../internal/modules/access/policy.go#L112) | `string` |
-
-### SocketAccessAction
-
-`type SocketAccessAction uint8` · [Source](../../access.go#L66)
-
-SocketAccessAction distinguishes subscription admission from event delivery.
-
-### StaffFieldGrants
-
-`type StaffFieldGrants struct` · [Source](../../staff_profiles.go#L17)
-
-StaffFieldGrants declares which profile fields an actor can read and edit for one employee.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Readable`](../../internal/modules/staffprofiles/types.go#L36) | `[]string` |
-| [`Editable`](../../internal/modules/staffprofiles/types.go#L37) | `[]string` |
-
-### StaffListItem
-
-`type StaffListItem struct` · [Source](../../staff_profiles.go#L23)
-
-StaffListItem summarizes one employee in the delegated staff directory.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/modules/staffprofiles/types.go#L49) | `string` |
-| [`Name`](../../internal/modules/staffprofiles/types.go#L50) | `string` |
-| [`Subtitle`](../../internal/modules/staffprofiles/types.go#L51) | `string` |
-| [`Values`](../../internal/modules/staffprofiles/types.go#L52) | `ProfileValues` |
-| [`Editable`](../../internal/modules/staffprofiles/types.go#L53) | `bool` |
-
-### StaffListPage
-
-`type StaffListPage struct` · [Source](../../staff_profiles.go#L26)
-
-StaffListPage is one paginated response from the host employee directory.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Items`](../../internal/modules/staffprofiles/types.go#L58) | `[]StaffListItem` |
-| [`Page`](../../internal/modules/staffprofiles/types.go#L59) | `int` |
-| [`PageSize`](../../internal/modules/staffprofiles/types.go#L60) | `int` |
-| [`Total`](../../internal/modules/staffprofiles/types.go#L61) | `int` |
-
-### StaffListQuery
-
-`type StaffListQuery struct` · [Source](../../staff_profiles.go#L20)
-
-StaffListQuery holds normalized search and pagination parameters for listing managed employees.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Search`](../../internal/modules/staffprofiles/types.go#L42) | `string` |
-| [`Page`](../../internal/modules/staffprofiles/types.go#L43) | `int` |
-| [`PageSize`](../../internal/modules/staffprofiles/types.go#L44) | `int` |
-
-### StaffProfileOptions
-
-`type StaffProfileOptions struct` · [Source](../../staff_profiles.go#L14)
-
-StaffProfileOptions configures delegated staff profile viewing and editing over a host directory.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/modules/staffprofiles/types.go#L96) | `string` |
-| [`Path`](../../internal/modules/staffprofiles/types.go#L97) | `string` |
-| [`Title`](../../internal/modules/staffprofiles/types.go#L98) | `string` |
-| [`Titles`](../../internal/modules/staffprofiles/types.go#L99) | `map[string]string` |
-| [`Parent`](../../internal/modules/staffprofiles/types.go#L100) | `string` |
-| [`Order`](../../internal/modules/staffprofiles/types.go#L101) | `int` |
-| [`Hidden`](../../internal/modules/staffprofiles/types.go#L102) | `bool` |
-| [`PageSize`](../../internal/modules/staffprofiles/types.go#L103) | `int` |
-| [`Fields`](../../internal/modules/staffprofiles/types.go#L104) | `[]ProfileField` |
-| [`Sections`](../../internal/modules/staffprofiles/types.go#L105) | `[]ProfileSection` |
-| [`CanAccess`](../../internal/modules/staffprofiles/types.go#L108) | `func(ctx context.Context, actor Principal) error` CanAccess optionally gates entry to the staff list page and sidebar item. |
-| [`List`](../../internal/modules/staffprofiles/types.go#L110) | `func(ctx context.Context, actor Principal, query StaffListQuery) (StaffListPage, error)` List returns the scoped, searched, paginated employees visible to actor. |
-| [`Authorize`](../../internal/modules/staffprofiles/types.go#L113) | `func(ctx context.Context, actor Principal, targetID string) (StaffFieldGrants, error)` Authorize computes per-employee readable and editable field grants for actor. Return resource.ErrForbidden or resource.ErrNotFound when the employee is outside scope. |
-| [`Load`](../../internal/modules/staffprofiles/types.go#L115) | `func(ctx context.Context, actor Principal, targetID string, allowedFields []string) (StaffRecord, error)` Load loads the current employee record for the explicitly granted readable fields. |
-| [`Validate`](../../internal/modules/staffprofiles/types.go#L117) | `func(ctx context.Context, actor Principal, targetID string, values ProfileValues) (map[string]string, error)` Validate optionally validates and normalizes submitted values in place, returning field error messages. |
-| [`Save`](../../internal/modules/staffprofiles/types.go#L120) | `func(ctx context.Context, actor Principal, targetID string, input StaffSaveInput) (StaffSaveResult, error)` Save persists only the submitted authorized keys using CAS against ExpectedVersion. Return ErrVersionConflict when the stored version no longer matches ExpectedVersion. |
-
-### StaffProfileUpdated
-
-`type StaffProfileUpdated struct` · [Source](../../staff_profiles.go#L39)
-
-StaffProfileUpdated is dispatched via go.laravel.com/event after a delegated profile update. It contains only Actor, TargetID, and ChangedKeys — never personal field values.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ModuleID`](../../internal/modules/staffprofiles/types.go#L88) | `string` |
-| [`Actor`](../../internal/modules/staffprofiles/types.go#L89) | `Principal` |
-| [`TargetID`](../../internal/modules/staffprofiles/types.go#L90) | `string` |
-| [`ChangedKeys`](../../internal/modules/staffprofiles/types.go#L91) | `[]string` |
-
-### StaffRecord
-
-`type StaffRecord struct` · [Source](../../staff_profiles.go#L29)
-
-StaffRecord carries the authorized values and CAS version of one target employee profile.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ID`](../../internal/modules/staffprofiles/types.go#L66) | `string` |
-| [`Version`](../../internal/modules/staffprofiles/types.go#L67) | `string` |
-| [`Name`](../../internal/modules/staffprofiles/types.go#L68) | `string` |
-| [`Subtitle`](../../internal/modules/staffprofiles/types.go#L69) | `string` |
-| [`Values`](../../internal/modules/staffprofiles/types.go#L70) | `ProfileValues` |
-
-### StaffSaveInput
-
-`type StaffSaveInput struct` · [Source](../../staff_profiles.go#L32)
-
-StaffSaveInput carries the expected CAS version and submitted authorized field values.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`ExpectedVersion`](../../internal/modules/staffprofiles/types.go#L75) | `string` |
-| [`Values`](../../internal/modules/staffprofiles/types.go#L76) | `ProfileValues` |
-
-### StaffSaveResult
-
-`type StaffSaveResult struct` · [Source](../../staff_profiles.go#L35)
-
-StaffSaveResult reports the new CAS version and whether the save persisted a change.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Version`](../../internal/modules/staffprofiles/types.go#L81) | `string` |
-| [`Changed`](../../internal/modules/staffprofiles/types.go#L82) | `bool` |
-
-### StandaloneExport
-
-`type StandaloneExport struct` · [Source](../../export.go#L22)
-
-StandaloneExport describes the host policy and row source for a list without CRUD.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Key`](../../internal/exporting/standalone.go#L26) | `string` Key is the stable audit subject and download basename. |
-| [`Headers`](../../internal/exporting/standalone.go#L28) | `[]string` Headers are the ordered column labels. |
-| [`Formats`](../../internal/exporting/standalone.go#L30) | `[]excel.Format` Formats restricts the source to explicitly configured CSV and/or XLSX. |
-| [`MaxRows`](../../internal/exporting/standalone.go#L32) | `int` Both limits must be positive. Zero for both uses native export defaults. |
-| [`MaxBytes`](../../internal/exporting/standalone.go#L33) | `int64` |
-| [`Authorize`](../../internal/exporting/standalone.go#L36) | `func(context.Context) (scope string, err error)` Authorize checks list and export access before Rows is called. Its optional scope is recorded in the audit log; it does not grant access. |
-| [`Rows`](../../internal/exporting/standalone.go#L40) | `func(ctx context.Context, scope string) iter.Seq2[excel.Row, error]` Rows streams the same scoped and ordered matches as the host list, independently of pagination. A selected scope is passed through as returned by Authorize. Do not query the database inside row formatting. |
-
-### SummaryItem
-
-`type SummaryItem struct` · [Source](../../aliases.go#L34)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Kind`](../../resource/resource.go#L51) | `resource.SummaryKind` |
-| [`Label`](../../resource/resource.go#L52) | `string` |
-| [`Value`](../../resource/resource.go#L53) | `string` |
-
-### SummaryKind
-
-`type SummaryKind string` · [Source](../../aliases.go#L33)
-
-### TelegramSelfTest
-
-`type TelegramSelfTest interface` · [Source](../../notification_preferences.go#L42)
-
-TelegramSelfTest is an optional trusted adapter for a single verified Telegram route. The browser never supplies a payload or a route.
-
-| Method | Signature and behavior |
-| --- | --- |
-| [`Ready`](../../internal/modules/notifprefs/config.go#L84) | `Ready(ctx context.Context, name string, route interface{}) bool` |
-| [`Send`](../../internal/modules/notifprefs/config.go#L85) | `Send(ctx context.Context, name string, route interface{}) error` |
-
-### TrashedMode
-
-`type TrashedMode string` · [Source](../../aliases.go#L35)
-
-### When
-
-`type When struct` · [Source](../../aliases.go#L31)
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Field`](../../resource/presentation.go#L116) | `string` |
-| [`Operator`](../../resource/presentation.go#L117) | `string` |
-| [`Equals`](../../resource/presentation.go#L118) | `string` |
-| [`Values`](../../resource/presentation.go#L119) | `[]string` |
-| [`All`](../../resource/presentation.go#L120) | `[]*resource.When` |
-| [`Any`](../../resource/presentation.go#L121) | `[]*resource.When` |
-
-### WidgetChart
-
-`type WidgetChart struct` · [Source](../../shell_navigation.go#L53)
-
-WidgetChart carries structured chart series data for the built-in SVG chart.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Type`](../../internal/panelweb/module.go#L392) | `string` |
-| [`Series`](../../internal/panelweb/module.go#L393) | `[]ChartSeries` |
-| [`Periods`](../../internal/panelweb/module.go#L394) | `[]string` |
-| [`ActivePeriod`](../../internal/panelweb/module.go#L395) | `string` |
-| [`YLabel`](../../internal/panelweb/module.go#L396) | `string` |
-| [`YLabels`](../../internal/panelweb/module.go#L397) | `map[string]string` |
-
-### WidgetData
-
-`type WidgetData struct` · [Source](../../shell_navigation.go#L49)
-
-WidgetData is display data, never executable content.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Value`](../../internal/panelweb/module.go#L402) | `string` |
-| [`Delta`](../../internal/panelweb/module.go#L403) | `*WidgetDelta` |
-| [`Chart`](../../internal/panelweb/module.go#L404) | `*WidgetChart` |
-| [`Items`](../../internal/panelweb/module.go#L405) | `[]WidgetItem` |
-| [`Data`](../../internal/panelweb/module.go#L406) | `any` |
-
-### WidgetDelta
-
-`type WidgetDelta struct` · [Source](../../shell_navigation.go#L51)
-
-WidgetDelta carries an optional metric delta badge label and tone.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L369) | `string` |
-| [`Tone`](../../internal/panelweb/module.go#L370) | `string` |
-
-### WidgetEmptyState
-
-`type WidgetEmptyState struct` · [Source](../../shell_navigation.go#L47)
-
-WidgetEmptyState supplies plain text for a widget with no visible data.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L363) | `string` |
-| [`Translations`](../../internal/panelweb/module.go#L364) | `map[string]string` |
-
-### WidgetItem
-
-`type WidgetItem struct` · [Source](../../shell_navigation.go#L59)
-
-WidgetItem links to an authorized panel destination.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L412) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L413) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L414) | `map[string]string` |
-| [`Detail`](../../internal/panelweb/module.go#L415) | `string` |
-| [`Details`](../../internal/panelweb/module.go#L416) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L417) | `int64` |
-| [`Destination`](../../internal/panelweb/module.go#L418) | `string` |
-| [`Create`](../../internal/panelweb/module.go#L419) | `bool` |
-| [`Link`](../../internal/panelweb/module.go#L421) | `ResourceListLink` Link opens a resource list instead of a navigation Destination. |
-
-### WidgetKind
-
-`type WidgetKind string` · [Source](../../shell_navigation.go#L41)
-
-WidgetKind selects a built-in or custom widget renderer in both clients.
+| [`Touched`](../../internal/laravelmodel/update_check.go#L17) | `Touched(keys ...string) bool` Touched reports whether any of the named resource field keys were modified in this update. |
 
 ### Wizard
 
-`type Wizard[T any] struct` · [Source](../../resource_features.go#L24)
+`type Wizard[T any] struct` · [Source](../../resource_features.go#L21)
 
 Wizard uses the create layout's tabs as steps and adds a review before Create.
 
@@ -3763,7 +1800,7 @@ Wizard uses the create layout's tabs as steps and adds a review before Create.
 
 ### WizardDraft
 
-`type WizardDraft struct` · [Source](../../resource_features.go#L28)
+`type WizardDraft struct` · [Source](../../resource_features.go#L25)
 
 WizardDraft holds one versioned form draft or a completed revision without values.
 
@@ -3776,7 +1813,7 @@ WizardDraft holds one versioned form draft or a completed revision without value
 
 ### WizardDrafts
 
-`type WizardDrafts struct` · [Source](../../resource_features.go#L26)
+`type WizardDrafts struct` · [Source](../../resource_features.go#L23)
 
 WizardDrafts enables explicit saving of permitted scalar values for a scoped employee.
 
@@ -3789,7 +1826,7 @@ WizardDrafts enables explicit saving of permitted scalar values for a scoped emp
 
 ### WizardStore
 
-`type WizardStore interface` · [Source](../../resource_features.go#L30)
+`type WizardStore interface` · [Source](../../resource_features.go#L27)
 
 WizardStore lets the application load, replace and retire a draft on the business writer.
 
@@ -3798,33 +1835,9 @@ WizardStore lets the application load, replace and retire a draft on the busines
 | [`CompareAndSwap`](../../internal/laravelmodel/wizard.go#L52) | `CompareAndSwap(ctx context.Context, key string, expected string, next WizardDraft) (bool, error)` |
 | [`Load`](../../internal/laravelmodel/wizard.go#L51) | `Load(ctx context.Context, key string) (WizardDraft, error)` |
 
-### WorkflowMonitorConfig
-
-`type WorkflowMonitorConfig struct` · [Source](../../monitors.go#L55)
-
-WorkflowMonitorConfig controls which native runs a panel may show.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Scenarios`](../../internal/modules/workflowmonitor/monitor.go#L34) | `map[string]WorkflowMonitorScenario` |
-| [`AllowRun`](../../internal/modules/workflowmonitor/monitor.go#L37) | `func(ctx context.Context, workflowName string, id workflow.RunID) bool` AllowRun can narrow list and detail access by workflow and opaque run ID. Without it, configured scenarios are visible across this app's store. |
-| [`DefaultJournalSummary`](../../internal/modules/workflowmonitor/monitor.go#L41) | `bool` DefaultJournalSummary enables SQL aggregation for Laravel's built-in, unprefixed database workflow store. Enable it only when the host uses that store with no Options.WorkflowStore override. AllowRun disables it. |
-
-### WorkflowMonitorScenario
-
-`type WorkflowMonitorScenario struct` · [Source](../../monitors.go#L53)
-
-WorkflowMonitorScenario describes an explicitly visible workflow type.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Title`](../../internal/modules/workflowmonitor/monitor.go#L28) | `string` |
-| [`Steps`](../../internal/modules/workflowmonitor/monitor.go#L29) | `map[string]string` |
-| [`SafeErrors`](../../internal/modules/workflowmonitor/monitor.go#L30) | `map[string]string` |
-
 ### WorkspaceOptions
 
-`type WorkspaceOptions struct` · [Source](../../shell_navigation.go#L77)
+`type WorkspaceOptions struct` · [Source](../../shell_navigation.go#L48)
 
 WorkspaceOptions configures optional features of the personal workspace.
 
@@ -3834,144 +1847,6 @@ WorkspaceOptions configures optional features of the personal workspace.
 | [`Grids`](../../internal/modules/workspace/module.go#L23) | `map[string]string` Grids maps stable standalone grid keys to their owning navigation destinations. |
 
 ## Constants
-
-### AccessAddMember
-
-`const AccessAddMember = "add_member"` · [Source](../../access.go#L95)
-
-AccessAddMember adds a participant to the panel.
-
-### AccessAll
-
-`const AccessAll AccessMode = 1` · [Source](../../access.go#L111)
-
-AccessAll permits the entire panel for the requested key.
-
-### AccessAssignRole
-
-`const AccessAssignRole = "assign_role"` · [Source](../../access.go#L105)
-
-AccessAssignRole grants a role to a participant.
-
-### AccessCheck
-
-`const AccessCheck AccessIntent = 0` · [Source](../../access.go#L115)
-
-AccessCheck checks an operation against its supplied scopes.
-
-### AccessCreateRole
-
-`const AccessCreateRole = "create_role"` · [Source](../../access.go#L99)
-
-AccessCreateRole creates a role only when its ID does not already exist.
-
-### AccessDeleteRole
-
-`const AccessDeleteRole = "delete_role"` · [Source](../../access.go#L103)
-
-AccessDeleteRole deletes a role.
-
-### AccessDeny
-
-`const AccessDeny AccessMode = 0` · [Source](../../access.go#L109)
-
-AccessDeny is the default, including a zero-value AccessDecision.
-
-### AccessManage
-
-`const AccessManage = "access.manage"` · [Source](../../access.go#L91)
-
-AccessManage grants global administration of the access catalogue.
-
-### AccessPreview
-
-`const AccessPreview = "access.preview"` · [Source](../../role_preview.go#L10)
-
-AccessPreview grants entry to the read-only role preview.
-
-### AccessPutRole
-
-`const AccessPutRole = "put_role"` · [Source](../../access.go#L101)
-
-AccessPutRole creates or edits a role, preserving inactive grants unless explicitly removed.
-
-### AccessQueryGrants
-
-`const AccessQueryGrants AccessIntent = 1` · [Source](../../access.go#L117)
-
-AccessQueryGrants asks for all scopes that may be used in a SQL predicate.
-
-### AccessRemoveMember
-
-`const AccessRemoveMember = "remove_member"` · [Source](../../access.go#L97)
-
-AccessRemoveMember removes panel membership.
-
-### AccessRevokeRole
-
-`const AccessRevokeRole = "revoke_role"` · [Source](../../access.go#L107)
-
-AccessRevokeRole removes a role assignment.
-
-### AccessScopes
-
-`const AccessScopes AccessMode = 2` · [Source](../../access.go#L113)
-
-AccessScopes permits just the named scopes. An empty set grants nothing.
-
-### ActionsWidget
-
-`const ActionsWidget WidgetKind = "actions"` · [Source](../../shell_navigation.go#L25)
-
-### ActivityWidget
-
-`const ActivityWidget WidgetKind = "activity"` · [Source](../../shell_navigation.go#L24)
-
-### AdminInvitationsRecover
-
-`const AdminInvitationsRecover = "admin-invitations:recover"` · [Source](../../independent_auth.go#L129)
-
-AdminInvitationsRecover permits recovering a missing native workflow for a persisted invitation.
-
-### AdminSSOCallback
-
-`const AdminSSOCallback = "/admin/auth/sso/callback"` · [Source](../../independent_auth.go#L127)
-
-### AppearanceUpdate
-
-`const AppearanceUpdate = "appearance.update"` · [Source](../../access.go#L93)
-
-AppearanceUpdate grants edits to project-wide appearance.
-
-### AuditView
-
-`const AuditView = "audit.view"` · [Source](../../monitors.go#L25)
-
-AuditView permits reading event headers within explicitly granted scopes.
-
-### ChartWidget
-
-`const ChartWidget WidgetKind = "chart"` · [Source](../../shell_navigation.go#L21)
-
-### CustomWidget
-
-`const CustomWidget WidgetKind = "custom"` · [Source](../../shell_navigation.go#L27)
-
-### DistributionWidget
-
-`const DistributionWidget WidgetKind = "distribution"` · [Source](../../shell_navigation.go#L22)
-
-### EmailVerificationNew
-
-`const EmailVerificationNew EmailVerificationPolicy = "new"` · [Source](../../independent_auth.go#L122)
-
-### EmailVerificationOff
-
-`const EmailVerificationOff EmailVerificationPolicy = "off"` · [Source](../../independent_auth.go#L121)
-
-### EmailVerificationRequired
-
-`const EmailVerificationRequired EmailVerificationPolicy = "required"` · [Source](../../independent_auth.go#L123)
 
 ### FormPage
 
@@ -3995,187 +1870,75 @@ GridPage renders a host-projected DataGrid without a resource registration.
 
 InfoPage is the built-in Inertia component for a text page. Multiple independent modules can use it without supplying a custom client.
 
-### ListWidget
-
-`const ListWidget WidgetKind = "list"` · [Source](../../shell_navigation.go#L23)
-
-### MFAOff
-
-`const MFAOff MFAPolicy = "off"` · [Source](../../independent_auth.go#L124)
-
-### MFAOptional
-
-`const MFAOptional MFAPolicy = "optional"` · [Source](../../independent_auth.go#L125)
-
-### MFARequired
-
-`const MFARequired MFAPolicy = "required"` · [Source](../../independent_auth.go#L126)
-
-### MetricWidget
-
-`const MetricWidget WidgetKind = "metric"` · [Source](../../shell_navigation.go#L20)
-
 ### ModeDrawer
 
-`const ModeDrawer resource.PresentationMode = "drawer"` · [Source](../../aliases.go#L52)
+`const ModeDrawer resource.PresentationMode = "drawer"` · [Source](../../aliases.go#L37)
 
 ### ModeFullPage
 
-`const ModeFullPage resource.PresentationMode = "page"` · [Source](../../aliases.go#L50)
+`const ModeFullPage resource.PresentationMode = "page"` · [Source](../../aliases.go#L35)
 
 Presentation modes for resource View, Create, and Edit screens.
 
 ### ModeModal
 
-`const ModeModal resource.PresentationMode = "modal"` · [Source](../../aliases.go#L51)
-
-### ModelFieldsView
-
-`const ModelFieldsView = "model-fields.view"` · [Source](../../resource_features.go#L20)
-
-ModelFieldsView is the permission registered for the model field map with Access.
-
-### MonitorWidget
-
-`const MonitorWidget WidgetKind = "monitor"` · [Source](../../shell_navigation.go#L26)
-
-### NotificationDefault
-
-`const NotificationDefault = "default"` · [Source](../../notification_preferences.go#L16)
-
-NotificationDefault restores the event's project default; NotificationOff disables an optional event for this principal.
-
-### NotificationInbox
-
-`const NotificationInbox = "flint-inbox"` · [Source](../../inbox.go#L19)
-
-NotificationInbox is the Laravel channel name for persistent Flint messages.
-
-### NotificationMail
-
-`const NotificationMail = "mail"` · [Source](../../notification_preferences.go#L12)
-
-NotificationMail and NotificationTelegram are logical preferences, not delivery drivers.
-
-### NotificationOff
-
-`const NotificationOff = "off"` · [Source](../../notification_preferences.go#L17)
-
-### NotificationTelegram
-
-`const NotificationTelegram = "telegram"` · [Source](../../notification_preferences.go#L13)
+`const ModeModal resource.PresentationMode = "modal"` · [Source](../../aliases.go#L36)
 
 ### OpCreate
 
-`const OpCreate resource.Operation = "create"` · [Source](../../aliases.go#L43)
+`const OpCreate resource.Operation = "create"` · [Source](../../aliases.go#L28)
 
 ### OpDelete
 
-`const OpDelete resource.Operation = "delete"` · [Source](../../aliases.go#L45)
+`const OpDelete resource.Operation = "delete"` · [Source](../../aliases.go#L30)
 
 ### OpExport
 
-`const OpExport resource.Operation = "export"` · [Source](../../aliases.go#L41)
+`const OpExport resource.Operation = "export"` · [Source](../../aliases.go#L26)
 
 ### OpForceDelete
 
-`const OpForceDelete resource.Operation = "force_delete"` · [Source](../../aliases.go#L47)
+`const OpForceDelete resource.Operation = "force_delete"` · [Source](../../aliases.go#L32)
 
 ### OpImport
 
-`const OpImport resource.Operation = "import"` · [Source](../../aliases.go#L42)
+`const OpImport resource.Operation = "import"` · [Source](../../aliases.go#L27)
 
 ### OpList
 
-`const OpList resource.Operation = "list"` · [Source](../../aliases.go#L40)
+`const OpList resource.Operation = "list"` · [Source](../../aliases.go#L25)
 
 Resource operation constants for Authorize callbacks.
 
 ### OpRestore
 
-`const OpRestore resource.Operation = "restore"` · [Source](../../aliases.go#L46)
+`const OpRestore resource.Operation = "restore"` · [Source](../../aliases.go#L31)
 
 ### OpUpdate
 
-`const OpUpdate resource.Operation = "update"` · [Source](../../aliases.go#L44)
-
-### OperationExpired
-
-`const OperationExpired = "expired"` · [Source](../../background.go#L54)
-
-### OperationFailed
-
-`const OperationFailed = "failed"` · [Source](../../background.go#L53)
-
-### OperationQueued
-
-`const OperationQueued = "queued"` · [Source](../../background.go#L50)
-
-### OperationReady
-
-`const OperationReady = "ready"` · [Source](../../background.go#L52)
-
-### OperationRunning
-
-`const OperationRunning = "running"` · [Source](../../background.go#L51)
-
-### ProfileBoolean
-
-`const ProfileBoolean ProfileFieldKind = "boolean"` · [Source](../../builtin.go#L70)
-
-ProfileBoolean is a boolean checkbox value.
-
-### ProfileDate
-
-`const ProfileDate ProfileFieldKind = "date"` · [Source](../../builtin.go#L72)
-
-ProfileDate is a calendar date without a time of day (go.laravel.com/date.Date).
-
-### ProfileSelect
-
-`const ProfileSelect ProfileFieldKind = "select"` · [Source](../../builtin.go#L68)
-
-ProfileSelect selects one value from declared ProfileOption choices.
-
-### ProfileText
-
-`const ProfileText ProfileFieldKind = "text"` · [Source](../../builtin.go#L64)
-
-ProfileText is a single-line text input (default).
-
-### ProfileTextarea
-
-`const ProfileTextarea ProfileFieldKind = "textarea"` · [Source](../../builtin.go#L66)
-
-ProfileTextarea is a multi-line text input.
-
-### QueuesView
-
-`const QueuesView = "queues:view"` · [Source](../../monitors.go#L27)
-
-QueuesView permits reading the configured queue snapshots.
+`const OpUpdate resource.Operation = "update"` · [Source](../../aliases.go#L29)
 
 ### React
 
-`const React Client = "react"` · [Source](../../flint.go#L221)
+`const React Client = "react"` · [Source](../../flint.go#L224)
 
 React is the default client.
 
 ### SettingAppearance
 
-`const SettingAppearance SettingGroup = "appearance"` · [Source](../../shell_navigation.go#L30)
+`const SettingAppearance SettingGroup = "appearance"` · [Source](../../shell_navigation.go#L22)
 
 ### SettingInterface
 
-`const SettingInterface SettingGroup = "interface"` · [Source](../../shell_navigation.go#L29)
+`const SettingInterface SettingGroup = "interface"` · [Source](../../shell_navigation.go#L21)
 
 ### SettingProject
 
-`const SettingProject SettingGroup = "project"` · [Source](../../shell_navigation.go#L32)
+`const SettingProject SettingGroup = "project"` · [Source](../../shell_navigation.go#L24)
 
 ### SettingSecurity
 
-`const SettingSecurity SettingGroup = "security"` · [Source](../../shell_navigation.go#L31)
+`const SettingSecurity SettingGroup = "security"` · [Source](../../shell_navigation.go#L23)
 
 ### SlotBreadcrumbs
 
@@ -4229,280 +1992,58 @@ React is the default client.
 
 `const SlotSidebar = "sidebar"` · [Source](../../module.go#L39)
 
-### SocketDeliver
-
-`const SocketDeliver SocketAccessAction = 1` · [Source](../../access.go#L121)
-
-SocketDeliver evaluates a particular event for an authorized subscription.
-
-### SocketSubscribe
-
-`const SocketSubscribe SocketAccessAction = 0` · [Source](../../access.go#L119)
-
-SocketSubscribe covers admission and renewal of a protected subscription.
-
-### SummaryAvg
-
-`const SummaryAvg resource.SummaryKind = "avg"` · [Source](../../aliases.go#L56)
-
-### SummaryCount
-
-`const SummaryCount resource.SummaryKind = "count"` · [Source](../../aliases.go#L59)
-
-### SummaryMax
-
-`const SummaryMax resource.SummaryKind = "max"` · [Source](../../aliases.go#L58)
-
-### SummaryMin
-
-`const SummaryMin resource.SummaryKind = "min"` · [Source](../../aliases.go#L57)
-
-### SummarySum
-
-`const SummarySum resource.SummaryKind = "sum"` · [Source](../../aliases.go#L55)
-
-Table footer summary aggregation kinds for fields.Summarize.
-
-### TrashedOnly
-
-`const TrashedOnly resource.TrashedMode = "only"` · [Source](../../aliases.go#L64)
-
-### TrashedWith
-
-`const TrashedWith resource.TrashedMode = "with"` · [Source](../../aliases.go#L63)
-
-### TrashedWithout
-
-`const TrashedWithout resource.TrashedMode = "without"` · [Source](../../aliases.go#L62)
-
-Trashed filter modes for soft-deletable resources.
-
 ### Vue
 
-`const Vue Client = "vue"` · [Source](../../flint.go#L223)
+`const Vue Client = "vue"` · [Source](../../flint.go#L226)
 
 Vue is the Vue client.
 
-### WorkflowsErrorsView
-
-`const WorkflowsErrorsView = "workflows:errors:view"` · [Source](../../monitors.go#L29)
-
-### WorkflowsView
-
-`const WorkflowsView = "workflows:view"` · [Source](../../monitors.go#L28)
-
 ## Variables
 
-### All
+### AllFields
 
-`var All func(tests ...*resource.When) *resource.When` · [Source](../../aliases.go#L84)
+`var AllFields func() resource.FieldPolicy` · [Source](../../aliases.go#L42)
 
-### Any
-
-`var Any func(tests ...*resource.When) *resource.When` · [Source](../../aliases.go#L85)
-
-### Empty
-
-`var Empty func(field string) *resource.When` · [Source](../../aliases.go#L82)
-
-### Equal
-
-`var Equal func(field string, value string) *resource.When` · [Source](../../aliases.go#L78)
-
-### ErrAccessConflict
-
-`var ErrAccessConflict error` · [Source](../../access.go#L132)
-
-ErrAccessConflict means the catalogue changed since it was read.
-
-### ErrAccessDenied
-
-`var ErrAccessDenied error` · [Source](../../access.go#L128)
-
-ErrAccessDenied means the participant lacks the requested access.
-
-### ErrAccessInvalid
-
-`var ErrAccessInvalid error` · [Source](../../access.go#L136)
-
-ErrAccessInvalid means the change is invalid.
-
-### ErrAccessLastManager
-
-`var ErrAccessLastManager error` · [Source](../../access.go#L138)
-
-ErrAccessLastManager means a change would remove the final manager.
-
-### ErrAccessLastSuperuser
-
-`var ErrAccessLastSuperuser error` · [Source](../../access.go#L140)
-
-ErrAccessLastSuperuser means a change would remove the final active superuser.
-
-### ErrAccessReadOnly
-
-`var ErrAccessReadOnly error` · [Source](../../access.go#L130)
-
-ErrAccessReadOnly means the authoritative source does not support writes.
-
-### ErrAccessRoleExists
-
-`var ErrAccessRoleExists error` · [Source](../../access.go#L134)
-
-ErrAccessRoleExists means a create-only operation found the same role ID.
-
-### ErrAccessUnavailable
-
-`var ErrAccessUnavailable error` · [Source](../../access.go#L126)
-
-ErrAccessUnavailable means an access decision could not be made.
-
-### ErrAuthMailRetry
-
-`var ErrAuthMailRetry error` · [Source](../../independent_auth.go#L133)
-
-### ErrAuthMailUnknown
-
-`var ErrAuthMailUnknown error` · [Source](../../independent_auth.go#L134)
-
-### ErrExportLimit
-
-`var ErrExportLimit error` · [Source](../../export.go#L27)
-
-ErrExportLimit means the complete export would exceed a configured limit.
-
-### ErrExportSelectionEmpty
-
-`var ErrExportSelectionEmpty error` · [Source](../../export.go#L29)
-
-ErrExportSelectionEmpty means none of the explicitly selected IDs are available.
-
-### ErrExportStale
-
-`var ErrExportStale error` · [Source](../../background.go#L61)
-
-### ErrExportTransaction
-
-`var ErrExportTransaction error` · [Source](../../export.go#L31)
-
-ErrExportTransaction means a caller could roll back the export audit event.
+AllFields starts a dynamic FieldPolicy permitting all static field capabilities.
 
 ### ErrForbidden
 
-`var ErrForbidden error` · [Source](../../aliases.go#L69)
+`var ErrForbidden error` · [Source](../../aliases.go#L47)
 
 ErrForbidden signals a denied resource or panel operation.
 
-### ErrImportLimit
-
-`var ErrImportLimit error` · [Source](../../import.go#L36)
-
-ErrImportLimit means the input exceeds a synchronous preview limit.
-
-### ErrImportStale
-
-`var ErrImportStale error` · [Source](../../import.go#L40)
-
-ErrImportStale requires a fresh preview before applying the file.
-
-### ErrInboxConflict
-
-`var ErrInboxConflict error` · [Source](../../inbox.go#L22)
-
-ErrInboxConflict indicates reuse of a recipient's delivery key with different content.
-
-### ErrInvalidImport
-
-`var ErrInvalidImport error` · [Source](../../import.go#L38)
-
-ErrInvalidImport indicates an invalid file, format or column mapping.
-
 ### ErrInvalidQuery
 
-`var ErrInvalidQuery error` · [Source](../../aliases.go#L73)
+`var ErrInvalidQuery error` · [Source](../../aliases.go#L51)
 
 ErrInvalidQuery signals an invalid list filter, sort, or pagination parameter.
 
 ### ErrNotFound
 
-`var ErrNotFound error` · [Source](../../aliases.go#L71)
+`var ErrNotFound error` · [Source](../../aliases.go#L49)
 
 ErrNotFound signals an absent or out-of-scope record.
 
-### ErrNotificationChoice
-
-`var ErrNotificationChoice error` · [Source](../../notification_preferences.go#L27)
-
-ErrNotificationChoice means this event does not allow the requested choice.
-
-### ErrNotificationKind
-
-`var ErrNotificationKind error` · [Source](../../notification_preferences.go#L22)
-
-ErrNotificationKind means the host did not register this event.
-
-### ErrNotificationNoRoute
-
-`var ErrNotificationNoRoute error` · [Source](../../notification_preferences.go#L25)
-
-ErrNotificationNoRoute means the selected channel is disallowed or no longer verified. No alternate delivery is implied, including for a required notification.
-
-### ErrOperationConflict
-
-`var ErrOperationConflict error` · [Source](../../background.go#L58)
-
-### ErrOperationExpired
-
-`var ErrOperationExpired error` · [Source](../../background.go#L59)
-
-### ErrOperationPending
-
-`var ErrOperationPending error` · [Source](../../background.go#L60)
-
 ### ErrOperationUnavailable
 
-`var ErrOperationUnavailable error` · [Source](../../operations.go#L34)
+`var ErrOperationUnavailable error` · [Source](../../operations.go#L35)
 
 ErrOperationUnavailable means the module for this operation was not installed.
 
 ### ErrPanelNotRegistered
 
-`var ErrPanelNotRegistered error` · [Source](../../operations.go#L32)
+`var ErrPanelNotRegistered error` · [Source](../../operations.go#L33)
 
 ErrPanelNotRegistered means this panel is unavailable in the caller's Laravel application.
 
-### ErrSSOMFA
-
-`var ErrSSOMFA error` · [Source](../../independent_auth.go#L135)
-
-### ErrSSOUnavailable
-
-`var ErrSSOUnavailable error` · [Source](../../independent_auth.go#L136)
-
-### ErrStaffVersionConflict
-
-`var ErrStaffVersionConflict error` · [Source](../../staff_profiles.go#L42)
-
-ErrStaffVersionConflict signals a CAS version mismatch during delegated staff profile saves.
-
 ### ErrUnauthenticated
 
-`var ErrUnauthenticated error` · [Source](../../operations.go#L36)
+`var ErrUnauthenticated error` · [Source](../../operations.go#L37)
 
 ErrUnauthenticated means the operation needs a verified panel identity.
 
-### In
+### NoFields
 
-`var In func(field string, values ...string) *resource.When` · [Source](../../aliases.go#L80)
+`var NoFields func() resource.FieldPolicy` · [Source](../../aliases.go#L44)
 
-### NotEmpty
-
-`var NotEmpty func(field string) *resource.When` · [Source](../../aliases.go#L83)
-
-### NotEqual
-
-`var NotEqual func(field string, value string) *resource.When` · [Source](../../aliases.go#L79)
-
-### NotIn
-
-`var NotIn func(field string, values ...string) *resource.When` · [Source](../../aliases.go#L81)
+NoFields starts a fail-closed dynamic FieldPolicy denying every field.

@@ -1,4 +1,10 @@
-# Save related records with a form
+# Relationships, managers and tree pickers
+
+
+This chapter covers: [Relation forms](#save-related-records-with-a-form), [Relation manager](#manage-related-records), [Tree picker](#hierarchical-choice-treepicker).
+
+
+## Save related records with a form
 
 Use `flint.BelongsTo` for one existing record and `flint.BelongsToMany`
 for a set of links. The user can change the selection before the parent
@@ -8,13 +14,31 @@ exists. **Save** commits the entire form. **Cancel** leaves the links alone.
 | --- | --- | --- |
 | One seller on a product | [`flint.BelongsTo`](#select-a-seller-on-the-product-form) | With the parent form |
 | A set of existing product IDs in a join table | `flint.BelongsToMany` | With the parent form |
-| A list of predefined string keys in one JSON column | [fields.MultiSelect](resource-fields.md#select-and-multiselect-fields) | With the parent form |
-| Owned rows with their own quantities and order | [flint.Repeater](reactive-forms.md#save-children-with-the-parent) | With the parent form |
-| Individual links on an existing record | [flint.Related](relation-manager.md#attach-and-detach-existing-records) | Immediately from the tab |
+| A list of predefined string keys in one JSON column | [fields.MultiSelect](fields-and-files.md#select-and-multiselect-fields) | With the parent form |
+| Owned rows with their own quantities and order | [flint.Repeater](reactive-and-precognition.md#save-children-with-the-parent) | With the parent form |
+| Individual links on an existing record | [flint.Related](#attach-and-detach-existing-records) | Immediately from the tab |
 
-## Native belongs-to fields
+### Declarative relation aggregates
 
-### Select a seller on the product form
+Declare read-only aggregate fields on the model using `model` struct tags so
+Flint attaches native Laravel Go `WithCount`, `WithExists`, `WithSum`,
+`WithAvg`, `WithMin` and `WithMax` subqueries automatically:
+
+```go
+type Order struct {
+    ItemsCount int      `model:"count=items"`
+    HasPaid    bool     `model:"exists=payments"`
+    TotalSpent *float64 `model:"sum=orders.total"`
+}
+```
+
+Aggregate fields are strictly read-only (cannot set `Editable`, `Sortable`,
+`Filterable` or `Searchable`) and honor `AuthorizeFields` /
+`AuthorizeRecordFields`.
+
+### Native belongs-to fields
+
+#### Select a seller on the product form
 
 Use `flint.BelongsTo` when a product has one seller and the user chooses
 an existing seller while editing the product. Declare the relation once
@@ -43,10 +67,10 @@ The starter has one shared catalog. In a multi-organization application,
 filter `availableDemoSellers` using the verified organization in the request
 context. Try selecting a seller, saving and reopening the product. Then submit
 an ID outside the permitted scope. The server must reject it.
-Use [`flint.Related`](relation-manager.md) for a tab that manages links
+Use [`flint.Related`](relations.md) for a tab that manages links
 on an existing record independently of a form submission.
 
-### Search and validate choices
+#### Search and validate choices
 
 Use `fields.SearchChoicesBy("name")` to search a large catalog. The option
 selects a mapped text column on the related Laravel model.
@@ -72,7 +96,7 @@ connection. An unavailable association is not projected, and an update that
 omits the field preserves the stored reference. A nullable field can be
 cleared explicitly. Use the current React or Vue client for the selector.
 
-## Build a product collection
+### Build a product collection
 
 Try the [Starter walkthrough](../examples/starter/README.md#build-a-product-collection)
 in React or Vue. See the [desktop search](starter-collection-react.png) and
@@ -136,7 +160,7 @@ A collection with a numeric revision advances once on a links-only change.
 A no-op preserves the revision. All writers for a versioned resource must
 advance the parent revision when changing its links.
 
-## Create a tag from a selector
+### Create a tag from a selector
 
 Add one creation policy to a searchable `BelongsToMany` selector. The
 application owns the catalog model, migrations, access rules and storage.
@@ -179,10 +203,10 @@ Creation needs a stable scope and a top-level form. Tree and dependent
 selectors keep their existing selection-only behavior. On creation-enabled
 fields, reserve the `~flint:new:` and `~flint:temp:` prefixes for pending values.
 
-See [My posts](standalone-forms.md#choose-and-create-tags) for a host-owned
+See [My posts](forms.md#choose-and-create-tags) for a host-owned
 implementation using the same policy on a standalone form.
 
-## Edit without a revision column
+### Edit without a revision column
 
 The [training application](../examples/starter/web/testdata/consumer/training.go)
 keeps sessions, campuses, instructors and their join table on a second
@@ -221,7 +245,7 @@ can rename a session after a change to its instructors. A stale full save
 still conflicts. Snapshot mode does not enable deletion, inline or bulk
 actions, or nested row editors.
 
-## Use the picker on a custom page
+### Use the picker on a custom page
 
 Both SDKs export `ChoicePicker`, `ChoiceValue`, `ChoiceSource` and
 `FieldChoice`. The [React planner](../examples/starter/web/testdata/consumer/TrainingPlanner.tsx)
@@ -277,7 +301,7 @@ at startup. Other resources continue to work with the previous client.
 Run `make test-browser-relations` for the Starter and `make test-consumer`
 for the packaged SDKs and the training application.
 
-## Editable pivot fields on BelongsToMany
+### Editable pivot fields on BelongsToMany
 
 When a join table carries extra attributes (such as `role` or `expires_at` on a
 project membership), declare them directly on `flint.BelongsToMany` with
@@ -299,7 +323,7 @@ composite keys (`members.role`, `members.expires_at`), participate in signed
 concurrency snapshots, advance numeric revisions on pivot-only edits, and record
 diffs in audit history.
 
-## QuickCreate modal on BelongsTo
+### QuickCreate modal on BelongsTo
 
 Allow staff to create a missing related record without leaving an unsaved parent
 form by chaining `WithQuickCreate(targetResourceKey, fieldKeys...)` on
@@ -320,7 +344,7 @@ resource's normal `AuthorizeFields`, `ValidateCreate` and database transaction,
 then selects the newly created record in the parent form without losing unsaved
 edits.
 
-## Polymorphic selector (`flint.MorphToSelect`)
+### Polymorphic selector (`flint.MorphToSelect`)
 
 When a model carries a polymorphic pair such as `CommentableType` / `CommentableID`
 tagged `model:"morph_to,..."`, expose an editable composite type + record picker
@@ -342,3 +366,219 @@ filtering or `q.Where("id", ">", 0)`). On reads Flint formats the target with
 a type badge; on create/update it verifies inside the resource transaction on
 the same `Connection` that `(morph_type, morph_id)` belongs to the declared
 `targets` allowlist and passes the target model's `scope`.
+
+
+## Manage related records
+
+Add a collection tab to an existing Flint resource with `flint.Related`. A
+seller can have a **Products** tab for creating and editing products. A product
+can have a **Stores** tab for choosing stores that already exist. Both use
+the built-in DataGrid and the host's Laravel models. The embedded React and
+Vue clients need no application frontend code.
+
+The seller's **Orders** tab opens a [reactive order form](reactive-and-precognition.md).
+The seller is fixed by the tab. The order and all its items save together
+while the seller's unsaved edits stay in the outer form.
+
+Try the [starter catalogue](../examples/starter/README.md#try-native-model-relationships)
+or follow the [resource installation guide](installation.md#add-products-to-the-same-panel)
+to add Flint to an existing application.
+
+Run `make test-browser-relations` from the repository root to exercise the
+seller and store flows in both clients with temporary starter databases.
+
+![Seller with an unsaved name and the Products tab open in Vue](starter-seller-products-vue.png)
+
+### Add a read-only tab
+
+Keep the relationship on the Laravel model. For example, the starter has
+this field on `DemoSeller`.
+
+```go
+Products []DemoProduct `model:"has_many,foreign_key=seller_id,scope=Active"`
+```
+
+Register both resources in the same panel. Add the following field to the
+seller's `flint.Resource[models.DemoSeller]`.
+
+```go
+RelationManagers: []flint.RelationManager[models.DemoSeller]{
+    flint.Related[models.DemoSeller, models.DemoProduct]("products", "demo-products"),
+},
+```
+
+The first argument is the model's relationship name in snake case. The second
+is the key of the registered product resource. Flint takes the title, readable
+index columns, filters, sort options and pagination from that resource.
+The two resources can come from different enabled modules. Keep one
+`flint.CRUD()` registration in the panel.
+
+Flint validates declarations at startup. Use direct `[]Child` fields tagged
+`has_many`, `belongs_to_many` or `morph_many,name=<prefix>` (which filters on
+`<prefix>_type` and `<prefix>_id` and fills both polymorphic columns
+automatically when `AllowCreate()` is enabled). Tab keys must be unique across
+the resource's field tabs and collection tabs. If a module is optional, install
+its tab and target together. A missing resource, a model type mismatch or an
+unsupported action causes a configuration error.
+
+### Create and edit children
+
+Enable each operation independently. This is the seller tab from the
+[starter registrations](../examples/starter/bootstrap/catalog.go).
+
+```go
+products := flint.Related[models.DemoSeller, models.DemoProduct](
+    "products", "demo-products",
+).Title("Products").
+    Titles(map[string]string{"ru": "Товары"}).
+    Columns("name", "detail.sku").
+    AllowCreate().
+    AllowEdit()
+```
+
+Use `products` as the element of `RelationManagers`. The nested editor reuses
+the product form, validation, upload settings, revision policy and write
+hooks. Flint supplies the saved seller ID before validating the product.
+The child resource may expose a seller selector on its own page. That selector
+is omitted inside the seller tab, and submissions cannot override its value.
+Move a product to another seller through its ordinary authorized editor.
+
+![Product editor over the seller form in React](starter-nested-product-react.png)
+
+Writable collections require the parent primary key and a directly mapped
+foreign key of the same underlying kind on the child. The foreign key may be
+nullable. Keep conditions on editable fields independent of this locked key.
+If the child create form exposes the key, it must accept the parent without
+`VisibleWhen` or `EditableWhen` conditions.
+If the relationship has a native scope, supply defaults or form fields that
+make the new record satisfy it. The write rolls back if the saved row would
+fall outside the collection.
+
+### Attach and detach existing records
+
+For a selection that should wait for the parent save, use a
+[relation form](relations.md). Each relationship has one write path
+on a resource. A read-only tab can still display those links.
+
+Keep the intermediate table and column names on the [Laravel model](../examples/starter/models/demo_catalog.go).
+Give each parent and target pair a unique database constraint. In the product
+registration, use typed policies for the operations you support.
+
+```go
+func canLinkStore(_ context.Context, product models.DemoProduct, store models.DemoStore) error {
+    if product.DeletedAt != nil || store.DeletedAt != nil {
+        return resource.ErrForbidden
+    }
+    return nil
+}
+
+func storeTab() flint.RelationManager[models.DemoProduct] {
+    return flint.Related[models.DemoProduct, models.DemoStore]("stores", "demo-stores").
+        Columns("name").
+        AllowAttach(canLinkStore).
+        AllowDetach(canLinkStore)
+}
+```
+
+The picker searches visible targets and excludes current links. Users can
+select up to 100 records across pages. Each pair must pass its policy. A
+failure rolls back the whole selection. Detach requires confirmation and
+removes just the selected link. Neither operation saves or deletes the store.
+
+[See the mobile store picker in Vue](starter-store-picker-mobile-vue.png).
+
+A native scope can restrict rows using intermediate-table data. Reflect any
+eligibility constraints in `AllowAttach` so the picker can disable ineligible
+candidates before a link exists. Flint checks membership again after insertion.
+The intermediate table must accept the defaults used by Laravel's
+`model.AttachTo`. Editing additional fields on the link is outside this API.
+
+### Permissions and transactions
+
+| Operation | Required checks |
+| --- | --- |
+| View a tab | List permission on both resources, a visible active parent and the scoped target query |
+| Create a child | Parent update, target create and `AllowCreate()` |
+| Edit a child | Parent update, membership, target update and `AllowEdit()` |
+| Attach or detach | Parent update, visible target and the corresponding pair policy |
+
+The host's scopes and Flint Access apply together. Role preview keeps its
+restricted read decision and blocks mutations. The server repeats the checks
+on direct requests. It locks the parent and the relevant target rows when
+writing, and uses the registered child writer or Laravel's native link
+operation in the same transaction. Both resources must use the same database
+connection. Writes must use the connection bound to the transaction context.
+
+Changes to a collection commit immediately. The parent revision and unsaved
+form values stay intact. Cancelling the parent leaves those changes in place.
+A child revision conflict stays in the child editor. On a new parent choose
+**Save and continue editing** to obtain a saved record first.
+
+### Presentation and limits
+
+- Tabs follow the existing field groups. The standard record viewer is
+  read-only. The editor opens one level of child dialogs. Each table loads on
+  first use and keeps its own query and selection.
+- `Title` replaces the inherited label. `Titles` adds translations.
+  `Columns` accepts visible index field keys in display order. It does not
+  grant access to a field or modify the child form.
+- Counts use a scoped query when opening the card. Use `WithCount(false)`
+  to omit a count. Flint omits the badge when a caller has a row-specific
+  access resolver that cannot be verified by counting alone.
+- A parent field such as `stores.name` is optional. Managed summaries display
+  up to 50 related rows. The full tab, search and exact filters still cover
+  all visible rows. A `BelongsTo` selector remains in `flint.Resource[T].Relations`.
+- Existing resources need no migration to opt into tabs when their tables,
+  keys and indexes are already present. Rebuild custom clients with the
+  matching SDK. The [stores example](../examples/starter/bootstrap/stores.go)
+  also demonstrates an independent resource with a read-only reverse tab.
+
+
+## Hierarchical Choice (`TreePicker`)
+
+Flint supports lazy hierarchical relation pickers for both `BelongsTo` and `BelongsToMany` relations using `fields.Tree(parentColumn, opts...)`.
+
+### Go Declaration
+
+```go
+flint.BelongsTo[Category, Category](
+    "parent", "Parent category", "parent",
+    visibleCategories,
+    func(c Category) string { return c.Name },
+    fields.Editable(),
+    fields.Tree("parent_id",
+        fields.TreeOrderBy("sort_order"),
+        fields.TreeSearchColumn("name"),
+        fields.TreeMaxDepth(16),
+    ),
+)
+
+flint.BelongsToMany[Team, Department](
+    "departments", "Departments", "departments",
+    visibleDepartments,
+    func(d Department) string { return d.Name },
+    fields.Editable(),
+    fields.Tree("parent_id",
+        fields.TreeLeafOnly(),
+        fields.TreeOrderBy("sort_order"),
+        fields.TreeSearchColumn("name"),
+    ),
+).AllowAttach(canAttach).AllowDetach(canDetach).Build()
+```
+
+### Security and Data Invariants
+
+- **Scope isolation**: Every root, child, `hasChildren`, search, and ancestor-path query runs inside the relation's `Scope`. Requesting `?parent=<hidden>` returns `404 Not Found` and never leaks hidden descendants.
+- **Cycle protection**: Ancestor traversal and self-referential `BelongsTo` updates enforce `MaxDepth` (default 16, max 32) and a visited set; selecting self or a descendant returns `422`.
+- **`TreeLeafOnly()`**: Enforced both in the UI and inside the write transaction (`LockForUpdate`).
+- **Explicit IDs**: Visual `indeterminate` state on a multi-select branch never auto-adds unselected or hidden children on save.
+- **RolePreview**: Tree lookup routes are hidden and return `404`/`403` in read-only role preview.
+
+### UI SDK v2
+
+`<TreePicker>` is exported from `@assurrussa/flint-react` and `@assurrussa/flint-vue`, and `createTreePicker` (plus `buildVisibleTreeRows` and `selectedTreeIds`) from `@assurrussa/flint-react/controllers` and `@assurrussa/flint-vue/controllers`, with full WAI-ARIA `tree` keyboard navigation (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`, `Home`/`End`, `Enter`/`Space`, `Escape`).
+
+For custom sources set `selectable: false` and an optional localized
+`disabledReason` on a node. React and Vue render the reason as plain text.
+An unavailable branch can still expand. Check submitted IDs on the server
+and keep the calculation of automatic selections in the application.
