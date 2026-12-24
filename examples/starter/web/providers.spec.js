@@ -7,7 +7,7 @@ const offline = join(process.env.FLINT_TEST_SSO_DIR, 'work-offline');
 const owner = 'directory-owner@example.test';
 const password = 'directory-fixture-password';
 const account = '/office/auth/account';
-const hub = 'AuthHub';
+const hub = 'SSO';
 const work = 'Work account';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
@@ -126,7 +126,7 @@ test('link two issuers, sign in with either, remove one and sign in again', { ta
   await page.context().clearCookies();
   await page.goto(account);
   await button(page, 'Sign in with ' + hub).click();
-  await expect(page.getByRole('heading', { name: 'AuthHub access denied' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: hub + ' access denied' })).toBeVisible();
   await page.goto(account);
   await expect(page).toHaveURL(/\/office\/login/);
 });

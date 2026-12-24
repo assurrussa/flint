@@ -50,7 +50,7 @@ async function revokeUpdate(browser, baseURL) {
 test('a real SSO renewal preserves drafts, checks current grants and never replays across logins',
   async ({ page, context, browser, baseURL }) => {
     await page.goto('/panel/login?lang=en&return_to=' + encodeURIComponent(catalog));
-    await page.getByRole('button', { name: 'Sign in with AuthHub', exact: true }).click();
+    await page.getByRole('button', { name: 'Sign in with SSO', exact: true }).click();
     await expect(page).toHaveURL(catalog);
     const product = page.getByRole('row').filter({ hasText: 'Signal Lamp' });
     const link = product.getByRole('link', { name: 'Edit', exact: true });
@@ -129,7 +129,7 @@ test('a real SSO renewal preserves drafts, checks current grants and never repla
 test('a disconnect during rotation does not strand the next request', async ({ page }) => {
   await page.goto('/panel/login?lang=en&return_to=' + encodeURIComponent(catalog));
   const canceled = page.waitForResponse(r => new URL(r.url()).pathname === catalog);
-  await page.getByRole('button', { name: 'Sign in with AuthHub', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in with SSO', exact: true }).click();
   expect((await canceled).status()).toBe(503);
   const next = await page.goto(catalog);
   expect(next.status()).toBe(200);
@@ -140,7 +140,7 @@ test('an interrupted refresh stays closed until an explicit new SSO login', asyn
   if (test.info().project.name === 'vue') await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/panel/login?lang=en&return_to=' + encodeURIComponent(catalog));
   const blocked = page.waitForResponse(r => new URL(r.url()).pathname === catalog && r.status() === 503);
-  await page.getByRole('button', { name: 'Sign in with AuthHub', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in with SSO', exact: true }).click();
   const response = await blocked;
   expect(response.headers()['cache-control']).toContain('no-store');
   await expect(page.getByRole('heading', { name: 'We could not verify your SSO session.' })).toBeVisible();
@@ -162,7 +162,7 @@ test('an interrupted refresh stays closed until an explicit new SSO login', asyn
   await expect(page.getByRole('heading', { name: 'Не удалось проверить вашу сессию SSO.' })).toBeVisible();
   await page.goto(catalog);
   await login.click();
-  await page.getByRole('button', { name: 'Sign in with AuthHub', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in with SSO', exact: true }).click();
   await expect(page).toHaveURL(catalog);
   await expect(page.getByRole('row').filter({ hasText: 'Reading Lamp' })).toBeVisible();
 });

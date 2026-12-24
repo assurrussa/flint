@@ -97,3 +97,30 @@ func TestConfigureIndependentAuthPasswordResetMinutes(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigureIndependentAuthSSOLabel(t *testing.T) {
+	base := map[string]string{"FLINT_SSO_ISSUER": "https://sso.example.test"}
+	for _, tc := range []struct {
+		name  string
+		value *string
+		want  string
+	}{
+		{name: "default", want: "SSO"},
+		{name: "empty", value: new(string), want: "SSO"},
+		{name: "custom", value: func() *string { s := "Company SSO"; return &s }(), want: "Company SSO"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{"FLINT_SSO_ISSUER": base["FLINT_SSO_ISSUER"]}
+			if tc.value != nil {
+				env["FLINT_SSO_LABEL"] = *tc.value
+			}
+			cfg, _, err := configureIndependentAuth(config.NewEnv(env))
+			if err != nil {
+				t.Fatalf("configureIndependentAuth: %v", err)
+			}
+			if len(cfg.Providers) != 1 || cfg.Providers[0].Key != "default" || cfg.Providers[0].Label != tc.want {
+				t.Fatalf("unexpected SSO providers: %+v, want label %q", cfg.Providers, tc.want)
+			}
+		})
+	}
+}

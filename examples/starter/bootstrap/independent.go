@@ -97,7 +97,7 @@ func configureIndependentAuth(env *config.Env) (adminauth.Config, *flintaccess.C
 	}
 	if issuer := env.String("FLINT_SSO_ISSUER", ""); issuer != "" {
 		cfg.Providers = append(cfg.Providers, adminauth.SSOProvider{
-			Key: "default", Label: "AuthHub",
+			Key: "default", Label: env.String("FLINT_SSO_LABEL", "SSO"),
 			Adapter: authhub.New(authhub.Config{
 				Issuer:       issuer,
 				ClientID:     env.String("FLINT_SSO_CLIENT_ID", ""),
