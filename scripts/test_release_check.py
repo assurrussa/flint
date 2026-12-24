@@ -892,14 +892,18 @@ class ReleaseTest(unittest.TestCase):
             os.environ.pop('GOCACHE', None)
             os.environ.pop('GOMODCACHE', None)
             os.environ.pop('FLINT_CHECK_JOBS', None)
+            os.environ.pop('FLINT_INNER_WORKERS', None)
             os.environ.pop('FLINT_TEST_SERIAL', None)
             with patch.object(gate, '_host_go_caches', return_value=('/tmp/go-build', '/tmp/go-mod')):
                 env = gate.environment(self.report, Path('.'), name='check-all')
+                cov_env = gate.environment(self.report, Path('.'), name='coverage-all')
             self.assertEqual(env['GOENV'], 'off')
             self.assertEqual(env['GOCACHE'], '/tmp/go-build')
             self.assertEqual(env['GOMODCACHE'], '/tmp/go-mod')
             self.assertEqual(env['GOLANGCI_LINT_CACHE'], '/tmp/lint-cache')
             self.assertIn(int(env['FLINT_CHECK_JOBS']), (2, 3))
+            self.assertEqual(env['FLINT_INNER_WORKERS'], '2')
+            self.assertEqual(cov_env['FLINT_INNER_WORKERS'], '2')
 
     @staticmethod
     def _build_ui_fixture(root, sdk_version, fingerprint, extra_content=b'export default 1;\n',

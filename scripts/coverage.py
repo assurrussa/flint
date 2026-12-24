@@ -109,7 +109,7 @@ def collect_all(mode, env, work, report, blocks):
         return
 
     shared, disjoint = root_package_split(GO, env)
-    pkg_p = max(2, (os.cpu_count() or 4) // 3)
+    pkg_p = max(2, min(3, workers)) if env.get("FLINT_INNER_WORKERS") else max(2, (os.cpu_count() or 4) // 3)
 
     def run_shared_chain():
         results = [collect_slice(".", shared, env, work / "root-shared.cover", pkg_parallel=1)]

@@ -437,7 +437,7 @@ def _host_go_caches(go_bin):
 
 def environment(report, work, name=None):
     env = fixture_environment('GO', 'NPM', 'GOLANGCI_LINT', 'FLINT_FIRST_LOGIN_TEMPLATE', 'FLINT_TEST_SERIAL',
-                              'FLINT_CHECK_JOBS')
+                              'FLINT_CHECK_JOBS', 'FLINT_INNER_WORKERS')
     for key in ('CACHE_STORE', 'FILESYSTEM_DISK', 'MAIL_MAILER', 'QUEUE_CONNECTION', 'GOFLAGS',
                 'CI', 'PLAYWRIGHT_REPORTER', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_FILE'):
         env.pop(key, None)
@@ -461,9 +461,11 @@ def environment(report, work, name=None):
         env['FLINT_RC_REPORT'] = str(Path(os.environ['FLINT_RC_REPORT']).resolve())
     jobs = concurrency(env)
     if jobs > 1:
-        env.setdefault('GOMAXPROCS', str(max(3, (os.cpu_count() or 1) // min(jobs, 4))))
+        env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // min(jobs, 4))))
         if name == 'check-all' and 'FLINT_CHECK_JOBS' not in os.environ:
             env['FLINT_CHECK_JOBS'] = str(max(2, min(jobs, 3)))
+        if name in ('check-all', 'coverage-all') and 'FLINT_INNER_WORKERS' not in os.environ:
+            env['FLINT_INNER_WORKERS'] = '2'
     if report['mode'] == 'published':
         env.update(report['requestedAdapters'], FLINT_RELEASE=report['tag'])
     return env
