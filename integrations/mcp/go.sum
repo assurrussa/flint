@@ -1,7 +1,7 @@
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
-github.com/assurrussa/flint v1.0.0-rc.1.0.20261224074314-b6e5e189cafe h1:UUia/7B/SPlv4DAIJP7xTcN0isQZanANjuCSn5ePnqY=
-github.com/assurrussa/flint v1.0.0-rc.1.0.20261224074314-b6e5e189cafe/go.mod h1:DRciguS9cxNHE3UD2c+3vNvkqSwuWMPrd6v4bNEaDrk=
+github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3 h1:CyiQY3VyH8EY9AfE7oEjA+LZ9jlj4GhVviJ/43klRZI=
+github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3/go.mod h1:DRciguS9cxNHE3UD2c+3vNvkqSwuWMPrd6v4bNEaDrk=
 github.com/assurrussa/gocache v0.2.2 h1:Ca2Q+rjoxpEMjKtxpBNvo7U7y0beW3JjUgXCO38DjGE=
 github.com/assurrussa/gocache v0.2.2/go.mod h1:2phNxsjBMsJ8l9pu04tuhAKEOOVR2ZmU799DLgQZEo8=
 github.com/assurrussa/laravel-go-audit v0.1.0 h1:oBGF5psuuJFO+IJxFRxSS8Af3Lsg/t2fp3Xel/zxuPQ=

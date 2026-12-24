@@ -3,7 +3,7 @@ module github.com/assurrussa/flint/integrations/authhub
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v1.0.0-rc.1.0.20261224074314-b6e5e189cafe
+	github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3
 	github.com/assurrussa/gossoclient v0.7.0
 	go.laravel.com v0.5.0
 )
