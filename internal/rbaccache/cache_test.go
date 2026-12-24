@@ -443,6 +443,66 @@ func TestWatcherCoalescesAndClosesWithRuntime(t *testing.T) {
 	}
 }
 
+func TestWaitGenerationBypassesCoalescingJitterAndRespectsLifecycle(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		data := &catalog{}
+		data.generation.Store(1)
+		runCtx, stop := context.WithCancel(t.Context())
+		defer stop()
+		cache, err := rbaccache.Start(runCtx, &source{catalog: data}, rbaccache.Options{RefreshInterval: time.Hour})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cache.Close()
+		if err := cache.WaitReady(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+
+		// Already-installed or zero generation returns immediately without waiting.
+		if err := cache.WaitGeneration(t.Context(), 0); err != nil {
+			t.Fatalf("generation 0 wait: %v", err)
+		}
+		if err := cache.WaitGeneration(t.Context(), 1); err != nil {
+			t.Fatalf("current generation wait: %v", err)
+		}
+
+		// Even if an ordinary Notify started the coalescing jitter timer, WaitGeneration
+		// wakes the refresh immediately before the 20ms minimum delay elapses.
+		data.generation.Store(2)
+		cache.Notify(2)
+		synctest.Wait()
+		started := time.Now()
+		if err := cache.WaitGeneration(t.Context(), 2); err != nil {
+			t.Fatalf("WaitGeneration(2): %v", err)
+		}
+		if elapsed := time.Since(started); elapsed != 0 {
+			t.Fatalf("WaitGeneration waited %v instead of bypassing coalescing delay", elapsed)
+		}
+		if index, err := cache.Current(); err != nil || index.Generation() != 2 {
+			t.Fatalf("cache after WaitGeneration(2): index=%v err=%v", index, err)
+		}
+
+		// Cancellation and shutdown unblock waiters cleanly.
+		waitCtx, cancel := context.WithCancel(t.Context())
+		canceled := make(chan error, 1)
+		go func() { canceled <- cache.WaitGeneration(waitCtx, 3) }()
+		synctest.Wait()
+		cancel()
+		if err := <-canceled; !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled WaitGeneration: %v", err)
+		}
+
+		stopped := make(chan error, 1)
+		go func() { stopped <- cache.WaitGeneration(t.Context(), 3) }()
+		synctest.Wait()
+		stop()
+		if err := <-stopped; !errors.Is(err, rbac.ErrUnavailable) {
+			t.Fatalf("shutdown WaitGeneration: %v", err)
+		}
+	})
+}
+
 func start(t *testing.T, source rbac.Source, options rbaccache.Options) *rbaccache.Cache {
 	t.Helper()
 	cache, err := rbaccache.Start(t.Context(), source, options)

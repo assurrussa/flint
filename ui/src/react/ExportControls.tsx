@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { prepareExport } from '../shared/list.ts'
 import { exportColumnPreview, exportDraft, focusMovedColumn, moveExportColumn, tableExportFields, type ExportControlsProps } from '../shared/listExport.ts'
+import { attachFloatingPosition } from '../shared/popoverPosition.ts'
 import '../shared/listExport.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
@@ -14,6 +15,22 @@ export function ExportControls({ list, exporter, state, columns, layout, busy, r
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<ReturnType<typeof exportDraft>>([])
   const moved = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const popup = menu.current
+    if (!popup) return
+    let detach: (() => void) | undefined
+    const onToggle = (event: Event) => {
+      detach?.()
+      detach = (event as ToggleEvent).newState === 'open'
+        ? attachFloatingPosition(trigger.current, popup, 'end')
+        : undefined
+    }
+    popup.addEventListener('toggle', onToggle)
+    return () => {
+      popup.removeEventListener('toggle', onToggle)
+      detach?.()
+    }
+  }, [Boolean(state.ids)])
   useLayoutEffect(() => {
     if (moved.current) focusMovedColumn(moved.current)
     moved.current = null

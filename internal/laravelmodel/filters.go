@@ -15,11 +15,12 @@ import (
 const maxFilterLength = 1024
 
 type filterBinding[T any] struct {
-	descriptor resource.Filter
-	fieldKey   string // Public field targeted by an exact or toggle filter.
-	prepare    func(string, map[string]managerProjection[T]) (crud.Predicate[T], error)
-	legacy     bool
-	trimSearch bool
+	descriptor   resource.Filter
+	fieldKey     string // Public field targeted by an exact or toggle filter.
+	searchFields []binding
+	prepare      func(string, map[string]managerProjection[T], resolvedFieldPolicy) (crud.Predicate[T], error)
+	legacy       bool
+	trimSearch   bool
 }
 
 type filterModel[T any] interface {
@@ -139,7 +140,7 @@ func bindFilter[T any](filter crud.Filter[T], fields map[string]binding) (filter
 
 	return filterBinding[T]{
 		descriptor: metadata,
-		prepare: func(value string, _ map[string]managerProjection[T]) (crud.Predicate[T], error) {
+		prepare: func(value string, _ map[string]managerProjection[T], _ resolvedFieldPolicy) (crud.Predicate[T], error) {
 			return filter.Prepare(value)
 		},
 	}, nil
@@ -147,12 +148,16 @@ func bindFilter[T any](filter crud.Filter[T], fields map[string]binding) (filter
 
 func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 	kind := field.field.Kind
-	if kind == resource.Textarea || kind == resource.HTML {
+	if kind == resource.Textarea || kind == resource.HTML || kind == resource.Markdown ||
+		kind == resource.Code || kind == resource.Color {
 		kind = resource.Text
 	}
 	var choices []resource.Choice
 	if field.field.Kind == resource.Select && len(field.field.Options) > 0 {
 		choices = slices.Clone(field.field.Options)
+	}
+	if field.field.FilterMulti {
+		return multiExactFilter[T](field, choices, legacy)
 	}
 
 	return filterBinding[T]{
@@ -162,7 +167,7 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 		},
 		fieldKey: field.field.Key,
 		legacy:   legacy,
-		prepare: func(raw string, projections map[string]managerProjection[T]) (crud.Predicate[T], error) {
+		prepare: func(raw string, projections map[string]managerProjection[T], _ resolvedFieldPolicy) (crud.Predicate[T], error) {
 			parsed, err := field.parseFilter(raw)
 			if err != nil {
 				return nil, err
@@ -181,6 +186,60 @@ func exactFilter[T any](field binding, legacy bool) filterBinding[T] {
 	}
 }
 
+func multiExactFilter[T any](field binding, choices []resource.Choice, legacy bool) filterBinding[T] {
+	return filterBinding[T]{
+		descriptor: resource.Filter{
+			Key: field.field.Key, Kind: resource.MultiSelect, Label: field.field.Label,
+			Labels: field.field.Labels, Choices: choices, Tooltip: field.field.Tooltip,
+		},
+		fieldKey: field.field.Key,
+		legacy:   legacy,
+		prepare: func(raw string, projections map[string]managerProjection[T], _ resolvedFieldPolicy) (crud.Predicate[T], error) {
+			items, err := crud.ParseMultiValues(raw, nil)
+			if err != nil {
+				return nil, err
+			}
+			parsed := make([]any, 0, len(items))
+			for _, item := range items {
+				val, parseErr := field.parseFilter(item)
+				if parseErr != nil {
+					return nil, parseErr
+				}
+				parsed = append(parsed, val)
+			}
+			return func(query *model.Builder[T]) *model.Builder[T] {
+				if related := field.projection; related != nil {
+					return applyMultiExactProjection(query, related, projections, parsed)
+				}
+				return query.WhereIn(field.field.Column, parsed)
+			}, nil
+		},
+	}
+}
+
+func applyMultiExactProjection[T any](
+	query *model.Builder[T], related *relationProjection, projections map[string]managerProjection[T], parsed []any,
+) *model.Builder[T] {
+	if managed, ok := projections[related.name]; ok {
+		return query.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+			for i, val := range parsed {
+				group = managed.match(group, related.column, "=", val, i > 0)
+			}
+			return group
+		})
+	}
+	return query.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+		for i, val := range parsed {
+			if i == 0 {
+				group = group.WhereRelationEq(related.name, related.column, val)
+			} else {
+				group = group.OrWhereRelationEq(related.name, related.column, val)
+			}
+		}
+		return group
+	})
+}
+
 func uniqueFilters[T any](filters []filterBinding[T]) error {
 	seen := make(map[string]bool, len(filters))
 	for _, filter := range filters {
@@ -194,8 +253,8 @@ func uniqueFilters[T any](filters []filterBinding[T]) error {
 	return nil
 }
 
-func (s *store[T]) prepareFilters(
-	values map[string]string, projections map[string]managerProjection[T],
+func (s *store[T]) prepareFiltersFor(
+	values map[string]string, projections map[string]managerProjection[T], fp resolvedFieldPolicy,
 ) ([]crud.Predicate[T], error) {
 	predicates := make([]crud.Predicate[T], 0, len(values))
 	unmatched := len(values)
@@ -204,6 +263,9 @@ func (s *store[T]) prepareFilters(
 		if !provided {
 			continue
 		}
+		if fp.restricted && !s.filterAllowed(filter, nil, fp) {
+			return nil, resource.ErrInvalidQuery
+		}
 		unmatched--
 		if value == "" && !filter.legacy {
 			continue
@@ -211,7 +273,7 @@ func (s *store[T]) prepareFilters(
 		if len(value) > maxFilterLength {
 			return nil, resource.ErrInvalidQuery
 		}
-		predicate, err := filter.prepare(value, projections)
+		predicate, err := filter.prepare(value, projections, fp)
 		if err != nil {
 			return nil, resource.ErrInvalidQuery
 		}

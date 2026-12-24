@@ -42,7 +42,7 @@ func Products(paging datagrid.Pagination) flint.Registration {
 		CompactActions:  true,
 		OverflowActions: []resource.RowAction{resource.RowDelete},
 		Pagination:      paging,
-	}, flint.ModelOptions[models.Product]{
+
 		// The local sample is single-tenant. An existing app supplies its own scope.
 		Scope:     crud.AllRows[models.Product],
 		Authorize: authorizeProduct,
@@ -53,7 +53,8 @@ func Products(paging datagrid.Pagination) flint.Registration {
 		Filters: []crud.Option[models.Product]{crud.WithFilters(
 			crud.Scope("name", "Search by name", searchProductName),
 		)},
-	})
+	},
+	)
 }
 
 func categoryName(category models.Category) string {
@@ -71,7 +72,7 @@ func authorizeProduct(ctx context.Context, operation resource.Operation, product
 	switch operation {
 	case resource.List, resource.Create, resource.Update, resource.Restore:
 		return nil
-	case resource.Export, resource.Import:
+	case resource.Export, resource.Import, resource.ForceDelete:
 		return resource.ErrForbidden
 	case resource.Delete:
 		// Example row-level rule. Flint checks it again on the actual delete.

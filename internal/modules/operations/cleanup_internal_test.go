@@ -19,6 +19,9 @@ import (
 
 func cleanupFixture(t *testing.T) (context.Context, string) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	root := t.TempDir()
 	app := laraveltest.New(t, laravel.Options{
 		Drivers: []db.Driver{sqlite.Driver},

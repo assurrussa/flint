@@ -1,20 +1,29 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { withBase } from 'vitepress'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useData, withBase } from 'vitepress'
 import { search } from '../../search.mjs'
 
+const { lang } = useData()
+const isRu = computed(() => (lang.value || '').startsWith('ru'))
+const indexPath = computed(() => isRu.value ? '/search-ru.json' : '/search.json')
 const ready = ref(false)
 const dialog = ref()
 const field = ref()
 const query = ref('')
 const index = shallowRef()
+const loadedPath = ref('')
 const failed = ref(false)
 const hits = computed(() => search(index.value || [], query.value))
 const message = computed(() => {
-  if (failed.value) return 'The search index could not load.'
-  if (!index.value) return 'Loading the index…'
-  if (!query.value.trim()) return 'Search by topic, question or symbol, such as “flint.RenderForm”.'
-  if (!hits.value.length) return 'No matches. Try a shorter search or a function name.'
+  if (failed.value) return isRu.value ? 'Не удалось загрузить индекс поиска.' : 'The search index could not load.'
+  if (!index.value) return isRu.value ? 'Загрузка индекса…' : 'Loading the index…'
+  if (!query.value.trim()) {
+    return isRu.value
+      ? 'Ищите по теме, вопросу или символу, например «flint.RenderForm».'
+      : 'Search by topic, question or symbol, such as “flint.RenderForm”.'
+  }
+  if (!hits.value.length) return isRu.value ? 'Совпадений нет. Попробуйте более короткий запрос или имя функции.' : 'No matches. Try a shorter search or a function name.'
+  if (isRu.value) return 'Найдено результатов: ' + hits.value.length
   return 'Showing ' + hits.value.length + (hits.value.length === 1 ? ' result' : ' results')
 })
 
@@ -28,21 +37,30 @@ function highlight(text, words) {
 
 async function load() {
   failed.value = false
+  const path = indexPath.value
   try {
-    const response = await fetch(withBase('/search.json'))
+    const response = await fetch(withBase(path))
     if (!response.ok) throw new Error()
     index.value = await response.json()
+    loadedPath.value = path
   } catch {
     failed.value = true
   }
 }
+
+watch(indexPath, next => {
+  if (loadedPath.value && loadedPath.value !== next) {
+    index.value = undefined
+    loadedPath.value = ''
+  }
+})
 
 function open() {
   if (dialog.value.open) return
   dialog.value.showModal()
   dialog.value.scrollTop = 0
   field.value.select()
-  if (!index.value) load()
+  if (!index.value || loadedPath.value !== indexPath.value) load()
 }
 
 function shortcut(event) {
@@ -72,23 +90,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 </script>
 
 <template>
-  <button type="button" class="manual-trigger" :disabled="!ready" aria-label="Search documentation" aria-haspopup="dialog" @click="open">
+  <button type="button" class="manual-trigger" :disabled="!ready" :aria-label="isRu ? 'Поиск по документации' : 'Search documentation'" aria-haspopup="dialog" @click="open">
     <span class="vpi-search" aria-hidden="true"></span>
-    <span>Search</span><kbd aria-hidden="true">/</kbd>
+    <span>{{ isRu ? 'Поиск' : 'Search' }}</span><kbd aria-hidden="true">/</kbd>
   </button>
-  <dialog ref="dialog" aria-label="Search documentation" class="manual-search" @click.self="dialog.close()" @keydown.esc.prevent="dialog.close()"
+  <dialog ref="dialog" :aria-label="isRu ? 'Поиск по документации' : 'Search documentation'" class="manual-search" @click.self="dialog.close()" @keydown.esc.prevent="dialog.close()"
     @keydown.down="move($event, 1)" @keydown.up="move($event, -1)">
     <div class="search-body">
       <div class="search-line">
         <span class="vpi-search" aria-hidden="true"></span>
-        <input type="search" autofocus ref="field" v-model="query" @input="dialog.scrollTop = 0" aria-label="Search the manual"
-          placeholder="Search the manual" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="240"
+        <input type="search" autofocus ref="field" v-model="query" @input="dialog.scrollTop = 0" :aria-label="isRu ? 'Поиск по руководству' : 'Search the manual'"
+          :placeholder="isRu ? 'Поиск по руководству' : 'Search the manual'" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="240"
           @keydown.enter.prevent="dialog.querySelector('a')?.click()">
-        <button type="button" @click="dialog.close()">Close</button>
+        <button type="button" @click="dialog.close()">{{ isRu ? 'Закрыть' : 'Close' }}</button>
       </div>
       <p role="status">{{ message }}</p>
-      <button v-if="failed" class="retry" type="button" @click="load">Retry</button>
-      <ul v-if="hits.length" aria-label="Search results">
+      <button v-if="failed" class="retry" type="button" @click="load">{{ isRu ? 'Повторить' : 'Retry' }}</button>
+      <ul v-if="hits.length" :aria-label="isRu ? 'Результаты поиска' : 'Search results'">
         <li v-for="hit in hits" :key="hit.url">
           <a class="result" :href="withBase(hit.url)" @click="dialog.close()">
             <small v-if="hit.group">{{ hit.group }}</small>

@@ -1,6 +1,6 @@
 # Live validation
 
-Flint uses [Laravel Go Precognition](https://github.com/laravel/go-framework/blob/v0.4.0/docs/validation.md) on explicitly registered mutations. It is optional.
+Flint uses [Laravel Go Precognition](https://github.com/laravel/go-framework/blob/v0.5.0/docs/validation.md) on explicitly registered mutations. It is optional.
 
 ## Model forms
 
@@ -31,15 +31,6 @@ It accepts only a field declared for that operation. No files, revision
 update, history entries, or write callbacks are involved. The ordinary
 write validates the candidate again inside the business transaction.
 A network failure during a hint does not prevent the next ordinary save.
-
-<details lang="ru">
-<summary>Как проверить поле до отправки формы</summary>
-
-Включите Precognition на нужной операции Laravel Go. При ошибке проверьте ответ 422, при
-корректном значении — 204. Оба предварительных запроса должны оставить запись без
-изменений. При сохранении проверьте все данные заново.
-
-</details>
 
 ## Custom pages
 

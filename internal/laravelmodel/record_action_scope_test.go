@@ -105,7 +105,7 @@ func invoiceActions(t *testing.T, hook func(context.Context, resource.Operation,
 			return []rbac.ScopeRef{{Kind: "team", ID: row.Team}}, nil
 		},
 		AccessScopeQuery: func(context.Context, []rbac.ScopeRef) (*db.Query, error) { return nil, resource.ErrForbidden },
-		RecordActions: []laravelmodel.RecordAction[actionInvoice]{
+		Actions: []laravelmodel.RecordAction[actionInvoice]{
 			laravelmodel.Action[actionInvoice]("settle", "Settle").Permission(settlePermission).
 				Authorize(func(context.Context, actionInvoice) error { return nil }).
 				AllowBulk().Writes("settled").Handle(func(context.Context, actionInvoice) (map[string]any, error) {

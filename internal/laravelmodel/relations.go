@@ -20,8 +20,9 @@ const choiceLimit = 50
 
 // Relation describes a native relationship selector or read-only projection for a resource.
 type Relation[T any] struct {
-	many    func() (manyBinding[T], error)
+	many    func(string) (manyBinding[T], error)
 	virtual func() (relationBinding[T], error)
+	morph   func(map[string]binding) (morphBinding[T], error)
 	field   resource.Field
 	name    string
 	bind    func(binding) (relationBinding[T], error)
@@ -36,6 +37,7 @@ type relationBinding[T any] struct {
 	load          func(context.Context, *model.Builder[T]) (*model.Builder[T], error)
 	label         func(T) any
 	list          func(context.Context, *db.DB, reflect.Value, bool) ([]resource.Choice, bool, error)
+	lookup        func(context.Context, *db.DB, reflect.Value, bool) ([]resource.Choice, bool, error)
 	check         func(context.Context, string, any) error
 	search        choiceLookup
 	tree          treeLookup
@@ -58,6 +60,17 @@ func BelongsTo[T, R any](
 	return Relation[T]{field: field, name: name, bind: func(f binding) (relationBinding[T], error) {
 		return bindBelongsTo[T](name, f, scope, label)
 	}}
+}
+
+// WithQuickCreate enables an inline "+ Create" modal on this BelongsTo selector
+// targeting another registered resource. Optional fieldKeys restrict the modal
+// form to those creatable fields in order.
+func (r Relation[T]) WithQuickCreate(targetResource string, fieldKeys ...string) Relation[T] {
+	r.field.QuickCreate = &resource.QuickCreateConfig{
+		Resource: targetResource,
+		Fields:   slices.Clone(fieldKeys),
+	}
+	return r
 }
 
 type relatedModel[R any] struct {
@@ -137,6 +150,7 @@ func bindBelongsTo[T, R any](
 			return label(*value)
 		},
 		list:   listFn,
+		lookup: target.currentChoice,
 		search: search,
 		tree:   treeFn,
 		check:  checkFn,
@@ -353,7 +367,7 @@ func withRelationFields[T any](fields []resource.Field, relations []Relation[T],
 	result := make([]resource.Field, 0, len(fields)+len(relations))
 	result = append(result, fields...)
 	for _, relation := range relations {
-		if relation.many != nil || relation.virtual != nil {
+		if relation.many != nil || relation.virtual != nil || relation.morph != nil {
 			continue
 		}
 		field := relation.field
@@ -405,12 +419,22 @@ func compileRelations[T any](declared []Relation[T], fields []binding, bulk []re
 }
 
 func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
+	return s.withRelationsFor(ctx, query, resolvedFieldPolicy{})
+}
+
+func (s *store[T]) withRelationsFor(
+	ctx context.Context, query *model.Builder[T], fp resolvedFieldPolicy,
+) (*model.Builder[T], error) {
+	skipHidden := fp.restricted && s.options.AccessScopes == nil && !s.hasRecordFieldPolicy()
 	if len(s.projectedRelations) > 0 {
 		managed, err := s.projectionScopes(ctx, query)
 		if err != nil {
 			return nil, err
 		}
 		for _, name := range s.projectedRelations {
+			if skipHidden && !s.projectedRelationReadable(name, fp) {
+				continue
+			}
 			if scope, ok := managed[name]; ok {
 				query = scope.load(query)
 			} else {
@@ -426,6 +450,9 @@ func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (
 		return nil, err
 	}
 	for _, related := range s.relations {
+		if skipHidden && !fp.canRead(related.field.field) {
+			continue
+		}
 		query, err = related.load(conn.Context(ctx), query)
 		if err != nil {
 			return nil, err
@@ -434,17 +461,26 @@ func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (
 	return query, nil
 }
 
-func (s *store[T]) formChoices(
+func (s *store[T]) projectedRelationReadable(name string, fp resolvedFieldPolicy) bool {
+	for _, field := range s.fields {
+		if field.projection != nil && field.projection.name == name && fp.canRead(field.field) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *store[T]) formChoicesFor(
 	ctx context.Context, query *model.Builder[T], op resource.Operation, row reflect.Value, filters map[string]string,
-	record resource.Record,
+	record resource.Record, fp resolvedFieldPolicy,
 ) (resource.Record, error) {
-	record = s.staticFormChoices(op, record)
+	record = s.staticFormChoicesFor(op, record, fp)
 	for _, m := range s.many {
-		if m.treeLookup() != nil && m.validationBinding().writable(op) {
+		if m.treeLookup() != nil && fp.canWrite(m.metadata(), op) {
 			record.TreeFields = append(record.TreeFields, m.metadata().Key)
 		}
 	}
-	if len(s.relations) == 0 {
+	if len(s.relations) == 0 && len(s.morphs) == 0 {
 		return record, nil
 	}
 	conn, err := s.scopeConnection(ctx, query)
@@ -452,14 +488,59 @@ func (s *store[T]) formChoices(
 		return resource.Record{}, err
 	}
 	for _, relation := range s.relations {
-		if !relation.field.writable(op) {
+		if !fp.canWrite(relation.field.field, op) {
 			continue
 		}
 		if err := s.applyRelationFormChoice(ctx, conn, relation, op, row, filters, &record); err != nil {
 			return resource.Record{}, err
 		}
 	}
+	for _, morph := range s.morphs {
+		if !fp.canWrite(morph.field, op) {
+			continue
+		}
+		if err := applyMorphFormChoices(ctx, conn, morph, op, row, &record); err != nil {
+			return resource.Record{}, err
+		}
+	}
 	return record, nil
+}
+
+func applyMorphFormChoices[T any](
+	ctx context.Context, conn *db.DB, morph morphBinding[T], op resource.Operation, row reflect.Value, record *resource.Record,
+) error {
+	var currentType, currentID string
+	if row.IsValid() && op == resource.Update {
+		if composite, ok := morph.currentComposite(row).(string); ok {
+			currentType, currentID, _ = strings.Cut(composite, ":")
+		}
+	}
+	var allChoices []resource.Choice
+	foundCurrent := false
+	for _, target := range morph.targets {
+		idForTarget := ""
+		if target.morphType == currentType {
+			idForTarget = currentID
+		}
+		items, hasCurrent, choiceErr := target.choices(ctx, conn, idForTarget)
+		if choiceErr != nil {
+			return choiceErr
+		}
+		if hasCurrent {
+			foundCurrent = true
+		}
+		allChoices = append(allChoices, items...)
+	}
+	if row.IsValid() && op == resource.Update {
+		if foundCurrent {
+			record.Values[morph.field.Key] = currentType + ":" + currentID
+		} else {
+			// Never leak an out-of-scope or unlisted polymorphic target ID in edit form values.
+			delete(record.Values, morph.field.Key)
+		}
+	}
+	putRecordChoices(record, morph.field.Key, allChoices)
+	return nil
 }
 
 func (s *store[T]) applyRelationFormChoice(
@@ -526,6 +607,24 @@ func (s *store[T]) validateRelationsFor(ctx context.Context, currentID string, c
 			}
 		}
 	}
+	for _, morph := range s.morphs {
+		rawType, hasType := changes[morph.typeCol.field.Column]
+		rawID, hasID := changes[morph.idCol.field.Column]
+		if !hasType && !hasID {
+			continue
+		}
+		tv := reflect.Indirect(reflect.ValueOf(rawType))
+		if !tv.IsValid() || tv.Kind() != reflect.String || tv.String() == "" {
+			continue
+		}
+		target, ok := morph.byType[tv.String()]
+		if !ok {
+			return codedValidation(map[string]fieldProblem{morph.field.Key: invalidChoice()})
+		}
+		if err := target.validate(ctx, morph.field.Key, rawID); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -538,4 +637,53 @@ func (s *store[T]) HasCreateRelation(key string, target reflect.Type) bool {
 		}
 	}
 	return false
+}
+
+// QuickCreateTarget returns the Go model type of an editable BelongsTo relation
+// matching fieldKey, allowing startup validation of WithQuickCreate configs.
+func (s *store[T]) QuickCreateTarget(fieldKey string) (reflect.Type, bool) {
+	for _, relation := range s.relations {
+		if relation.field.field.Key == fieldKey && relation.target != nil &&
+			(relation.field.writable(resource.Create) || relation.field.writable(resource.Update)) {
+			return relation.target, true
+		}
+	}
+	return nil, false
+}
+
+// QuickCreateLabel resolves the display label for a newly created related record
+// through the BelongsTo relation's own authorization scope and label callback on the writer.
+func (s *store[T]) QuickCreateLabel(ctx context.Context, fieldKey, id string) (string, error) {
+	ctx = db.Writer(ctx)
+	for _, relation := range s.relations {
+		lookup := relation.lookup
+		if lookup == nil {
+			lookup = relation.list
+		}
+		if relation.field.field.Key != fieldKey || lookup == nil {
+			continue
+		}
+		candidate, err := relation.field.parseFilter(id)
+		if err != nil {
+			return "", resource.ErrNotFound
+		}
+		conn, err := s.scopeConnection(ctx, s.scoped(ctx))
+		if err != nil {
+			return "", err
+		}
+		items, found, err := lookup(ctx, conn, reflect.ValueOf(candidate), true)
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			return "", resource.ErrNotFound
+		}
+		for _, item := range items {
+			if item.Value == id {
+				return item.Label, nil
+			}
+		}
+		return "", resource.ErrNotFound
+	}
+	return "", resource.ErrNotFound
 }

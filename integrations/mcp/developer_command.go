@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/console"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 )
 
 const developerTokenEnv = "FLINT_MCP_DEV_TOKEN" // #nosec G101 -- name of an environment variable.
@@ -50,7 +51,7 @@ func (cmd developerCommand) Run(ctx context.Context, c *console.Console) error {
 		return errors.New("flint: set FLINT_MCP_DEV_TOKEN in the developer process environment")
 	}
 	open, cancel := context.WithTimeout(ctx, timeout)
-	session, err := flint.From(ctx).OpenDeveloperMCP(open, token)
+	session, err := ext.MCP(flint.From(ctx)).OpenDeveloper(open, token)
 	cancel()
 	if err != nil {
 		return errors.New("flint: cannot open Developer MCP session")

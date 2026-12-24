@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/assurrussa/flint"
+	coremcp "github.com/assurrussa/flint/mcp"
 )
 
 const (
@@ -22,18 +23,18 @@ const (
 
 // Advertise both operations from the probe so that the test catches accidental
 // disclosure in both the generated schema and the serialized catalog.
-func (p *remoteProbe) Catalog(context.Context) ([]flint.MCPCatalogEntry, error) {
+func (p *remoteProbe) Catalog(context.Context) ([]coremcp.CatalogEntry, error) {
 	p.calls.Add(1)
-	return []flint.MCPCatalogEntry{{
+	return []coremcp.CatalogEntry{{
 		Key: "products", Title: "Products",
-		ProposeCreate: []flint.MCPField{{Key: "name", Label: "Name", Kind: "text"}},
-		ProposeUpdate: []flint.MCPField{{Key: "price", Label: "Price", Kind: "integer"}},
+		ProposeCreate: []coremcp.Field{{Key: "name", Label: "Name", Kind: "text"}},
+		ProposeUpdate: []coremcp.Field{{Key: "price", Label: "Price", Kind: "integer"}},
 	}}, nil
 }
 
 func (p *remoteProbe) ProposeUpdate(
 	ctx context.Context, key, id string, values map[string]any, requestID string,
-) (flint.MCPProposal, error) {
+) (coremcp.Proposal, error) {
 	out, err := p.probe.ProposeUpdate(ctx, key, id, values, requestID)
 	if err == nil {
 		out.ReviewURL = "https://panel.example.com" + out.ReviewPath

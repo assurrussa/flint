@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -25,13 +26,25 @@ func detailVersion(actor panel.Principal, key string, record resource.Record) st
 	return hex.EncodeToString(sum[:])
 }
 
-// The focused-record lookup excludes trash, so trash uses the eager projection.
+func trashFilterOnly(filters map[string]string) bool {
+	raw := strings.ToLower(strings.TrimSpace(filters["deleted"]))
+	switch raw {
+	case "", string(resource.TrashedWithout), string(resource.TrashedWith):
+		return false
+	case string(resource.TrashedOnly):
+		return true
+	default:
+		deleted, _ := strconv.ParseBool(raw)
+		return deleted
+	}
+}
+
+// The focused-record lookup excludes trash, so trashed rows use the eager projection.
 func lazyDetailEnabled(def resource.Descriptor, filters map[string]string) bool {
 	if def.Presentation == nil || !def.Presentation.LazyDetail {
 		return false
 	}
-	deleted, _ := strconv.ParseBool(filters["deleted"])
-	return !def.SoftDelete || !deleted
+	return !def.SoftDelete || !trashFilterOnly(filters)
 }
 
 // Keep the normal Go record intact. Only the HTTP list omits detail values.
@@ -62,7 +75,10 @@ func (h resourceHandler) detailValues(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	def := h.resource.Definition()
+	def, err := h.descriptorFor(db.Writer(r), record.ID, resource.List)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
 	if r.URL.Query().Get("v") != detailVersion(actor, def.Key, record) {
 		return web.Abort(http.StatusConflict).WithHeader("Cache-Control", "private, no-store")
 	}

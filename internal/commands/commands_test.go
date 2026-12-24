@@ -349,3 +349,29 @@ func TestMakeModulePreservesAuthorizationChoice(t *testing.T) {
 		}
 	}
 }
+
+func TestMakeActionTargetsResourceActions(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cmd := commands.MakeActionCommand()
+	if strings.Contains(cmd.Description(), "ModelOptions") ||
+		!strings.Contains(cmd.Description(), "flint.Resource[YourModel].Actions") {
+		t.Fatalf("unexpected description: %q", cmd.Description())
+	}
+
+	out, err := runCommand(t, cmd, "--dir", dir, "--pkg", "actions", "--form", "--danger", "ApproveOrder")
+	if err != nil {
+		t.Fatalf("make:action failed: %v", err)
+	}
+	if strings.Contains(out, "ModelOptions") || !strings.Contains(out, "flint.Resource[YourModel].Actions") {
+		t.Fatalf("unexpected make:action output: %s", out)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, "approve_order_action.go"))
+	if err != nil {
+		t.Fatalf("read generated action: %v", err)
+	}
+	src := string(body)
+	if strings.Contains(src, "ModelOptions") || !strings.Contains(src, "flint.Resource[YourModel].Actions") {
+		t.Fatalf("generated action should reference flint.Resource[YourModel].Actions:\n%s", src)
+	}
+}

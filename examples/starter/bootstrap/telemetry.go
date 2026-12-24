@@ -11,7 +11,6 @@ import (
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint/telemetry"
-	"github.com/assurrussa/flint/telemetry/prometheus"
 )
 
 func starterMonitor(env *config.Env) (*telemetry.Monitor, error) {
@@ -67,7 +66,7 @@ func exportMetrics(dir string, monitor *telemetry.Monitor, worker bool) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	writeErr := prometheus.Write(f, monitor, worker)
+	writeErr := telemetry.WritePrometheus(f, monitor, worker)
 	if err := errors.Join(writeErr, f.Close()); err != nil {
 		return err
 	}

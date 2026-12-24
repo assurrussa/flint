@@ -15,7 +15,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/policies"
-	"github.com/assurrussa/flint/notifyhub"
+	"github.com/assurrussa/flint/integrations/notifyhub"
 )
 
 type sink struct{}

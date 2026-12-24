@@ -165,7 +165,7 @@ func (s MetricSpec) Count() flint.DashboardWidget {
 		return s.build(nil)
 	}
 	return s.Value(func(r *web.Request) (string, error) {
-		total, err := flint.From(r).CountRecords(r, key)
+		total, err := flint.From(r).Records().Count(r, key)
 		// Hide the count widget when direct counting is unauthenticated.
 		if errors.Is(err, flint.ErrUnauthenticated) {
 			return "", resource.ErrForbidden
@@ -185,6 +185,17 @@ func (s MetricSpec) Value(load func(*web.Request) (string, error)) flint.Dashboa
 	return s.build(func(r *web.Request) (flint.WidgetData, error) {
 		value, err := load(r)
 		return flint.WidgetData{Value: value}, err
+	})
+}
+
+// MetricValue loads a formatted value together with an optional trend delta badge.
+func (s MetricSpec) MetricValue(load func(*web.Request) (string, *flint.WidgetDelta, error)) flint.DashboardWidget {
+	if load == nil {
+		return s.build(nil)
+	}
+	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+		value, delta, err := load(r)
+		return flint.WidgetData{Value: value, Delta: delta}, err
 	})
 }
 
@@ -245,6 +256,20 @@ func (s RowsSpec) Rows(load func(*web.Request) ([]flint.WidgetItem, error)) flin
 	return s.build(func(r *web.Request) (flint.WidgetData, error) {
 		items, err := load(r)
 		return flint.WidgetData{Items: cloneItems(items)}, err
+	})
+}
+
+// Series loads multi-series chart datasets rendered by Flint's SVG Chart component.
+func (s RowsSpec) Series(load func(*web.Request) (flint.WidgetChart, error)) flint.DashboardWidget {
+	if load == nil {
+		return s.build(nil)
+	}
+	return s.build(func(r *web.Request) (flint.WidgetData, error) {
+		chart, err := load(r)
+		if err != nil {
+			return flint.WidgetData{}, err
+		}
+		return flint.WidgetData{Chart: &chart}, nil
 	})
 }
 

@@ -564,11 +564,16 @@ func (s *store[T]) TreeChoices(
 	if err != nil {
 		return resource.TreePage{}, err
 	}
-	if err := s.authorizeChoiceForm(ctx, builder, id, op); err != nil {
+	row, err := s.authorizeChoiceForm(ctx, builder, id, op)
+	if err != nil {
 		return resource.TreePage{}, err
 	}
 	if !publicKey.MatchString(key) {
 		return resource.TreePage{}, resource.ErrInvalidQuery
+	}
+	fp, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return resource.TreePage{}, err
 	}
 	conn, err := s.scopeConnection(ctx, builder)
 	if err != nil {
@@ -580,11 +585,17 @@ func (s *store[T]) TreeChoices(
 	}
 	for _, rel := range s.relations {
 		if rel.field.field.Key == key && rel.tree != nil && rel.field.writable(op) {
+			if !fp.canWrite(rel.field.field, op) {
+				return resource.TreePage{}, resource.ErrForbidden
+			}
 			return rel.tree(ctx, conn, parent, term, excludeID)
 		}
 	}
 	for _, m := range s.many {
 		if m.metadata().Key == key && m.treeLookup() != nil && m.validationBinding().writable(op) {
+			if !fp.canWrite(m.metadata(), op) {
+				return resource.TreePage{}, resource.ErrForbidden
+			}
 			return m.treeLookup()(ctx, conn, parent, term, "")
 		}
 	}

@@ -41,6 +41,9 @@ type abilityRecord struct {
 }
 
 func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	t.Parallel()
 
 	dsn := "sqlite:" + filepath.Join(t.TempDir(), "auth-adapter.sqlite")
@@ -99,18 +102,19 @@ func TestAuthorizeAbilityAndModelPolicy(t *testing.T) {
 		Fields: []flint.Field{
 			fields.Text("title", "Title", fields.Editable(), fields.Required()),
 		},
-	}, flint.ModelOptions[abilityRecord]{
+
 		Scope:         func(_ context.Context, q *model.Builder[abilityRecord]) *model.Builder[abilityRecord] { return q },
 		Authorize:     flint.AuthorizeModel[abilityUser, abilityRecord](policy),
 		AuthorizeEdit: func(context.Context, abilityRecord) error { return nil },
-		RecordActions: []flint.RecordAction[abilityRecord]{
+		Actions: []flint.RecordAction[abilityRecord]{
 			flint.Action[abilityRecord]("rename", "Rename").
 				Authorize(func(context.Context, abilityRecord) error { return nil }).
 				Writes("title").Handle(func(context.Context, abilityRecord) (map[string]any, error) {
 				return map[string]any{"title": "Renamed"}, nil
 			}),
 		},
-	})
+	},
+	)
 
 	cfg := panelConfig()
 	cfg.Authorize = func(context.Context, flint.Principal) error { return nil }
@@ -239,4 +243,118 @@ func TestModelPolicyOperationDispatch(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestAuthorizeRBACOperationRules(t *testing.T) {
+	t.Parallel()
+
+	actor := flint.Principal{Namespace: "staff", Subject: "rbac-rule-actor"}
+	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Generation: 1,
+		Members:    []flint.Principal{actor},
+		Roles: []flint.AccessRole{{
+			ID:          "editor",
+			Name:        "Editor",
+			Permissions: []string{flint.ResourcePermission("notes", resource.Update)},
+		}},
+		Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "editor"}},
+	}}
+
+	var probeErr error
+	panel := flint.New(flint.Config{
+		ClientFS:         testClient(9),
+		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
+	}, flint.Access(flint.AccessConfig{
+		Headless:    true,
+		Source:      source,
+		Permissions: []string{flint.ResourcePermission("notes", resource.Update)},
+	}), flint.Module{
+		ID: "rbac.rules.probe",
+		Routes: []flint.Route{
+			flint.Get("/probe", func(r *web.Request) *web.Response {
+				probeErr = checkAuthorizeRBACRules(r.Context(), t.Context())
+				return web.JSON(map[string]bool{"ok": true})
+			}),
+		},
+	})
+	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rbacrule_"))
+	if err := panel.Access().Start(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.Access().Stop)
+	waitForAccess(t, panel)
+
+	client.GetJSON("/admin/probe").AssertOK()
+	if probeErr != nil {
+		t.Fatal(probeErr)
+	}
+}
+
+func checkAuthorizeRBACRules(ctx, unauthenticatedCtx context.Context) error {
+	secretRow := &abilityRecord{ID: 1, Secret: true}
+	openRow := &abilityRecord{ID: 2, Secret: false}
+
+	denySecret := flint.DenyOperationWhen(resource.Update, func(_ context.Context, row abilityRecord) bool {
+		return row.Secret
+	})
+	allowOpen := flint.AllowOperationWhen(resource.Update, func(_ context.Context, row abilityRecord) bool {
+		return !row.Secret
+	})
+	denyNilPred := flint.DenyOperationWhen[abilityRecord](resource.Update, nil)
+	allowNilPred := flint.AllowOperationWhen[abilityRecord](resource.Update, nil)
+
+	// Missing principal and unknown operation fail closed.
+	base := flint.AuthorizeRBAC[abilityRecord]("notes")
+	if err := base(unauthenticatedCtx, resource.Update, openRow); !errors.Is(err, resource.ErrForbidden) {
+		return errors.New("missing principal did not return ErrForbidden")
+	}
+	if err := base(ctx, resource.Operation("unknown"), openRow); !errors.Is(err, resource.ErrForbidden) {
+		return errors.New("unknown operation did not return ErrForbidden")
+	}
+	if err := base(ctx, resource.Delete, openRow); !errors.Is(err, resource.ErrForbidden) {
+		return errors.New("ungranted permission did not return ErrForbidden")
+	}
+
+	// Nil rule in rules slice fails closed.
+	withNilRule := flint.AuthorizeRBAC[abilityRecord]("notes", nil)
+	if err := withNilRule(ctx, resource.Update, openRow); !errors.Is(err, resource.ErrForbidden) {
+		return errors.New("nil rule did not return ErrForbidden")
+	}
+
+	// DenyOperationWhen & AllowOperationWhen: nil row and non-matching op pass through.
+	if err := denySecret(ctx, resource.Delete, secretRow); err != nil {
+		return err
+	}
+	if err := denySecret(ctx, resource.Update, nil); err != nil {
+		return err
+	}
+	if err := allowOpen(ctx, resource.Delete, secretRow); err != nil {
+		return err
+	}
+	if err := allowOpen(ctx, resource.Update, nil); err != nil {
+		return err
+	}
+
+	// Nil predicates fail closed on matching op + row.
+	if err := denyNilPred(ctx, resource.Update, openRow); !errors.Is(err, resource.ErrForbidden) {
+		return errors.New("DenyOperationWhen nil predicate did not return ErrForbidden")
+	}
+	if err := allowNilPred(ctx, resource.Update, openRow); !errors.Is(err, resource.ErrForbidden) {
+		return errors.New("AllowOperationWhen nil predicate did not return ErrForbidden")
+	}
+
+	// Combined RBAC + narrowing rules: secret row denied, open row permitted.
+	guarded := flint.AuthorizeRBAC("notes", denySecret, allowOpen)
+	if err := guarded(ctx, resource.Update, secretRow); !errors.Is(err, resource.ErrForbidden) {
+		return errors.New("secret row with DenyOperationWhen did not return ErrForbidden")
+	}
+	if err := guarded(ctx, resource.Update, openRow); err != nil {
+		return err
+	}
+
+	allowOnly := flint.AuthorizeRBAC("notes", allowOpen)
+	if err := allowOnly(ctx, resource.Update, secretRow); !errors.Is(err, resource.ErrForbidden) {
+		return errors.New("secret row with AllowOperationWhen did not return ErrForbidden")
+	}
+	return nil
 }

@@ -81,59 +81,134 @@ func (s *Service) spec(key string) Resource {
 	return Resource{}
 }
 
-func (s *Service) proposalOption(ctx context.Context, spec Resource) mcpOption {
-	out := mcpOption{Resource: spec}
-	if len(spec.Summary) != 0 && s.host.CheckBoundPermission(ctx, MCPSummary, true) != nil {
+func readFieldKeys(fields []Field) []string {
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		out = append(out, f.Key)
+	}
+	return out
+}
+
+func (s *Service) scopedSpec(ctx context.Context, spec Resource) (Resource, bool, error) {
+	plan := s.plans[spec.Key]
+	if plan == nil {
+		return Resource{}, false, nil
+	}
+	cat, err := laravelmodel.ReadCatalogFor(ctx, plan)
+	if err != nil {
+		return Resource{}, false, err
+	}
+	out := spec
+	out.List = intersectFields(spec.List, readFieldKeys(cat.List))
+	out.Detail = intersectFields(spec.Detail, readFieldKeys(cat.Detail))
+	if len(out.List) != 0 {
+		out.Filters = intersectFields(spec.Filters, readFieldKeys(cat.Filters))
+		out.Sorts = intersectFields(spec.Sorts, cat.Sorts)
+		out.Summary = intersectFields(spec.Summary, readFieldKeys(cat.Summary))
+	} else {
+		out.Filters, out.Sorts, out.Summary = nil, nil, nil
+	}
+	return out, len(out.List)+len(out.Detail) != 0, nil
+}
+
+func (s *Service) canPropose(ctx context.Context) bool {
+	return s.proposalPermission(ctx) == nil
+}
+
+func (s *Service) canPlanOp(ctx context.Context, plan laravelmodel.ProposalPlan, op resource.Operation) bool {
+	return plan.Authorize(ctx, op) == nil
+}
+
+func (s *Service) canReadTarget(ctx context.Context, key string) bool {
+	return s.plans[key].Authorize(ctx) == nil
+}
+
+func (s *Service) proposalOption(ctx context.Context, spec Resource) (mcpOption, error) {
+	scoped, ok, err := s.scopedSpec(ctx, spec)
+	if err != nil || !ok {
+		return mcpOption{}, err
+	}
+	out := mcpOption{Resource: scoped}
+	if len(scoped.Summary) != 0 && s.host.CheckBoundPermission(ctx, MCPSummary, true) != nil {
 		out.Summary = nil
 	}
 	clearWriteSpec(&out.Resource)
 	out.ProposeCreate, out.ProposeUpdate = nil, nil
 	plan := s.proposals[spec.Key]
-	if plan == nil || s.proposalPermission(ctx) != nil {
-		return out
+	if plan == nil || !s.canPropose(ctx) {
+		return out, nil
 	}
-	if len(spec.ProposeUpdate) > 0 && plan.Authorize(ctx, resource.Update) == nil {
-		out.ProposeUpdate = spec.ProposeUpdate
-		if len(spec.DirectUpdate) > 0 && s.host.CheckBoundPermission(ctx, MCPWrite, true) == nil {
-			out.DirectUpdate = spec.DirectUpdate
-		}
-		if len(spec.BulkUpdate) > 0 && s.host.CheckBoundPermission(ctx, MCPBulk, true) == nil {
-			out.BulkUpdate = spec.BulkUpdate
-			if s.host.QueueAvailable() {
-				out.QueueUpdate = spec.QueueUpdate
-			}
-		}
+	out, err = s.updateOption(ctx, spec, scoped, plan, out)
+	if err != nil {
+		return mcpOption{}, err
 	}
 	return s.createOption(ctx, spec, plan, out)
 }
 
-func (s *Service) createOption(ctx context.Context, spec Resource, plan laravelmodel.ProposalPlan, out mcpOption) mcpOption {
-	if len(spec.ProposeCreate) == 0 || plan.Authorize(ctx, resource.Create) != nil {
-		return out
+func (s *Service) updateOption(
+	ctx context.Context, spec, scoped Resource, plan laravelmodel.ProposalPlan, out mcpOption,
+) (mcpOption, error) {
+	if len(spec.ProposeUpdate) == 0 || !s.canPlanOp(ctx, plan, resource.Update) {
+		return out, nil
 	}
-	for _, f := range plan.Fields(resource.Create) {
-		if f.Target == "" || slices.Contains(out.CreateRequires, f.Target) {
+	allowed, err := laravelmodel.ProposalFieldsFor(ctx, plan, resource.Update)
+	if err != nil {
+		return mcpOption{}, err
+	}
+	updateKeys := intersectFields(intersectFields(spec.ProposeUpdate, readFieldKeys(allowed)), scoped.Detail)
+	if len(updateKeys) == 0 {
+		return out, nil
+	}
+	out.ProposeUpdate = updateKeys
+	if len(spec.DirectUpdate) > 0 && s.host.CheckBoundPermission(ctx, MCPWrite, true) == nil {
+		out.DirectUpdate = intersectFields(spec.DirectUpdate, updateKeys)
+	}
+	if len(spec.BulkUpdate) > 0 && s.host.CheckBoundPermission(ctx, MCPBulk, true) == nil {
+		out.BulkUpdate = intersectFields(spec.BulkUpdate, updateKeys)
+		if s.host.QueueAvailable() {
+			out.QueueUpdate = intersectFields(spec.QueueUpdate, out.BulkUpdate)
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) createOption(
+	ctx context.Context, spec Resource, plan laravelmodel.ProposalPlan, out mcpOption,
+) (mcpOption, error) {
+	if len(spec.ProposeCreate) == 0 || !s.canPlanOp(ctx, plan, resource.Create) {
+		return out, nil
+	}
+	allowed, err := laravelmodel.ProposalFieldsFor(ctx, plan, resource.Create)
+	if err != nil {
+		return mcpOption{}, err
+	}
+	createKeys := intersectFields(spec.ProposeCreate, readFieldKeys(allowed))
+	if len(createKeys) == 0 {
+		return out, nil
+	}
+	for _, f := range allowed {
+		if !slices.Contains(createKeys, f.Key) || f.Target == "" || slices.Contains(out.CreateRequires, f.Target) {
 			continue
 		}
-		if s.plans[f.Target].Authorize(ctx) != nil {
-			return out
+		if !s.canReadTarget(ctx, f.Target) {
+			return out, nil
 		}
 		out.CreateRequires = append(out.CreateRequires, f.Target)
 	}
-	out.ProposeCreate = spec.ProposeCreate
+	out.ProposeCreate = createKeys
 	if host, ok := s.sections[spec.Key]; ok {
-		out.RequiredCreate = host.RequiredCreate
+		out.RequiredCreate = intersectFields(host.RequiredCreate, createKeys)
 	} else {
 		for _, f := range s.models[spec.Key].Definition().Fields {
-			if f.Required && slices.Contains(spec.ProposeCreate, f.Key) {
+			if f.Required && slices.Contains(createKeys, f.Key) {
 				out.RequiredCreate = append(out.RequiredCreate, f.Key)
 			}
 		}
 	}
 	if len(spec.DirectCreate) > 0 && s.host.CheckBoundPermission(ctx, MCPWrite, true) == nil {
-		out.DirectCreate = spec.DirectCreate
+		out.DirectCreate = intersectFields(spec.DirectCreate, createKeys)
 	}
-	return out
+	return out, nil
 }
 
 func (s *Service) grantProposals(ctx context.Context, grant *mcpGrant, form mcpIssueForm) error {
@@ -145,7 +220,10 @@ func (s *Service) grantProposals(ctx context.Context, grant *mcpGrant, form mcpI
 	}
 	matched := 0
 	for i, spec := range grant.Resources {
-		option := s.proposalOption(ctx, s.spec(spec.Key))
+		option, err := s.proposalOption(ctx, s.spec(spec.Key))
+		if err != nil {
+			return err
+		}
 		if slices.Contains(form.ProposeCreate, spec.Key) {
 			if len(option.ProposeCreate) == 0 {
 				return resource.ErrForbidden
@@ -194,22 +272,23 @@ func (call *mcpCall) eligible(ctx context.Context, key string, op resource.Opera
 		return nil, err
 	}
 	current := s.spec(key)
-	detail := intersectFields(current.Detail, issued.Detail)
-	fields := intersectFields(intersectFields(current.ProposeUpdate, issued.ProposeUpdate), detail)
+	readPlan, err := call.plan(current)
+	if err != nil {
+		return nil, err
+	}
+	cat, err := laravelmodel.ReadCatalogFor(ctx, readPlan)
+	if err != nil {
+		return nil, err
+	}
+	detail := readFieldKeys(cat.Detail)
+	var fields []string
 	if op == resource.Create {
-		if len(issued.ProposeCreate) == 0 || !subset(issued.ProposeCreate, current.ProposeCreate) ||
-			call.grant.CreateContracts[key] == "" || call.grant.CreateContracts[key] != s.createContract(key) {
-			return nil, resource.ErrForbidden
-		}
-		fields = issued.ProposeCreate
-		var err error
-		plan, err = call.writer(key, op)
-		if err != nil {
-			return nil, err
-		}
-		if err := call.checkCreateFields(ctx, plan.Fields(op), detail); err != nil {
-			return nil, err
-		}
+		plan, fields, err = call.eligibleCreate(ctx, key, current, issued, detail)
+	} else {
+		fields, err = call.eligibleUpdate(ctx, plan, current, issued, detail)
+	}
+	if err != nil {
+		return nil, err
 	}
 	if len(fields) == 0 {
 		return nil, resource.ErrForbidden
@@ -218,6 +297,40 @@ func (call *mcpCall) eligible(ctx context.Context, key string, op resource.Opera
 		return nil, err
 	}
 	return fields, nil
+}
+
+func (call *mcpCall) eligibleCreate(
+	ctx context.Context, key string, current, issued Resource, detail []string,
+) (laravelmodel.ProposalPlan, []string, error) {
+	if len(issued.ProposeCreate) == 0 || !subset(issued.ProposeCreate, current.ProposeCreate) ||
+		call.grant.CreateContracts[key] == "" || call.grant.CreateContracts[key] != call.service.createContract(key) {
+		return nil, nil, resource.ErrForbidden
+	}
+	plan, err := call.writer(key, resource.Create)
+	if err != nil {
+		return nil, nil, err
+	}
+	allowed, err := laravelmodel.ProposalFieldsFor(ctx, plan, resource.Create)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := call.checkCreateFields(ctx, allowed, detail); err != nil {
+		return nil, nil, err
+	}
+	return plan, intersectFields(issued.ProposeCreate, readFieldKeys(allowed)), nil
+}
+
+func (call *mcpCall) eligibleUpdate(
+	ctx context.Context, plan laravelmodel.ProposalPlan, current, issued Resource, detail []string,
+) ([]string, error) {
+	allowed, err := laravelmodel.ProposalFieldsFor(ctx, plan, resource.Update)
+	if err != nil {
+		return nil, err
+	}
+	return intersectFields(
+		intersectFields(intersectFields(current.ProposeUpdate, issued.ProposeUpdate), detail),
+		readFieldKeys(allowed),
+	), nil
 }
 
 func (grant mcpGrant) issued(key string) Resource {
@@ -234,8 +347,12 @@ func (call *mcpCall) fields(ctx context.Context, key string, op resource.Operati
 	if err != nil {
 		return nil
 	}
+	allowed, err := laravelmodel.ProposalFieldsFor(ctx, call.service.proposals[key], op)
+	if err != nil {
+		return nil
+	}
 	var out []Field
-	for _, f := range call.service.proposals[key].Fields(op) {
+	for _, f := range allowed {
 		if slices.Contains(keys, f.Key) {
 			out = append(out, f)
 		}

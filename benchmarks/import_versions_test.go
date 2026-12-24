@@ -47,7 +47,7 @@ func importResource(conn *db.DB, key string, batching bool) flint.Registration {
 			fields.Text("name", "Name", fields.Editable(), fields.Required()),
 			fields.Integer("price", "Price", fields.Editable()),
 		},
-	}, flint.ModelOptions[importItem]{
+
 		Connection: conn,
 		Scope: func(_ context.Context, q *model.Builder[importItem]) *model.Builder[importItem] {
 			return q.On(conn.Writer())
@@ -56,7 +56,8 @@ func importResource(conn *db.DB, key string, batching bool) flint.Registration {
 		History:   history,
 		Import: flint.Import[importItem]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowUpdate().AllowApply().Authorize(func(context.Context) error { return nil }),
-	})
+	},
+	)
 }
 
 // Use empty disposable databases. This creates real tables and leaves them for
@@ -144,14 +145,14 @@ func measureImport(
 	meter.count.Store(0)
 	meter.nanos.Store(0)
 	start := time.Now()
-	preview, err := panel.PreviewImport(ctx, key, req)
+	preview, err := panel.Records().PreviewImport(ctx, key, req)
 	read = meter.finish(start)
 	if err != nil || preview.Confirmation == "" {
 		t.Fatalf("preview %d errors: %v", preview.ErrorCount, err)
 	}
 	req.Mapping = preview.Mapping
 	start = time.Now()
-	report, err := panel.ApplyImport(ctx, key, flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation})
+	report, err := panel.Records().ApplyImport(ctx, key, flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation})
 	write = meter.finish(start)
 	if err != nil || report.Updated != 1000 {
 		t.Fatalf("updated %d: %v", report.Updated, err)

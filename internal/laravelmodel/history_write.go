@@ -153,6 +153,20 @@ func (m *manager[T, R]) logLinks(ctx context.Context, parent *T, kind string, id
 	return nil
 }
 
+func (m *manager[T, R]) logPivotUpdate(ctx context.Context, parent *T, id string, pivot map[string]any) error {
+	const kind = "relation.pivot_updated"
+	if !m.parent.historyEnabled(ctx) || !m.parent.includeHistory(ctx, kind, m.Key()) {
+		return nil
+	}
+	entry, err := m.parent.historyHeader(ctx, *parent, kind)
+	if err != nil {
+		return err
+	}
+	entry.Action = m.Key()
+	entry.Metadata = map[string]any{"target": m.target.descriptor.Key, "target_id": id, "pivot": pivot}
+	return m.parent.appendHistory(ctx, entry)
+}
+
 func (s *store[T]) verifyHistoryRestore(ctx context.Context, row T, input resource.Mutation, plan writePlan[T]) error {
 	if plan.restore == nil {
 		return nil

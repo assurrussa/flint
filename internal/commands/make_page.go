@@ -82,7 +82,7 @@ func {{.FuncName}}({{if .Host}}authorize func(*web.Request) error, {{end}}api ..
 `))
 
 	pageReactTemplate = template.Must(template.New("page-react").Parse(`import { router } from '@inertiajs/react'
-import { Alert, Button, PageHeader, Panel, useLocale, type PageProps } from '@assurrussa/flint-react'
+import { Alert, Button, PageHeader, Panel, Stack, useLocale, type PageProps } from '@assurrussa/flint-react'
 
 interface {{.DataStruct}} {
   summary: string
@@ -93,7 +93,7 @@ export default function {{.FuncName}}({ page, data }: PageProps<{{.DataStruct}}>
   const { t } = useLocale()
 
   return (
-    <div className="flint-edit">
+    <Stack gap="md">
       <PageHeader
         title={page.title}
         back={page.back && { url: page.back.url, label: page.back.title }}
@@ -107,14 +107,14 @@ export default function {{.FuncName}}({ page, data }: PageProps<{{.DataStruct}}>
       <Panel>
         <Alert tone="info">{data.summary}</Alert>
       </Panel>
-    </div>
+    </Stack>
   )
 }
 `))
 
 	pageVueTemplate = template.Must(template.New("page-vue").Parse(`<script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { Alert, Button, PageHeader, Panel, useLocale, type PageProps } from '@assurrussa/flint-vue'
+import { Alert, Button, PageHeader, Panel, Stack, useLocale, type PageProps } from '@assurrussa/flint-vue'
 
 interface {{.DataStruct}} {
   summary: string
@@ -126,7 +126,7 @@ const { t } = useLocale()
 </script>
 
 <template>
-  <div class="flint-edit">
+  <Stack gap="md">
     <PageHeader :title="page.title" :back="page.back && { url: page.back.url, label: page.back.title }" :hint="data.updatedAt">
       <template #actions>
         <Button variant="secondary" @click="router.reload({ only: ['data'] })">
@@ -137,7 +137,7 @@ const { t } = useLocale()
     <Panel>
       <Alert tone="info">{{ "{{ data.summary }}" }}</Alert>
     </Panel>
-  </div>
+  </Stack>
 </template>
 `))
 )
@@ -231,7 +231,7 @@ func (c *makePageCommand) Run(_ context.Context, output *console.Console) error 
 	access.guidance(output)
 	for _, target := range targets {
 		dir := filepath.Join(target.dir, target.subdir)
-		output.Line(fmt.Sprintf("Set pagesDir: %q in flintBuild for %s, then rebuild the client.",
+		output.Line(fmt.Sprintf("Auto-discovered when pagesDir: %q is configured in flintBuild for %s.",
 			componentImport(target.client, dir), target.client))
 	}
 	return nil

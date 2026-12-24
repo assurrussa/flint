@@ -3,6 +3,7 @@ import { notify } from './feedback.ts'
 import { localized, translate, type Language, type Parameters } from './locale.ts'
 import { refreshNavigationBadges } from './navigationBadges.ts'
 import { filterLinks } from './search.ts'
+import { filterSearchCommands } from './searchCommands.ts'
 import { readWorkspace, saveWorkspace } from './workspace.ts'
 
 interface NavigationSettings {
@@ -105,16 +106,42 @@ export function recordResults(props: ShellProps, input: string, receive: (record
   return () => { window.clearTimeout(timer); controller.abort() }
 }
 
-export function searchOptions(props: ShellProps, language: Language, query: string, records: RecordResult[]) {
+export interface SearchPaletteOption extends NavigationLink {
+  heading: string
+  detail: string
+  grouped: boolean
+  onSelect?: () => void
+}
+
+export function searchOptions(props: ShellProps, language: Language, query: string, records: RecordResult[]): SearchPaletteOption[] {
   const grouped = !!query.trim()
-  const pages = filterLinks(props.searchItems ?? [], language, query).map(item => ({ ...item, heading: '', detail: item.url, grouped: false }))
-  const results = records.map((item, index) => {
+  const pages: SearchPaletteOption[] = filterLinks(props.searchItems ?? [], language, query).map(item => ({
+    ...item, heading: '', detail: item.url, grouped: false,
+  }))
+  const filteredCommands = filterSearchCommands(language, query)
+  let previousCommandGroup = ''
+  const commands: SearchPaletteOption[] = filteredCommands.map((cmd, index) => {
+    const group = cmd.group ? localized(language, cmd.group, cmd.groups) : translate(language, 'Commands')
+    const showHeading = index === 0 || group !== previousCommandGroup
+    previousCommandGroup = group
+    return {
+      id: 'command:' + cmd.id,
+      url: '#command:' + cmd.id,
+      icon: cmd.icon,
+      title: localized(language, cmd.title, cmd.titles),
+      heading: showHeading ? group : '',
+      detail: group,
+      grouped: true,
+      onSelect: cmd.onSelect,
+    }
+  })
+  const results: SearchPaletteOption[] = records.map((item, index) => {
     const group = localized(language, item.group, item.groups)
     const heading = grouped ? group : translate(language, 'Recent records')
     const first = !index || (grouped && item.group !== records[index - 1].group)
     return { ...item, heading: first ? heading : '', detail: group, grouped }
   })
-  return grouped ? [...pages, ...results] : [...results, ...pages]
+  return grouped ? [...commands, ...pages, ...results] : [...commands, ...results, ...pages]
 }
 
 export function selectedResultIndex(items: readonly NavigationLink[], url?: string) {

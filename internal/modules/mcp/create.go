@@ -44,7 +44,7 @@ func (call *mcpCall) directCreateFields(ctx context.Context, key string, fields 
 		return nil
 	}
 	issued := call.grant.issued(key)
-	return intersectFields(call.service.spec(key).DirectCreate, issued.DirectCreate)
+	return intersectFields(intersectFields(call.service.spec(key).DirectCreate, issued.DirectCreate), readFieldKeys(fields))
 }
 
 func (call *mcpCall) createCommandTool(ctx context.Context) bool {

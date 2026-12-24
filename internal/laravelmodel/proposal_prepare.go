@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -14,9 +15,21 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-func (p *proposalPlan[T]) decode(op resource.Operation, values map[string]any) (db.Values, error) {
-	fields := p.fields[op]
-	if len(values) == 0 || op == resource.Create && len(values) != len(fields) {
+func (p *proposalPlan[T]) fieldPolicyFor(ctx context.Context, op resource.Operation, original *T) (resolvedFieldPolicy, error) {
+	if op == resource.Update && original != nil {
+		return p.store.effectiveFieldPolicy(ctx, original)
+	}
+	return p.store.schemaFieldPolicy(ctx)
+}
+
+func (p *proposalPlan[T]) decodeFor(
+	op resource.Operation, values map[string]any, fp resolvedFieldPolicy,
+) (db.Values, error) {
+	fields := p.allowedFieldsFor(op, fp)
+	if len(fields) == 0 {
+		return nil, resource.ErrForbidden
+	}
+	if len(values) == 0 {
 		return nil, resource.ErrInvalidQuery
 	}
 	typed := make(map[string]any, len(values))
@@ -42,9 +55,19 @@ func (p *proposalPlan[T]) decode(op resource.Operation, values map[string]any) (
 		typed[key] = raw
 	}
 	if len(typed) != len(values) {
+		for key := range values {
+			if _, ok := typed[key]; !ok && slices.ContainsFunc(p.fields[op], func(f proposalField) bool {
+				return f.field.Key == key
+			}) {
+				return nil, resource.ErrForbidden
+			}
+		}
 		return nil, resource.ErrInvalidQuery
 	}
-	return validateValues(p.store.fields, op, typed, binding.decodeValue)
+	if op == resource.Create && len(typed) != len(fields) {
+		return nil, resource.ErrInvalidQuery
+	}
+	return validateValuesFor(p.store.fields, op, typed, binding.decodeValue, fp)
 }
 
 func proposalScalar(v reflect.Value) any {
@@ -154,11 +177,15 @@ func (p *proposalPlan[T]) Prepare(
 	if err != nil {
 		return ProposalCandidate{}, err
 	}
-	decoded, err := p.decode(op, values)
+	fp, err := p.fieldPolicyFor(ctx, op, &original)
 	if err != nil {
 		return ProposalCandidate{}, err
 	}
-	c, _, err := p.preview(ctx, original, op, id, decoded, false)
+	decoded, err := p.decodeFor(op, values, fp)
+	if err != nil {
+		return ProposalCandidate{}, err
+	}
+	c, _, err := p.preview(withResolvedFieldPolicy(ctx, fp), original, op, id, decoded, false)
 	return c, err
 }
 
@@ -217,6 +244,10 @@ func (p *proposalPlan[T]) Review(ctx context.Context, c ProposalCandidate, appli
 	if err != nil {
 		return "", err
 	}
+	fp, err := p.fieldPolicyFor(ctx, c.Operation, &original)
+	if err != nil {
+		return "", err
+	}
 	if c.Operation == resource.Update && len(c.Changes) == 0 {
 		scope, err := p.store.historyScope(ctx, original)
 		if err != nil {
@@ -225,9 +256,9 @@ func (p *proposalPlan[T]) Review(ctx context.Context, c ProposalCandidate, appli
 		if scope != c.Scope {
 			return "", resource.ErrNotFound
 		}
-		return p.rowTitle(original), nil
+		return p.rowTitleFor(original, fp), nil
 	}
-	decoded, err := p.decode(c.Operation, c.values())
+	decoded, err := p.decodeFor(c.Operation, c.values(), fp)
 	if err != nil {
 		return "", err
 	}
@@ -250,5 +281,5 @@ func (p *proposalPlan[T]) Review(ctx context.Context, c ProposalCandidate, appli
 	if scope != c.Scope {
 		return "", resource.ErrNotFound
 	}
-	return p.rowTitle(original), nil
+	return p.rowTitleFor(original, fp), nil
 }

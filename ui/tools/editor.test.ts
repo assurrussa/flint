@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -8,6 +9,8 @@ import { createEditor, editorMessage, formBreadcrumbs, formFields } from '../src
 const resource: FormProps['resource'] = {
   key: 'categories', title: 'Categories', url: '/admin/categories', fields: [], canCreate: true,
 }
+
+await ensureLocale('ru')
 
 test('only a mounted draft guards reload and Inertia navigation, including files and restored uploads', t => {
   const tab = new EventTarget()

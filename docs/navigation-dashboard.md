@@ -28,7 +28,7 @@ func Catalog(products flint.Resource[Product], policy flint.ModelOptions[Product
     return flint.Module{
         ID: group,
         Navigation: []flint.Navigation{flint.MenuGroup(group, "Catalog")},
-        Resources: []flint.Registration{flint.Model(products, policy)},
+        Resources: []flint.Registration{flint.Model(products.WithOptions(policy))},
     }
 }
 ```
@@ -150,13 +150,13 @@ Paths and external URLs are invalid. `Create(resourceKey, label)` also checks
 create permission and opens the ordinary form. Unavailable shortcuts disappear
 individually. A group with no remaining actions disappears as well.
 
-`Count()` calls `flint.From(r).CountRecords(r, key)`. This read requires a
+`Count()` calls `flint.From(r).Records().Count(r, key)`. This read requires a
 verified principal. Use `Config.Authorize` for shared admission or
 let built-in Access handle admission. The query applies the resource's
 list permission, host scope and access grants, excluding records in the trash.
 It counts the default unfiltered list without loading rows or relationships.
 The result is exact with counted, simple and cursor pagination. Define
-visibility with predicates in `ModelOptions.Scope`. Leave `Limit` and `Offset`
+visibility with predicates in `flint.Resource[T].Scope`. Leave `Limit` and `Offset`
 to pagination so the count and the list cover the same records.
 
 For custom metrics and filtered aggregates, pass
@@ -191,16 +191,6 @@ for your account. Keep widget keys stable when adjusting the defaults.
 The chart and the four most recent orders (by descending ID) require
 permission to list all orders. Both read active orders on the catalog
 connection. Moving a shortcut never changes permission to use it.
-
-<details lang="ru">
-<summary>Как настроить главную страницу для приёма и обработки заказов</summary>
-
-Если вы принимаете заказы с телефона, оставьте быстрые действия над
-диаграммой. Если разбираете черновики, переместите «Заказы по статусам»
-выше и сохраните раскладку. Нажмите на статус, чтобы открыть список с
-нужным фильтром. У других сотрудников порядок карточек останется прежним.
-
-</details>
 
 Use named fields for `flint.WidgetItem` literals. The optional `Details`
 map localizes `Detail` just as `Labels` localizes `Label`. Both clients

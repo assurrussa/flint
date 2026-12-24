@@ -151,13 +151,13 @@ func openStarterBrowser(t *testing.T, options laravel.Options, panel ...*flint.P
 	}
 	t.Cleanup(func() { _ = app.Close() })
 	if len(panel) > 0 {
-		if err := panel[0].StartAccess(app.Context(t.Context())); err != nil {
+		if err := panel[0].Access().Start(app.Context(t.Context())); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(panel[0].StopAccess)
+		t.Cleanup(panel[0].Access().Stop)
 		deadline, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
-		if err := panel[0].WaitAccessReady(deadline); err != nil {
+		if err := panel[0].Access().WaitReady(deadline); err != nil {
 			t.Fatalf("no access snapshot at startup: %v", err)
 		}
 	}

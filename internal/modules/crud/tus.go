@@ -46,13 +46,19 @@ func (h resourceHandler) uploadTarget(id, field string) resource.UploadTarget {
 	return resource.UploadTarget{Resource: strings.TrimPrefix(h.base, "/"), RecordID: id, Field: field}
 }
 
-func (h resourceHandler) putTusProps(r *web.Request, props inertia.Props, id string) error {
+func (h resourceHandler) putTusProps(r *web.Request, props inertia.Props, id string, definition resource.Descriptor) error {
 	if !h.hasTUS {
 		return nil
 	}
+	updatable := make(map[string]bool, len(definition.Fields))
+	for _, f := range definition.Fields {
+		if f.Update {
+			updatable[f.Key] = true
+		}
+	}
 	options := make(map[string]tusOptions)
 	for _, field := range h.fileFields {
-		if field.Upload.Mode != resource.TUS {
+		if field.Upload.Mode != resource.TUS || !updatable[field.Key] {
 			continue
 		}
 		uploadTarget := h.uploadTarget(id, field.Key)
@@ -157,6 +163,8 @@ func (h resourceHandler) resolveReceipts(
 	}
 	mutation.StoredFiles = make(map[string]string, len(mutation.Uploads))
 	mutation.ProcessFiles = make(map[string]bool, len(mutation.Uploads))
+	scoped, hasPolicy := h.fieldScoped()
+	hasPolicy = hasPolicy && scoped.HasFieldPolicy()
 	for key, receipt := range mutation.Uploads {
 		if _, duplicate := mutation.Values[key]; duplicate {
 			return zero, h.resourceError(r, &resource.ValidationError{Fields: map[string]string{key: "Send one value for this field."}})
@@ -164,6 +172,11 @@ func (h resourceHandler) resolveReceipts(
 		settings := h.tusField(key)
 		if settings == nil {
 			return zero, h.resourceError(r, uploadReceiptFailure("_form"))
+		}
+		if hasPolicy {
+			if err := scoped.AuthorizeFieldAccess(r, record.ID, key, resource.Update); err != nil {
+				return zero, h.resourceError(r, err)
+			}
 		}
 		stored, err := resolveCompletedFile(r, settings, h.uploadTarget(record.ID, key), receipt)
 		if err != nil {
@@ -192,6 +205,11 @@ func (h resourceHandler) tusStatus(r *web.Request) *web.Response {
 	record, err := h.resource.Form(r, r.PathValue("id"), resource.Update)
 	if err != nil {
 		return h.resourceError(r, err)
+	}
+	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+		if err := scoped.AuthorizeFieldAccess(r, record.ID, field, resource.Update); err != nil {
+			return h.resourceError(r, err)
+		}
 	}
 	input, invalid := panelweb.ReadJSON[struct {
 		Receipt string `json:"receipt"`

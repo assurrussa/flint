@@ -42,15 +42,6 @@ supported access mutations. With a custom `Access.Source`, the host supplies
 grants and owner status for `flint-admin` identities through that source.
 [Access policies](access.md)
 
-<details lang="ru">
-<summary>Как создать первого владельца с независимым входом</summary>
-
-Включите `flint.IndependentAuth()` и выполните миграции. Создайте первого владельца
-командой `go run . flint:admin:create owner@example.test`. Введите пароль в терминале и
-откройте `/admin/login`. Если сотрудники уже входят через сайт, используйте его сессию.
-
-</details>
-
 ## Protect and recover an account
 
 Choose the second-factor policy for panel accounts, then decide how a
@@ -115,9 +106,9 @@ that mailbox.
 In required mode, password verification creates a five-minute pending
 session. This session can enroll or prove a factor but has no administrator
 authority. Successful verification issues a new administrator session. For
-a realtime channel, use `Panel.IndependentSessionMiddleware` under
-`/admin`, then bind `IndependentRealtimeIdentity` and
-`ReadIndependentRealtimeSession` to the realtime adapter. Preserve the
+a realtime channel, use `Panel.Auth().SessionMiddleware` under
+`/admin`, then bind `Auth().RealtimeIdentity` and
+`Auth().ReadRealtimeSession` to the realtime adapter. Preserve the
 session expiry and observation times. The realtime module's existing
 access and lease policies still apply.
 
@@ -146,15 +137,6 @@ If all factors are lost, set an account-specific recovery token and open
 TOTP has been confirmed. At commit Flint revokes the old factors and sessions
 and permanently consumes that token. Keep the newly issued recovery codes.
 
-<details lang="ru">
-<summary>Как потребовать второй фактор при входе в админку</summary>
-
-В конфигурации `flint.IndependentAuth` установите `Security.MFA` в `flint.MFARequired`.
-Введите верный пароль. Пока сотрудник не подтвердит TOTP или другой разрешённый фактор,
-закрытая страница должна оставаться недоступной.
-
-</details>
-
 ## Profile, brand and saved sign-in
 
 Independent administrators can edit their display name in Profile. Account
@@ -170,17 +152,21 @@ uses the verified session principal and accepts no account ID from the form.
 
 ```go
 editor := &flint.ProfileEditor{
-    Fields: []flint.ProfileField{
-        {Key: "patronymic", Label: "Patronymic", Labels: map[string]string{"ru": "Отчество"}},
-        {Key: "job_title", Label: "Job title", Required: true},
-    },
+    Fields: flint.ProfileFieldsFromForm(
+        form.Text("patronymic", "Patronymic"),
+        form.Text("job_title", "Job title").Hint("Shown in internal directory."),
+    ),
     Load: loadDetails, Validate: validateDetails, Save: saveDetails,
 }
-panel := flint.New(flint.Config{},
+panel := flint.New(flint.Config{ClientFS: flintreact.FS()},
     flint.IndependentAuth(flint.IndependentAuthConfig{Profile: editor}),
     flint.Settings(),
 )
 ```
+
+`flint.ProfileFieldsFromForm(...)` and `flint.ProfileSectionFromForm(...)` reuse
+the standard `form.*` fluent builders directly; explicit `[]flint.ProfileField`
+structs (including per-locale `Labels`) remain supported as well.
 
 For independent accounts Flint prepends the display name. It keeps an
 unset name empty even when the menu displays the email as a fallback.
@@ -259,11 +245,11 @@ Apply migrations before serving. With independent authentication,
 worker for the HTTP server. A host that calls `app.Serve` directly can wrap it
 in [`panel.RunServerRuntime`](modules.md#optional-server-services) for the same
 lifecycle. Both paths wait for the worker on shutdown. Use
-`panel.AuthMailReady()` in readiness when mail is enabled.
+`panel.Auth().MailReady()` in readiness when mail is enabled.
 
 Only a host that owns each service individually needs to call
-`panel.ReadyAdminSSO(app.Context(ctx))` at startup and run one of
-`panel.RunAuthMail` (with a transport) or `panel.RunAuthMailCleanup` (without
+`panel.Auth().ReadySSO(app.Context(ctx))` at startup and run one of
+`panel.Auth().RunMail` (with a transport) or `panel.Auth().RunMailCleanup` (without
 one). Pass the server's Laravel context, cancel it on shutdown and wait for
 the worker before closing the app. Skip these manual steps with either
 managed path above.
@@ -280,8 +266,13 @@ Cleanup resumes when the application restarts. Backups and
 prior database log records follow the database's retention policy. Operations
 requiring email are unavailable while mail is disabled.
 
-Pass `authmail.Laravel("resend")` or `authmail.Laravel("ses")` to
-`flint.AdminSecurityConfig.Mail`. When `RunAuthMail` starts, Flint uses
+Pass `authmail.Laravel("resend")`, `authmail.Laravel("ses")`,
+`authmail.FromConfig(smtpTransport)` (binding `MAIL_FROM_ADDRESS` /
+`MAIL_FROM_NAME` from Laravel config to an explicit non-logging `mail.Transport`,
+such as SMTP or local Mailpit), or `authmail.Transport(from, smtpTransport)`
+(explicit sender address + non-logging `mail.Transport`) to
+`flint.AdminSecurityConfig.Mail`. Logging transports (`mail.LogTransport`) are
+rejected so secret codes never reach application logs. When `Auth().RunMail` starts, Flint uses
 the application's Laravel configuration to prepare the built-in transport
 and sender address. It bypasses the mailer registry, so a host override
 under the same name cannot redirect codes into a log. The worker reuses
@@ -295,7 +286,7 @@ SES can use the standard AWS credential chain. Restart the application
 with the new configuration after changing sender settings. To supply
 a custom sender, pass a ready `flint.AuthMailSender` directly.
 
-For NotifyHub, configure `authmail.NotifyHub` with a gateway accepting
+For NotifyHub, configure `notifyhub.AuthMail` from `github.com/assurrussa/flint/integrations/notifyhub` with a gateway accepting
 `POST /v1/notifications`. Set `NOTIFYHUB_URL` to the gateway origin or its
 deployment prefix, such as `https://notify.example/prefix`. Flint appends the
 endpoint path. Flint gives security messages that contain secrets
@@ -315,7 +306,7 @@ independent administrator accounts.
 
 Flint renders security emails with Laravel Go Mail before it commits the encrypted
 outbox entry. Rendering does not send or queue a Laravel email. Choosing
-`authmail.NotifyHub`, `authmail.Laravel("resend")`, or
+`notifyhub.AuthMail`, `authmail.Laravel("resend")`, or
 `authmail.Laravel("ses")` changes delivery, not the template or auth flow.
 NotifyHub needs its own sender and project credentials, not `MAIL_FROM_ADDRESS`.
 Never use the general-purpose log mailer for real one-time codes.
@@ -410,7 +401,7 @@ options.SocialProviders["company"] = social.OAuth2{
     Scopes: []string{"openid", "profile"},
     User: social.UserInfo(authority + "/userinfo"),
 }
-accounts.SocialProviders = &flint.SocialProviders{
+accounts.SocialProviders = []flint.SocialProvider{
     {Driver: "company", Label: "Company", Client: client, Source: authority},
 }
 ```
@@ -452,30 +443,27 @@ Finish sign-in at the provider. Subsequent sign-ins resolve the exact issuer
 and subject to the same administrator and check the current local permissions.
 Matching an email address never creates a link or an administrator.
 
-Use `IndependentAuthConfig.SSO` for a single adapter at the original callback.
-To offer more than one sign-in method, configure `SSOProviders`. The
-[installation guide](installation.md#install-the-go-module) includes a revision
-with the `oidc` adapter. Check which version your application uses.
+Configure one or more sign-in providers in `IndependentAuthConfig.Providers`.
+The [optional integrations guide](integrations.md#install-matching-versions)
+lists the separate `integrations/oidc` and `integrations/authhub` adapters.
+Check which provider type your application uses.
 
 ```sh
 go list -m github.com/assurrussa/flint
-go doc github.com/assurrussa/flint.SSOProviders
+go doc github.com/assurrussa/flint.SSOProvider
 ```
 
-If the type is missing, keep your single adapter until you upgrade. To add
-a work login, [prepare existing links](#upgrade-existing-sso-links), import
-`github.com/assurrussa/flint/oidc` and pass your current settings with
-`SSO` populated. This keeps the original adapter, MFA, mail and recovery
-settings. Supply the confidential client settings from your application.
+To add a work login, [prepare existing links](#upgrade-existing-sso-links),
+import `github.com/assurrussa/flint/integrations/oidc`, construct `oidc.New(work)`
+with your confidential client settings, and append it to `accounts.Providers`.
+This keeps the original adapter, MFA, mail and recovery settings.
 
-<!-- source: admin_sso_providers_test.go | func addWorkLogin -->
+<!-- source: e2etest/admin_sso_providers_test.go | func addWorkLogin -->
 ```go
-func addWorkLogin(accounts flint.IndependentAuthConfig, work oidc.Config) flint.IndependentAuthConfig {
-    accounts.Providers = &flint.SSOProviders{
-        {Key: "default", Label: "Personal", Adapter: accounts.SSO},
-        {Key: "work", Label: "Work account", Adapter: oidc.New(work)},
-    }
-    accounts.SSO = nil
+func addWorkLogin(accounts flint.IndependentAuthConfig, work flint.AdminSSO) flint.IndependentAuthConfig {
+    accounts.Providers = append(slices.Clone(accounts.Providers),
+        flint.SSOProvider{Key: "work", Label: "Work account", Adapter: work},
+    )
     return accounts
 }
 ```
@@ -536,11 +524,18 @@ migrations and network access. Invalid configuration fails registration.
 1. Verify an independent owner can sign in locally. Stop old writers,
    including workers, and take a consistent database backup. Record each
    linked account, issuer and subject for comparison in a protected location.
-2. Keep `SSO` in place or give the original adapter the key `default`. Keep
-   the callback registered at `panel.AdminSSOCallbackPath()`. Use named
-   fields in Go configuration literals. Replace a positional
-   `IndependentAuthConfig{security, adapter, false, "", nil}` with
-   `IndependentAuthConfig{Security: security, SSO: adapter}`.
+2. Give the original adapter the key `default` inside `Providers`. Keep
+   the callback registered at `panel.Auth().SSOCallbackPath()`. Use named
+   fields in Go configuration literals:
+
+   ```go
+   accounts := flint.IndependentAuthConfig{
+       Security: security,
+       Providers: []flint.SSOProvider{
+           {Key: "default", Label: "Single sign-on", Adapter: adapter},
+       },
+   }
+   ```
 3. Run `go run . migrate`. Flint creates the destination tables in one
    migration, then copies and checks every identity before removing the
    old table. On MySQL a schema change commits separately. If migration
@@ -563,7 +558,7 @@ An old binary cannot represent several identities per administrator.
 AuthHub is one optional adapter. The HTTP startup check runs before the
 panel reports readiness. PostgreSQL, MySQL and file-backed SQLite are
 supported. Allow at least two database connections when setting a pool
-limit. Register the application origin and `panel.AdminSSOCallbackPath()`
+limit. Register the application origin and `panel.Auth().SSOCallbackPath()`
 with the issuer. The default is `https://<flint-host>/admin/auth/sso/callback`.
 Sign in locally and link an AuthHub account in **Account**.
 Panel access continues to depend on that exact issuer and subject. When
@@ -616,6 +611,9 @@ cookies and proofs out of that warning. The SDK reports several conditions as
 a failed storage operation or a provider outage. Check the writer database
 and provider availability if fresh logins also fail.
 
+<details>
+<summary>Security &amp; transport invariants: AuthHub token rotation and browser verification</summary>
+
 The [AuthHub client](https://github.com/assurrussa/gossoclient/tree/v0.7.0)
 claims a refresh token before contacting the issuer. An interruption between
 that claim and the final write can leave `refresh_state=claimed`. Discovery
@@ -628,21 +626,12 @@ exit or a failed commit can still interrupt rotation. Never reset a claim to
 
 Run `make test-sso` with the Starter browser dependencies and Chromium
 installed. This runs React and Vue against disposable SQLite databases, the
-standard AuthHub adapter and a local HTTPS OIDC issuer. The issuer signs
-a one-minute ID token for a one-hour session. After 30 seconds in the editor
-the test verifies real token rotation, a concurrent submission, stale CSRF,
-a section conflict, permission revocation and sign-in as another administrator.
-It disables inbox polling to make the save trigger renewal. It checks
-the persisted revision, audit actor and version count. A second case cancels
-the incoming request during rotation and verifies the next request succeeds.
-A third interrupts the SDK's SQLite commit after rotation and checks that repeated
-visits stay blocked until explicit sign-in. No external
-AuthHub tenant or credentials are required. A separate browser test runs
-both adapters at `/office`, links two identities from Account, signs in
-through each, then removes one link and verifies the remaining login.
-Another starts with OIDC discovery offline and interrupts a token exchange
-after setup. Both failures show the affected provider and let the user
-return to sign-in, choose a working method and reach the original page.
+standard AuthHub adapter and a local HTTPS OIDC issuer, verifying live token
+rotation, concurrent submission, stale CSRF, section conflict, permission
+revocation, multi-provider link/unlink, and discovery outage recovery without
+external credentials.
+
+</details>
 
 Flint keeps security audit events and logs a shared operation ID. Audit and
 delivery records are stored in the installation database. Apply your own

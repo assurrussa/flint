@@ -82,6 +82,9 @@ func TestInlineAttachmentRollsBackAndReplaysOnce(t *testing.T) {
 }
 
 func TestConcurrentInlineClaimKeepsCommittedLinkAtExpiry(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	dsn := "sqlite:" + filepath.Join(t.TempDir(), "inline.sqlite")
 	open := func() context.Context {
 		writer, err := db.Open(db.Config{URL: dsn}, sqlite.Driver)

@@ -6,21 +6,22 @@ import (
 	"errors"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/mcp"
 )
 
 // Config supplies the host's optional scope binding.
-type Config = flint.MCPConfig
+type Config = mcp.Config
 
 // ResourceSpec describes explicit reads and proposals. Its methods return copies,
 // so a base declaration can safely be reused.
 type ResourceSpec struct {
-	spec    flint.MCPResource
+	spec    mcp.Resource
 	invalid bool
 }
 
 // Resource selects an installed model by its registered key.
 func Resource(key string) ResourceSpec {
-	return ResourceSpec{spec: flint.MCPResource{Key: key}}
+	return ResourceSpec{spec: mcp.Resource{Key: key}}
 }
 
 // List enables listing the selected index fields.
@@ -110,11 +111,11 @@ func (r ResourceSpec) PageSize(size int) ResourceSpec {
 // New registers personal key management and the flint:mcp stdio command.
 func New(cfg Config, resources ...ResourceSpec) flint.Module {
 	specs, err := declarations(resources)
-	return flint.MCPModule(cfg, command{invalid: err}, specs...)
+	return mcp.Module(cfg, command{invalid: err}, specs...)
 }
 
-func declarations(resources []ResourceSpec) ([]flint.MCPResource, error) {
-	specs := make([]flint.MCPResource, len(resources))
+func declarations(resources []ResourceSpec) ([]mcp.Resource, error) {
+	specs := make([]mcp.Resource, len(resources))
 	var err error
 	for i, r := range resources {
 		if r.invalid {

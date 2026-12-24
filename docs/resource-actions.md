@@ -13,29 +13,38 @@ rebuild it with the updated Flint SDK.
 ## Add an action
 
 Use a model with an integer revision column and the native Laravel Go
-writer. In this example the application has already supplied `Scope` and
-`Authorize` on `options`, along with a `canPublish` policy that accepts
+writer. In this example the application supplies `Scope` and
+`Authorize` on `res`, along with a `canPublish` policy that accepts
 `(context.Context, Article)` and returns an error.
 
 ```go
-definition.Concurrency = flint.Concurrency{RevisionColumn: "revision"}
-definition.Fields = append(definition.Fields, fields.Text("status", "Status"))
-options.RecordActions = []flint.RecordAction[Article]{
-    flint.Action[Article]("publish", "Publish").
-        Icon("check").Confirm("Publish the selected articles?").
-        Authorize(canPublish).
-        Available(func(_ context.Context, article Article) string {
-            if article.Status != "draft" {
-                return "Only drafts can be published."
-            }
-            return ""
-        }).
-        Writes("status").AllowBulk().
-        Handle(func(context.Context, Article) (map[string]any, error) {
-            return map[string]any{"status": "published"}, nil
-        }),
+res := flint.Resource[Article]{
+    Key:         "articles",
+    Title:       "Articles",
+    Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+    Fields: []flint.Field{
+        fields.Text("title", "Title", fields.Editable()),
+        fields.Text("status", "Status"),
+    },
+    Scope:     scopeArticles,
+    Authorize: authorizeArticles,
+    Actions: []flint.RecordAction[Article]{
+        flint.Action[Article]("publish", "Publish").
+            Icon("check").Confirm("Publish the selected articles?").
+            Authorize(canPublish).
+            Available(func(_ context.Context, article Article) string {
+                if article.Status != "draft" {
+                    return "Only drafts can be published."
+                }
+                return ""
+            }).
+            Writes("status").AllowBulk().
+            Handle(func(context.Context, Article) (map[string]any, error) {
+                return map[string]any{"status": "published"}, nil
+            }),
+    },
 }
-articles := flint.Model(definition, options)
+articles := flint.Model(res)
 ```
 
 `Writes` lists **public field keys** the handler may change. Here the status
@@ -50,7 +59,7 @@ and any action inputs. The handler computes the changes on the server.
 - `Available` returns a public reason to disable an authorized action.
   Return an empty string to enable it. Keep this check inexpensive. It runs
   when rendering the list and again under the write lock.
-- Set `ModelOptions.AuthorizeEdit` to further restrict ordinary updates
+- Set `flint.Resource[T].AuthorizeEdit` to further restrict ordinary updates
   and existing row or bulk updates. This lets staff process a confirmed
   order while keeping the order editor locked. Check deletion separately
   in the resource's `Authorize` policy.
@@ -59,15 +68,6 @@ Use `fields.Badges` to display a translated state with a tone. See the
 [text statuses on orders](../examples/starter/bootstrap/orders.go) and
 [boolean values on categories](datagrid.md#filter-a-boolean-field).
 Unrecognized text values appear as plain text.
-
-<details lang="ru">
-<summary>Как добавить публикацию одной записи</summary>
-
-В `RecordActions` добавьте `flint.Action[Article]("publish", "Опубликовать")`. На сервере
-проверьте право, состояние статьи и её ревизию. Оставьте массовую публикацию выключенной,
-если команда должна работать с одной записью.
-
-</details>
 
 ### Keep one command in the row
 
@@ -116,15 +116,64 @@ cancel := flint.FormAction[Order, CancelInput]("cancel", "Cancel order").
         }
         return patch, nil
     })
-options.RecordActions = append(options.RecordActions, cancel)
+res.Actions = append(res.Actions, cancel)
 ```
 
-Use text, textarea, integer, Boolean, static select and multiselect controls.
+Use text, textarea, integer, decimal, float, date, datetime, color, Boolean,
+tags, key-value, JSON repeater, static select, multiselect, async choice
+(`.ChoiceLoader(field, fn)` on the action builder) and inline file
+(`fields.ActionFile(key, label, maxBytes, mediaTypes, options...)` decoded
+into `flint.ActionFileValue`) controls in action modals.
 The same [conditional rules](resource-forms.md) run on the client and the
 server. Hidden or inactive input is omitted and rejected if submitted
 directly. A handler can return a `*resource.ValidationError` keyed by input
 or `_form`. Use `flint.ActionLocale(ctx)` in the handler to localize domain
 errors. A validation failure keeps the dialog and entered values open.
+
+## Side-effect actions (`.Effect`)
+
+When an action sends email, generates a PDF download, redirects to another
+panel screen, or queues background work without mutating scalar columns of the
+model, declare it with `flint.EffectAction[T]` or `flint.FormEffectAction[T, Input]`
+(or chain `.Effect(...)` on an action builder):
+
+```go
+type SendReceiptInput struct {
+    Recipient string
+    DueDate   string
+}
+
+sendReceipt := flint.FormEffectAction[Order, SendReceiptInput]("send-receipt", "Send receipt").
+    Authorize(canSendReceipt).
+    Fields(
+        fields.Text("recipient", "Recipient email", fields.Required()),
+        fields.Date("due_date", "Due date"),
+    ).
+    Effect(func(ctx context.Context, order Order, in SendReceiptInput) (flint.ActionEffect, error) {
+        pdf, err := invoices.RenderPDF(ctx, order, in.DueDate)
+        if err != nil {
+            return flint.ActionEffect{}, err
+        }
+        return flint.ActionEffect{
+            Download: &flint.ActionDownload{
+                Filename:    fmt.Sprintf("order-%d.pdf", order.ID),
+                ContentType: "application/pdf",
+                Data:        pdf,
+            },
+        }, nil
+    })
+```
+
+`flint.ActionEffect` supports four explicit, browser-safe results: `Notice`
+(toast notification), `RedirectURL` (validated local panel/host path only),
+`Download` (inline bytes or safe download URL), and `OperationID` (queued
+background job ID). Security invariants for `.Effect(...)`:
+
+- **Blocked in `RolePreview`:** effect actions are omitted from read-only
+  role preview descriptors and rejected with HTTP 403 on direct POST.
+- **Dry-run isolation in MCP:** effect actions carry `SideEffectOnly: true`;
+  MCP never invokes the effect callback during proposal preview and executes it
+  only after explicit human approval under a fresh revision check.
 
 Localize actions with `Labels`, prompts with `ConfirmLabels`, state reasons
 with `DisabledLabels` and static options with `ChoiceLabels`. The
@@ -157,7 +206,7 @@ Register `Action` or `FormAction` on the resource once. On each page load and
 refresh, pass the displayed IDs and revisions to `flint.DescribeAction`. Here
 `loadVisibleTickets` applies the host's filters and returns the visible rows
 with their corresponding `[]resource.RevisionedID`. The [working example](../examples/starter/web/testdata/consumer/action_desks.go)
-uses `flint.From(r).ListRecords` to load the page.
+uses `flint.From(r).Records().List` to load the page.
 
 ```go
 func ticketDeskData(r *web.Request) (any, error) {
@@ -257,12 +306,12 @@ actions. Authorization runs independently.
 
 ```go
 func publish(ctx context.Context, panel *flint.Panel, id, revision string) (resource.ActionOutcome, error) {
-    return panel.ExecuteRecordAction(ctx, "articles", id, "publish",
+    return panel.Records().RunAction(ctx, "articles", id, "publish",
         resource.ActionCommand{Revision: revision, Confirmed: true})
 }
 
 func cancelDuplicates(ctx context.Context, panel *flint.Panel, records []resource.RevisionedID) (resource.ActionOutcome, error) {
-    return panel.ExecuteBulkRecordAction(ctx, "demo-orders", "cancel",
+    return panel.Records().RunBulkAction(ctx, "demo-orders", "cancel",
         resource.BulkActionCommand{
             Records:   records,
             Values:    map[string]any{"reason": "other", "comment": "Duplicate orders"},
@@ -292,8 +341,7 @@ Actions can write direct scalar fields. The compiler rejects custom update
 writers, ambiguous aliases, service columns, relationship bindings,
 uploads and fields involved in conditional or reactive computation.
 Use [reactive forms](reactive-forms.md) to edit dependent values and
-repeaters. Existing `resource.Action[T]`, `BulkUpdates` and
-`RunRecordAction` remain available. Each action key must be unique within
+repeaters. Existing `BulkUpdates` remain available. Each action key must be unique within
 the resource.
 
 From the repository root, run `make test-browser-actions` for the
@@ -301,7 +349,7 @@ From the repository root, run `make test-browser-actions` for the
 
 ## Add an action to the list heading
 
-Use `ModelOptions.TitleAction` for a local link or an explanation next to
+Use `flint.Resource[T].TitleAction` for a local link or an explanation next to
 the list title. Flint evaluates the callback after authorizing the list and
 validating its query. It does not run in role preview, during export or when
 a Go caller reads rows. The callback must check access to any custom
@@ -311,7 +359,7 @@ For resources with soft deletion, use `list.Trashed` to distinguish the
 trash view. Flint omits the reserved `deleted` key from both filter maps.
 
 ```go
-options.TitleAction = func(ctx context.Context, list resource.ListContext) (resource.ListTitleAction, error) {
+res.TitleAction = func(ctx context.Context, list resource.ListContext) (resource.ListTitleAction, error) {
     if list.CreateURL == "" || list.Filters["post"] == "" {
         return resource.ListTitleAction{}, nil
     }

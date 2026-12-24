@@ -8,7 +8,7 @@ For a reusable module, follow [Catalog from a Laravel model to two installed
 clients](catalog-package.md). Both applications load one versioned Go
 module and the same UI package.
 
-Use the same [SDK controls](ux-upgrade.md#use-the-shared-controls) for forms, status badges, keyboard shortcuts and icon buttons as the built-in clients.
+Use the same [SDK controls](components.md) for forms, status badges, keyboard shortcuts and icon buttons as the built-in clients.
 
 ## Check the deployed client
 
@@ -63,11 +63,23 @@ pages register `<module ID>.view`, such as `app.insights.view`. RBAC widgets
 register `app.widget.<key>.view`. Changing a widget's `--key` also changes
 its permission. The generator prints the exact key.
 
-New clients discover `pages/Insights.tsx` or `pages/Insights.vue` through
-`pagesDir: './pages'`. Add `'app.widget.stats': './widgets/StatsWidget.tsx'`
-to the React `slots` map in `flintBuild`, or use `./widgets/StatsWidget.vue`
-for Vue. Run `npm ci && npm run typecheck:extensions && npm run build` in
-each client, then point the panel at that client's `dist`.
+New workspaces scaffolded with `flint:install --ui` enable zero-config
+auto-discovery in `vite.config.ts`:
+
+- `pagesDir: './pages'` maps `pages/Insights.tsx` (or `.vue`) to `Insights`
+- `fieldsDir: './fields'` maps `fields/StockCodeField.tsx` to `app.field.stock-code`
+- `widgetsDir: './widgets'` maps `widgets/StatsWidget.tsx` to `app.widget.stats`
+- `cellsDir: './cells'` maps `cells/StatusCell.tsx` to `app.cell.status` (used with `fields.DisplayComponent` or `fields.IndexComponent`)
+
+You can still supply explicit `pages`, `fields`, `cells` or `slots` maps when
+you need custom IDs or paths. Run `npm install && npm run typecheck:extensions && npm run build`
+in each client, then point the panel at that client's `dist` (or use
+`npm run dev` with `Config.Vite` in `APP_ENV=local`).
+
+To register custom SVG icons alongside the built-in set, call
+`registerIcons({ invoice: { viewBox: '0 0 24 24', paths: ['M6 3h9l4 4v14H6z'] } })`
+in your client entry point (or pass validated `flint.IconSpec` path definitions via
+`Config.Icons` on the Go side so React and Vue share the exact same icons).
 
 Omit `--client` to use the configured client or select `react` or `vue`.
 With `--client both`, each command writes one Go file and both components.
@@ -80,10 +92,10 @@ A later write failure restores replaced files and removes new files.
 
 From the root of a Laravel Go host with Flint registered, prepare the
 client and generate the field before adding it to a resource. For an
-existing custom client, [refresh its SDK](upgrade-from-177.md#react-and-vue-clients).
+existing custom client, [refresh its SDK](upgrading.md#refresh-an-existing-custom-client).
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint-ui -client vue
+go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=vue
 go run . flint:make:field StockCode --client vue
 ```
 
@@ -104,18 +116,22 @@ With a custom `--ui-dir`, this mode writes to `react/` and `vue/` beneath
 that directory. The generator checks all destinations before writing.
 Failing to write the last editor also rolls back the first editor.
 
-Add the component ID to `fields` in `flint-ui/vue/vite.config.ts`.
-Keep existing fields, pages and slots.
+If you use auto-discovery (`fieldsDir: './fields'`), `fields/StockCodeField.vue`
+is registered automatically as `app.field.stock-code`. To bind a custom ID or
+path explicitly, pass it in `flintBuild` inside `flint-ui/vue/vite.config.ts`:
 
 ```ts
 export default defineConfig(() => flintBuild('vue', {
   pagesDir: './pages',
+  fieldsDir: './fields',
+  widgetsDir: './widgets',
+  cellsDir: './cells',
   fields: { 'app.field.stock-code': './fields/StockCodeField.vue' },
 }))
 ```
 
 For React, use `flintBuild('react', ...)` and the `.tsx` file. Run
-`npm ci` and `npm run build` in the selected client directory.
+`npm install` and `npm run build` in the selected client directory.
 For local Vue development, set `Client: flint.Vue` and
 `ClientFS: os.DirFS("flint-ui/vue/dist")` in `flint.Config`. Use
 `flint.React` and `flint-ui/react/dist` for React. In production, supply
@@ -141,14 +157,14 @@ Then remove the unused client registration and rebuild.
 The [training resource](../examples/starter/web/testdata/consumer/training.go)
 declares a host model, a policy and two sections. Its
 [desk](../examples/starter/web/testdata/consumer/training_desk.go) loads
-the visible rows through `ListRecords`. Selecting one retrieves its two
+the visible rows through `Records().List`. Selecting one retrieves its two
 `SectionForm` values with a single `flint.EditSections` call. Each editor
 reuses the server's field declarations, has an independent snapshot and
 uses the saved record ID as its target. A 409 in one section leaves the
 other draft in place.
 
 The publication preview reads the current record through the update
-policy. Confirmation sends its snapshot to `UpdateRecord`. A competing
+policy. Confirmation sends its snapshot to `Records().Update`. A competing
 edit requires another preview. This example deliberately does not opt
 into automatic retries of an unknown publication result.
 
@@ -171,7 +187,7 @@ and data. The guest layout receives children only.
 
 ## Upgrade an existing client
 
-1. Upgrade the Go dependency and [refresh the SDK](upgrade-from-177.md#react-and-vue-clients)
+1. Upgrade the Go dependency and [refresh the SDK](upgrading.md#refresh-an-existing-custom-client)
    from that revision. Keep the application's Vite configuration and existing
    component IDs. Embedded clients update with the Go module. No database
    migration is required.

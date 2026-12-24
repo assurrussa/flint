@@ -9,15 +9,6 @@ The starter connects a list and two forms to four Laravel Go handlers.
 Both embedded clients include these screens. You can use them without a
 Resource, a CRUD module or a frontend build.
 
-<details lang="ru">
-<summary>Мои посты с обработчиками Laravel</summary>
-
-В русской версии примера откройте «Мои публикации». Автор видит только свои записи.
-Валидация и сохранение остаются в приложении. Метод `.Can(...)` задаёт разрешение
-для каждого маршрута, а приложение проверяет владельца записи перед изменением.
-
-</details>
-
 Start with [the routes and screens](../examples/starter/bootstrap/posts.go).
 The [posts package](../examples/starter/posts) owns the model, migration,
 requests, handlers and use cases. Its [HTTP tests](../examples/starter/posts/handlers_test.go)
@@ -238,15 +229,6 @@ Run `go test ./posts` from `examples/starter` to exercise the write handlers
 without Flint. The [browser tests](../examples/starter/web/tests/posts.spec.js)
 cover form errors, icons, draft handling, translations and trash in both
 embedded clients.
-
-<details lang="ru">
-<summary>Как восстановить пост из корзины</summary>
-
-Зарегистрируйте отдельный POST-маршрут `/{id}/restore`. При сборке строки корзины
-используйте `flint.To(r, restorePost, id).Action("restore", "Восстановить")`. Обработчик
-проверяет автора и версию записи, затем выполняет восстановление.
-
-</details>
 
 ## Translate the host screens
 

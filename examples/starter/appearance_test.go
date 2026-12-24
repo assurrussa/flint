@@ -38,33 +38,31 @@ type personalAppearance struct {
 }
 
 func TestAppearanceDatabaseMatrix(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) {
-			options := databaseOptions(t, dialect)
-			original := options
-			original.Packages = nil
-			legacy := laraveltest.New(t, original)
-			legacy.Command("migrate --force").AssertSuccessful()
-			key := time.Now().UnixNano()
-			category := seedPreexistingCategory(t, legacy, key)
+	t.Parallel()
+	options := databaseOptions(t)
+	original := options
+	original.Packages = nil
+	legacy := laraveltest.New(t, original)
+	legacy.Command("migrate --force").AssertSuccessful()
+	key := time.Now().UnixNano()
+	category := seedPreexistingCategory(t, legacy, key)
 
-			client := laraveltest.New(t, options)
-			client.Command("migrate --force").AssertSuccessful()
-			client.PostJSON(modeURL, map[string]string{"mode": "dark"}).AssertStatus(http.StatusUnauthorized)
-			owner := models.User{ID: key, Admin: true, Email: seeders.DemoEmail, TeamID: key}
-			editor := models.User{ID: key + 1, Admin: true, Email: "editor@example.test", TeamID: key}
-			project := exerciseProjectAppearance(t, client.ActingAs(&owner), client.ActingAs(&editor))
-			persisted := laraveltest.New(t, options)
-			persisted.Command("migrate --force").AssertSuccessful()
-			checkPersistedAppearance(t, persisted.ActingAs(&owner), persisted.ActingAs(&editor), project)
-			checkThemeOverrides(t, persisted.ActingAs(&owner), persisted.ActingAs(&editor))
-			persisted.ActingAs(&owner).Get(categoriesURL).AssertInertia("Flint/Resources/Index").AssertSee(category.Name)
-		})
-	}
+	client := laraveltest.New(t, options)
+	client.Command("migrate --force").AssertSuccessful()
+	client.PostJSON(modeURL, map[string]string{"mode": "dark"}).AssertStatus(http.StatusUnauthorized)
+	owner := models.User{ID: key, Admin: true, Email: seeders.DemoEmail, TeamID: key}
+	editor := models.User{ID: key + 1, Admin: true, Email: "editor@example.test", TeamID: key}
+	project := exerciseProjectAppearance(t, client.ActingAs(&owner), client.ActingAs(&editor))
+	persisted := laraveltest.New(t, options)
+	persisted.Command("migrate --force").AssertSuccessful()
+	checkPersistedAppearance(t, persisted.ActingAs(&owner), persisted.ActingAs(&editor), project)
+	checkThemeOverrides(t, persisted.ActingAs(&owner), persisted.ActingAs(&editor))
+	persisted.ActingAs(&owner).Get(categoriesURL).AssertInertia("Flint/Resources/Index").AssertSee(category.Name)
 }
 
 func TestThemeOverridesUpgradesExistingProject(t *testing.T) {
-	options := databaseOptions(t, "sqlite")
+	t.Parallel()
+	options := databaseOptions(t)
 	legacy := options
 	legacy.Packages = nil
 	client := laraveltest.New(t, legacy)

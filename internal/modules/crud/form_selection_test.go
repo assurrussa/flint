@@ -21,10 +21,10 @@ func TestFormSelectionUnderCustomPrefix(t *testing.T) {
 			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable(), fields.Initial(true)),
 		},
 	}
-	client := articleClient(t, flint.Model(def, flint.ModelOptions[article]{
+	client := articleClient(t, flint.Model(def.WithOptions(flint.ModelOptions[article]{
 		Scope:     func(_ context.Context, q *model.Builder[article]) *model.Builder[article] { return q },
 		Authorize: func(context.Context, resource.Operation, *article) error { return nil },
-	}))
+	})))
 	const extra = "&return_to=https://outside.invalid/&backUrl=/office/other"
 	client.Get(base+"?view=~").AssertOK().AssertProp("formQuery", "view=~")
 	client.Get(base+"/create?view=~"+extra).AssertOK().AssertProp("backUrl", base+"?view=~")

@@ -68,48 +68,48 @@ func (p *Panel) historyView(ctx context.Context, key, id string, write bool) (co
 	return ctx, view, err
 }
 
-// ReadRecordHistory lists changes currently visible to this principal. Start at cursor zero.
-func (p *Panel) ReadRecordHistory(ctx context.Context, key, id string, cursor int64) (HistoryPage, error) {
-	ctx, view, err := p.historyView(ctx, key, id, false)
-	if err != nil {
-		return HistoryPage{}, err
-	}
-	return view.List(ctx, cursor)
+// HistoryService exposes authorized record history, version diffs, restores and audit log reads.
+type HistoryService struct {
+	panel *Panel
 }
 
-// ReadRecordHistoryCursor lists changes using an opaque cursor string (supported by both
-// built-in journals and external HistorySource adapters). Start with an empty string.
-func (p *Panel) ReadRecordHistoryCursor(ctx context.Context, key, id, cursor string) (HistoryPage, error) {
-	ctx, view, err := p.historyView(ctx, key, id, false)
+// History returns the record history and audit log operations for this panel.
+func (p *Panel) History() HistoryService { return HistoryService{panel: p} }
+
+// Read lists changes currently visible to this principal using an opaque cursor
+// string (supported by both built-in journals and external HistorySource
+// adapters). Start with an empty string.
+func (s HistoryService) Read(ctx context.Context, key, id, cursor string) (HistoryPage, error) {
+	ctx, view, err := s.panel.historyView(ctx, key, id, false)
 	if err != nil {
 		return HistoryPage{}, err
 	}
 	return view.ListCursor(ctx, cursor)
 }
 
-// CompareRecordVersions compares two event IDs in the active lifetime of a record.
-func (p *Panel) CompareRecordVersions(ctx context.Context, key, id, from, to string) ([]HistoryChange, error) {
-	ctx, view, err := p.historyView(ctx, key, id, false)
+// Compare compares two event IDs in the active lifetime of a record.
+func (s HistoryService) Compare(ctx context.Context, key, id, from, to string) ([]HistoryChange, error) {
+	ctx, view, err := s.panel.historyView(ctx, key, id, false)
 	if err != nil {
 		return nil, err
 	}
 	return view.Compare(ctx, from, to)
 }
 
-// PreviewRecordRestore returns the permitted changes and the expected current revision.
-func (p *Panel) PreviewRecordRestore(ctx context.Context, key, id, version string) (RestorePreview, error) {
-	ctx, view, err := p.historyView(ctx, key, id, true)
+// PreviewRestore returns the permitted changes and the expected current revision.
+func (s HistoryService) PreviewRestore(ctx context.Context, key, id, version string) (RestorePreview, error) {
+	ctx, view, err := s.panel.historyView(ctx, key, id, true)
 	if err != nil {
 		return RestorePreview{}, err
 	}
 	return view.Preview(ctx, version)
 }
 
-// RestoreRecordVersion applies only the selected fields through the regular update path.
-func (p *Panel) RestoreRecordVersion(
+// Restore applies only the selected fields through the regular update path.
+func (s HistoryService) Restore(
 	ctx context.Context, key, id string, command RestoreVersionCommand,
 ) (resource.UpdateOutcome, error) {
-	ctx, view, err := p.historyView(ctx, key, id, true)
+	ctx, view, err := s.panel.historyView(ctx, key, id, true)
 	if err != nil {
 		return resource.UpdateOutcome{}, err
 	}

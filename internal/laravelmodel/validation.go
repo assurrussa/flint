@@ -18,22 +18,35 @@ func (s *store[T]) validateModel(ctx context.Context, op resource.Operation, row
 	if check == nil {
 		return nil
 	}
+	fp := resolvedFieldPolicyFrom(ctx)
+	if !fp.restricted && s.HasFieldPolicy() {
+		var rowPtr *T
+		if op == resource.Update {
+			rowPtr = &row
+		}
+		var err error
+		fp, err = s.effectiveFieldPolicy(ctx, rowPtr)
+		if err != nil {
+			return err
+		}
+		ctx = withResolvedFieldPolicy(ctx, fp)
+	}
 	failed, err := check(ctx, row)
 	if err != nil {
 		return err
 	}
-	return s.modelProblems(op, failed)
+	return s.modelProblems(op, failed, fp)
 }
 
-func (s *store[T]) modelProblems(op resource.Operation, failed validation.Errors) error {
+func (s *store[T]) modelProblems(op resource.Operation, failed validation.Errors, fp resolvedFieldPolicy) error {
 	if len(failed) == 0 {
 		return nil
 	}
 	problems := make(map[string]string)
 	for path, messages := range failed.All() {
-		key := s.validationKey(op, path)
+		key := s.validationKey(op, path, fp)
 		if key == "" || len(messages) == 0 {
-			problems["_form"] = "Check the submitted values."
+			problems["_form"] = checkValuesMessage
 			continue
 		}
 		if _, exists := problems[key]; !exists {
@@ -45,10 +58,10 @@ func (s *store[T]) modelProblems(op resource.Operation, failed validation.Errors
 
 // A rule may target a form DTO or the model directly. Only expose validation
 // messages that map back to fields writable in this particular form.
-func (s *store[T]) validationKey(op resource.Operation, path string) string {
+func (s *store[T]) validationKey(op resource.Operation, path string, fp resolvedFieldPolicy) string {
 	key := ""
 	for _, field := range s.fields {
-		if !field.writable(op) {
+		if !fp.canWrite(field.field, op) {
 			continue
 		}
 		if field.field.Key == path {
@@ -60,7 +73,7 @@ func (s *store[T]) validationKey(op resource.Operation, path string) string {
 	}
 	for _, m := range s.many {
 		field := m.validationBinding()
-		if field.writable(op) && (field.field.Key == path || field.matchesValidationPath(reflect.TypeFor[T](), path)) {
+		if fp.canWrite(field.field, op) && (field.field.Key == path || field.matchesValidationPath(reflect.TypeFor[T](), path)) {
 			return field.field.Key
 		}
 	}
@@ -97,7 +110,11 @@ func (e *codedValidationError) Unwrap() error { return e.ValidationError }
 
 func (e *codedValidationError) FieldErrorCodes() map[string]string { return e.codes }
 
-const formErrorKey = "_form"
+const (
+	formErrorKey         = "_form"
+	fieldReadOnlyMessage = "This field cannot be written."
+	checkValuesMessage   = "Check the submitted values."
+)
 
 func formValidation(code, message string) error {
 	return codedValidation(map[string]fieldProblem{formErrorKey: {code: code, message: message}})

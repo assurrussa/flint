@@ -15,6 +15,7 @@ type automaticVideoProvider struct{ resource.RichTextVideoUpload }
 func (automaticVideoProvider) RequiresVideoProcessing() bool { return true }
 
 func TestAutomaticVideoProcessingKeepsMP4OnlyAttachmentProfile(t *testing.T) {
+	t.Parallel()
 	mediaTypes := []string{"video/mp4"}
 	source := []resource.Field{fields.File("name", "Attachment", resource.Upload{
 		InlineVideoProfile: "video", Directory: "attachments", MaxBytes: 128, MediaTypes: mediaTypes,
@@ -38,6 +39,7 @@ func TestAutomaticVideoProcessingKeepsMP4OnlyAttachmentProfile(t *testing.T) {
 }
 
 func TestUploadProfilesKeepDeclarationsAndOverridesIsolated(t *testing.T) {
+	t.Parallel()
 	profiles := map[string]resource.Upload{
 		"image": {Mode: resource.Multipart, Disk: "media", Preview: resource.Image, MaxBytes: 128, MediaTypes: []string{"image/png"}},
 	}
@@ -102,6 +104,7 @@ func TestUploadProfilesFailClosed(t *testing.T) {
 }
 
 func TestUploadDirectoryPrecedence(t *testing.T) {
+	t.Parallel()
 	profile := resource.Upload{Directory: "profile", MaxBytes: 128, MediaTypes: []string{"image/png"}}
 	withoutDirectory := profile
 	withoutDirectory.Directory = ""

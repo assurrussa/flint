@@ -82,6 +82,9 @@ func createFixtureTables(ctx context.Context) error {
 }
 
 func TestInvitationRunsOnLaravelWorkers(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	fixtures := []struct {
 		name, env string
 		driver    db.Driver

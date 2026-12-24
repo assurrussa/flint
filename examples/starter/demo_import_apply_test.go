@@ -192,6 +192,7 @@ func checkStaleProductApply(t *testing.T, app *laraveltest.Client, browser start
 }
 
 func TestStarterProductImportWithoutAudit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	options, panel := bootstrap.Build(config.NewEnv(map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",

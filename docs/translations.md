@@ -14,9 +14,13 @@ to the same module. Use the exact strings as keys in `Messages`. For a
 regional code, Flint merges the base language messages first and then
 applies any regional overrides.
 
-The [pinned Laravel Go v0.4.0](../go.mod) has no `lang` package. The
-locale module and the content fields below work with the embedded React
-and Vue clients. Neither requires an external translation provider.
+On [Laravel Go v0.5.0](../go.mod), Flint integrates with the native
+`go.laravel.com/lang` package so application JSON catalogs (`lang/ru.json`,
+`lang/en.json`, and other locales) resolve resource titles, field labels,
+tabs, sections, and navigation items automatically. Explicit keys in
+`flint.LocaleOptions.Messages` take precedence over both `lang/*.json` and the
+built-in English/Russian catalogs, and neither requires an external translation
+provider.
 
 ## Store a second product name
 
@@ -35,11 +39,11 @@ name := fields.Text("name", "Product", fields.Editable(),
     fields.Required(), fields.FallbackLocale("ru"))
 ```
 
-Set `Translations` on the existing `flint.ModelOptions[Product]` before
+Set `Translations` on the existing `flint.Resource[Product]` before
 passing it to `flint.Model`. Keep the application's scope and policy.
 
 ```go
-options.Translations = flint.Translations(func(key, locale string) string {
+res.Translations = flint.Translations(func(key, locale string) string {
     if key == "name" && locale == "en" {
         return "name_english"
     }

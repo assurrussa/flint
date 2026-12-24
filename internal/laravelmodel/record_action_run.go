@@ -3,6 +3,7 @@ package laravelmodel
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"go.laravel.com/db"
 
@@ -32,10 +33,7 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 	}
 	a := s.recordAction(request.Key)
 	if a == nil {
-		if request.Bulk {
-			return empty, resource.ErrNotFound
-		}
-		return s.executeLegacy(ctx, request)
+		return empty, resource.ErrNotFound
 	}
 	if !featuregate.Active(ctx, a.feature) {
 		return empty, resource.ErrNotFound
@@ -51,6 +49,9 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 		return empty, err
 	}
 	ops := s.actionOperations(ctx, a, request.Bulk)
+	if a.prepareEffect != nil {
+		return s.executeEffectAction(ctx, a, ops, request, targets)
+	}
 	txCtx, err := s.writeContext(ctx)
 	if err != nil {
 		return empty, err
@@ -64,21 +65,156 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 	return result, nil
 }
 
-func (s *store[T]) executeLegacy(ctx context.Context, r ActionRequest) (resource.ActionOutcome, error) {
-	var result resource.ActionOutcome
-	if len(r.Values) != 0 || len(r.Raw) != 0 || r.Confirmed {
-		return result, resource.ErrInvalidQuery
-	}
-	ref := r.Records[0]
-	out, err := s.runLegacyAction(ctx, ref.ID, r.Key, ref.Revision)
+func (s *store[T]) executeEffectAction(
+	ctx context.Context, a *boundAction[T], ops recordupdate.Store[T], request ActionRequest, targets []resource.RevisionedID,
+) (resource.ActionOutcome, error) {
+	var empty resource.ActionOutcome
+	txCtx, err := s.writeContext(ctx)
 	if err != nil {
-		return result, err
+		return empty, err
 	}
-	result.Records = []resource.RevisionedID{{ID: ref.ID, Revision: out.Record.Revision}}
-	if out.Changed {
-		result.Changed = 1
+	// Authorize, lock and check revision/availability before revealing confirmation
+	// or form validation errors, matching applyAction.
+	rows, err := db.TransactionValue(txCtx, func(tx context.Context) ([]T, error) {
+		loaded := make([]T, 0, len(targets))
+		for _, ref := range targets {
+			row, err := ops.Lock(tx, ref.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := ops.Authorize(tx, &row); err != nil {
+				return nil, err
+			}
+			if err := s.checkRevision(tx, row, ref.Revision); err != nil {
+				return nil, err
+			}
+			if a.available != nil && a.available(tx, row) != "" {
+				return nil, resource.ErrActionUnavailable
+			}
+			loaded = append(loaded, row)
+		}
+		return loaded, nil
+	})
+	if err != nil {
+		return empty, err
 	}
-	return result, nil
+	if !request.Confirmed && (request.Bulk || a.info.Confirm != "" || a.info.Danger) {
+		return empty, &resource.ValidationError{Fields: map[string]string{formErrorKey: "Confirm this action."}}
+	}
+	handle, err := a.prepareEffect(request.Values, request.Raw)
+	if err != nil {
+		return empty, err
+	}
+	if err := s.validateActionChoices(ctx, a, request.Values, request.Raw); err != nil {
+		return empty, err
+	}
+	var lastEffect resource.ActionEffect
+	hasEffect := false
+	records := make([]resource.RevisionedID, 0, len(targets))
+	for i, row := range rows {
+		eff, err := handle(ctx, row)
+		if err != nil {
+			return empty, err
+		}
+		if err := validateActionEffect(eff, len(rows) > 1); err != nil {
+			return empty, err
+		}
+		lastEffect = eff
+		hasEffect = true
+		records = append(records, targets[i])
+	}
+	outcome := resource.ActionOutcome{Changed: len(records), Records: records}
+	if hasEffect {
+		outcome.Effect = &lastEffect
+	}
+	return outcome, nil
+}
+
+func validateActionEffect(eff resource.ActionEffect, bulk bool) error {
+	if eff.RedirectURL != "" && listLinkPath(eff.RedirectURL) == "" {
+		return resource.ErrInvalidQuery
+	}
+	if eff.Tone != "" && !slices.Contains([]string{"success", "info", "warning", "error"}, eff.Tone) {
+		return resource.ErrInvalidQuery
+	}
+	if eff.Download != nil {
+		if !validActionFilename(eff.Download.Filename) {
+			return resource.ErrInvalidQuery
+		}
+		hasURL := eff.Download.URL != ""
+		hasInline := len(eff.Download.Data) > 0 || eff.Download.DataBase64 != ""
+		if hasURL == hasInline {
+			return resource.ErrInvalidQuery
+		}
+		if hasURL && listLinkPath(eff.Download.URL) == "" {
+			return resource.ErrInvalidQuery
+		}
+	}
+	if bulk && (eff.Download != nil || eff.RedirectURL != "") {
+		return resource.ErrInvalidQuery
+	}
+	return nil
+}
+
+func (s *store[T]) validateActionChoices(
+	ctx context.Context, a *boundAction[T], values map[string]any, raw map[string]json.RawMessage,
+) error {
+	if len(a.choiceLoaders) == 0 {
+		return nil
+	}
+	var problems map[string]fieldProblem
+	for key, loader := range a.choiceLoaders {
+		submitted := extractActionChoiceValue(key, values, raw)
+		if submitted == "" {
+			continue
+		}
+		choices, err := loader(ctx, submitted)
+		if err != nil {
+			return err
+		}
+		found := slices.ContainsFunc(choices, func(c resource.Choice) bool { return c.Value == submitted })
+		if !found {
+			// Fallback for loaders that search by label rather than value.
+			all, err := loader(ctx, "")
+			if err != nil {
+				return err
+			}
+			found = slices.ContainsFunc(all, func(c resource.Choice) bool { return c.Value == submitted })
+		}
+		if !found {
+			if problems == nil {
+				problems = make(map[string]fieldProblem)
+			}
+			problems[key] = invalidChoice()
+		}
+	}
+	if len(problems) > 0 {
+		return codedValidation(problems)
+	}
+	return nil
+}
+
+func extractActionChoiceValue(key string, values map[string]any, raw map[string]json.RawMessage) string {
+	if raw != nil {
+		if data, ok := raw[key]; ok {
+			var s string
+			if err := json.Unmarshal(data, &s); err == nil {
+				return s
+			}
+		}
+		return ""
+	}
+	if values != nil {
+		switch v := values[key].(type) {
+		case string:
+			return v
+		case *string:
+			if v != nil {
+				return *v
+			}
+		}
+	}
+	return ""
 }
 
 func (s *store[T]) actionTargets(request ActionRequest) ([]resource.RevisionedID, error) {
@@ -147,6 +283,9 @@ func (s *store[T]) applyAction(
 	}
 	handle, err := a.prepare(request.Values, request.Raw)
 	if err != nil {
+		return result, err
+	}
+	if err := s.validateActionChoices(ctx, a, request.Values, request.Raw); err != nil {
 		return result, err
 	}
 	validate := func(row T) (map[string]any, error) {

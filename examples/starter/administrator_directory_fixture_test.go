@@ -73,7 +73,7 @@ func TestSeedAdministratorDirectoryBrowserFixture(t *testing.T) {
 	}
 	app := laraveltest.New(t, bootstrap.Options(config.NewEnv(map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
-		"DATABASE_URL":           dsn,
+		"BCRYPT_ROUNDS": "4", "DATABASE_URL": dsn,
 		"FLINT_INDEPENDENT_AUTH": "true", "FLINT_ACCESS": "true", "FLINT_ACCESS_DIRECTORY": "true",
 	})))
 	const password = "directory-fixture-password"

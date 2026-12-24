@@ -36,6 +36,7 @@ func inlineResource(p resource.Presentation, declared ...resource.Field) (larave
 }
 
 func TestInlineAndConditionalControlsUsePrimitiveValues(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	if _, err := db.Exec(ctx, `CREATE TABLE inline_sources (
   id INTEGER PRIMARY KEY, revision INTEGER, title TEXT, flag BOOLEAN, detail TEXT, price INTEGER,

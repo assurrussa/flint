@@ -58,15 +58,6 @@ The [installation example](installation.md) reads `FLINT_CLIENT` and
 `FLINT_BASE_PATH` explicitly in Go. If the application never reads these
 variables, setting them alone does not change the mount or client.
 
-<details lang="ru">
-<summary>Как перенести админку с /admin на /office</summary>
-
-До вызова `flint.New` задайте `cfg.BasePath = "/office"`. Оставьте маршруты модулей
-относительными, например `/posts`. После перезапуска проверьте `/office/posts` и отсутствие
-прежнего маршрута `/admin/posts`. Адрес входа на сайт указывается отдельно.
-
-</details>
-
 ## Set trust boundaries
 
 | Field | Behavior |

@@ -16,6 +16,7 @@ import (
 )
 
 func TestRatingPolicyAtWrite(t *testing.T) {
+	t.Parallel()
 	ctx := sectionContext(t)
 	if err := schema.Create(ctx, "inventory_counters", func(table *schema.Blueprint) {
 		table.ID()

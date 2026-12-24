@@ -1,7 +1,7 @@
 # Reactive forms and order items
 
-Use `ModelOptions.Reactive` for choices and calculations that depend on the
-current draft. Add `ModelOptions.Repeaters` when a form owns a collection of
+Use `flint.Resource[T].Reactive` for choices and calculations that depend on the
+current draft. Add `flint.Resource[T].Repeaters` when a form owns a collection of
 child records. Both clients use the same Go declarations and the same
 server-side checks. The embedded clients include the editor.
 
@@ -47,16 +47,6 @@ selector. Its filter narrows the original scope for previews, search and
 writes. Use the supplied query builder. Adding `fields.SearchChoicesBy("name")`
 enables search with the current draft. A selected item outside the first
 page can still be valid.
-
-<details lang="ru">
-<summary>Как пересчитать итог черновика заказа на сервере</summary>
-
-В `ModelOptions.Reactive` опишите зависимость через
-`flint.Computed("total", []string{"items"}, demoOrderTotal)`. Пересчитывайте сумму по
-строкам заказа на сервере. Предварительный пересчёт не сохраняет заказ. При записи снова
-проверьте цены и количество.
-
-</details>
 
 ## Save children with the parent
 

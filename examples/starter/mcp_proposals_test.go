@@ -26,6 +26,8 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/ext"
+	flintmcp "github.com/assurrussa/flint/mcp"
 )
 
 type proposalClient struct {
@@ -210,6 +212,7 @@ func (c proposalClient) checkDenied(t *testing.T, p proposed, id string) {
 }
 
 func TestStarterMCPProposals(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	binary := mcpTestBinary(t, dir)
 	browser, env, _ := mcpBrowser(t, dir, true)
@@ -249,6 +252,7 @@ func applyFromPanel(ctx context.Context, t *testing.T, browser managedTestBrowse
 // TestSeedMCPBrowserProposals uses the real owner session and grant on the
 // disposable browser database. The separate TLS test covers OAuth and the SDK.
 func TestSeedMCPBrowserProposals(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("FLINT_TEST_MCP_FIXTURE")
 	if dir == "" {
 		t.Skip("only used by the disposable browser harness")
@@ -332,13 +336,13 @@ func seedRemoteProposals(ctx context.Context, t *testing.T, panel *flint.Panel, 
 	issued := time.Now().Unix()
 	waitManagedMedia(t, "clock did not advance", func() bool { return time.Now().Unix() > issued })
 	now := time.Now()
-	identity := flint.MCPIdentity{
+	identity := flintmcp.Identity{
 		Issuer: values["FLINT_MCP_REMOTE_ISSUER"], Subject: "oauth-subject-fixture", ClientID: "inventory",
 		Audience: []string{values["FLINT_MCP_REMOTE_URL"]}, Scopes: []string{"flint.read", "flint.propose"},
 		IssuedAt: now, ExpiresAt: now.Add(15 * time.Minute),
 	}
-	open := func() *flint.MCPReader {
-		reader, err := panel.OpenRemoteMCP(ctx, identity)
+	open := func() *flintmcp.Reader {
+		reader, err := ext.MCP(panel).OpenRemote(ctx, identity)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -61,7 +61,7 @@ func (p *Service) BindWebAccess(r *web.Request, management bool, permission stri
 			principal: principal, available: true, observation: observation,
 		},
 		admission: admission.observation, admissionUsedSnapshot: admission.usedSnapshot,
-		policies: cfg.Policies, delegated: cfg.Delegated,
+		policies: cfg.Policies,
 	}
 	return r.WithContext(accesscheck.Bind(ctx, decision)), nil
 }

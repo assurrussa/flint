@@ -37,7 +37,7 @@ func TestFormRulesInlineAndCopy(t *testing.T) {
 			Inline: []string{"title"}, Duplicate: []string{"active", "title"},
 		},
 	}
-	client := articleClient(t, flint.Model(definition, flint.ModelOptions[article]{
+	client := articleClient(t, flint.Model(definition.WithOptions(flint.ModelOptions[article]{
 		Scope: func(_ context.Context, q *model.Builder[article]) *model.Builder[article] {
 			return q.WhereEq("team_id", 1)
 		},
@@ -47,7 +47,7 @@ func TestFormRulesInlineAndCopy(t *testing.T) {
 			}
 			return nil
 		},
-	}))
+	})))
 	for _, row := range []article{
 		{TeamID: 1, Name: "Original", Active: true, Revision: 1},
 		{TeamID: 1, Name: "", Revision: 1},

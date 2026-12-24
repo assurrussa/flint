@@ -304,14 +304,18 @@ export function createReactiveForm(
         : { ...row, values: { ...row.values, [key]: value } })
       schedule({ ...draft.rows, [group.key]: items })
     },
-    changeRows(group: Repeater, index: number, action: RowAction) {
+    changeRows(group: Repeater, index: number, action: RowAction, targetIndex?: number) {
       const rows = [...draft.rows[group.key]]
       if (action === 'add') {
         if (rows.length >= group.max) return
         rows.push(add(group))
       } else if (!rows[index]) return
       else if (action === 'remove') rows.splice(index, 1)
-      else {
+      else if (action === 'move') {
+        if (!group.reorderable || targetIndex === undefined || targetIndex < 0 || targetIndex >= rows.length || targetIndex === index) return
+        const [moved] = rows.splice(index, 1)
+        rows.splice(targetIndex, 0, moved!)
+      } else {
         const other = index + (action === 'up' ? -1 : 1)
         if (!group.reorderable || !rows[other]) return
         ;[rows[index], rows[other]] = [rows[other], rows[index]]
@@ -323,4 +327,4 @@ export function createReactiveForm(
   }
 }
 
-export type RowAction = 'add' | 'remove' | 'up' | 'down'
+export type RowAction = 'add' | 'remove' | 'up' | 'down' | 'move'

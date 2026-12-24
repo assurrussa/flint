@@ -9,6 +9,7 @@ import (
 )
 
 func TestUploadDirectoryMatchesStorageKeyNamespace(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"", "media/product-photos", ".", "../photos", "media/./photos", "media//photos", "media\nphotos"} {
 		field := resource.Field{
 			Key: "name", Label: "Name", Kind: resource.Text, Create: true, Update: true,

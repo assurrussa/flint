@@ -75,6 +75,7 @@ func New(options ...Options) panelweb.Module {
 			return nil
 		},
 	}
+	panelweb.SetModuleFeature(&module, normalized)
 	panelweb.SetRequiredTables(&module, map[string][]string{
 		"user_locale": {"user_key", "locale", "revision"},
 	})

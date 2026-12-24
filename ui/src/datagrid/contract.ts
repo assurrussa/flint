@@ -42,6 +42,7 @@ export interface GridRow {
   id: string
   values: Readonly<Record<string, GridValue>>
   actions?: readonly GridAction[]
+  trashed?: boolean
 }
 
 export interface GridSort {
@@ -55,9 +56,17 @@ export interface GridPage {
   total: number
 }
 
+export interface GridSummaryItem {
+  kind: string
+  label: string
+  labels?: Readonly<Record<string, string | undefined>>
+  value: string
+}
+
 export interface GridProps<Row extends GridRow> {
   columns: readonly GridColumn[]
   rows: readonly Row[]
+  summaries?: Readonly<Record<string, readonly GridSummaryItem[]>>
   layout?: GridLayout
   /** Opt in to a compact view below 640px. Only visible columns participate. */
   summaryFields?: readonly string[]

@@ -42,12 +42,12 @@ func (p *uploadRealtime) wire(opts *laravel.Options, panel *flint.Panel) {
 func (p *uploadRealtime) close(ctx context.Context) error { return p.gateway.Close(ctx) }
 
 func (p *uploadRealtime) identity(r *web.Request) (realtime.Identity, error) {
-	current, err := p.panel.IndependentRealtimeIdentity(r)
+	current, err := p.panel.Auth().RealtimeIdentity(r)
 	return realtime.Identity{Principal: current.Principal, SessionRef: current.SessionRef}, err
 }
 
 func (p *uploadRealtime) readSession(ctx context.Context, ref string) (realtime.Session, error) {
-	current, err := p.panel.ReadIndependentRealtimeSession(ctx, ref)
+	current, err := p.panel.Auth().ReadRealtimeSession(ctx, ref)
 	// The panel snapshot may be older; the session is always read from the
 	// writer. Cap the socket lease separately so logout takes effect quickly.
 	deadline := current.ObservedAt.Add(5 * time.Second)

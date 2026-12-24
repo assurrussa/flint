@@ -15,6 +15,9 @@ import (
 )
 
 func TestSnapshotUsesPrimary(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	t.Parallel()
 
 	writerURL := os.Getenv("FLINT_TEST_RBAC_PRIMARY_URL")

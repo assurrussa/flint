@@ -59,7 +59,7 @@ func StaffProfiles(options StaffProfileOptions) Module {
 			if boundPanel == nil || !hasAdminDirectory {
 				return ""
 			}
-			if err := boundPanel.CanManageAccess(r.Context()); err != nil {
+			if err := boundPanel.Access().CanManage(r.Context()); err != nil {
 				return ""
 			}
 			return panelweb.URL(panelweb.BasePath(r.Context()), accessAdministratorsPath)

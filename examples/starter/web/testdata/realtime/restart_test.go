@@ -161,7 +161,7 @@ func (api *orderStateAPI) allow(next func(*web.Request) *web.Response) func(*web
 			return web.Abort(http.StatusUnauthorized)
 		}
 		ctx := flint.WithPrincipal(r, who(user))
-		if err := api.panel.CheckAccess(ctx, "orders"); err != nil {
+		if err := api.panel.Access().Check(ctx, "orders"); err != nil {
 			switch {
 			case errors.Is(err, flint.ErrAccessUnavailable):
 				return web.Abort(http.StatusServiceUnavailable)

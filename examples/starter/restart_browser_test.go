@@ -25,6 +25,7 @@ import (
 )
 
 func TestVideoRuntimeFlagOnSharedBinary(t *testing.T) {
+	t.Parallel()
 	binary := os.Getenv("FLINT_STARTER_VIDEO_BINARY")
 	if binary == "" {
 		t.Skip("set FLINT_STARTER_VIDEO_BINARY to the shared starter executable")
@@ -41,6 +42,7 @@ func TestVideoRuntimeFlagOnSharedBinary(t *testing.T) {
 		{name: "access disabled", override: "FLINT_ACCESS=false"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			root := t.TempDir()
 			env := videoBrowserEnv(root, "https://localhost", "react").With(map[string]string{
 				"APP_ENV": "production", "APP_DEBUG": "false", "DATABASE_URL": "sqlite:" + filepath.Join(root, "flag.sqlite"),
@@ -67,6 +69,7 @@ func TestVideoRuntimeFlagOnSharedBinary(t *testing.T) {
 }
 
 func TestVideoAcrossProcessRestart(t *testing.T) {
+	t.Parallel()
 	binary, playwright := os.Getenv("FLINT_STARTER_VIDEO_BINARY"), os.Getenv("FLINT_PLAYWRIGHT_PACKAGE")
 	if binary == "" || playwright == "" {
 		t.Skip("set FLINT_STARTER_VIDEO_BINARY and FLINT_PLAYWRIGHT_PACKAGE for the two-process browser test")
@@ -74,6 +77,7 @@ func TestVideoAcrossProcessRestart(t *testing.T) {
 	for _, target := range []string{"products", "messages", "sellers"} {
 		for _, client := range []string{"react", "vue"} {
 			t.Run(target+"/"+client, func(t *testing.T) {
+				t.Parallel()
 				checkVideoAcrossProcessRestart(t, binary, playwright, target, client)
 			})
 		}

@@ -2,7 +2,7 @@
 import { router } from '@inertiajs/vue3'
 import { computed, nextTick, onMounted, onScopeDispose, shallowRef, toRaw, watch } from 'vue'
 
-import type { FormProps } from '../shared/contracts.ts'
+import type { FieldChoice, FormProps } from '../shared/contracts.ts'
 import type { NestedEditor } from '../shared/editor.ts'
 import { useRelations } from './relations.ts'
 import { relationLabel } from '../shared/relations.ts'
@@ -38,7 +38,25 @@ const props = defineProps<FormProps & { nested?: NestedEditor }>()
 const prefix = props.nested ? 'related-' : ''
 const { manages, refresh } = useRelations(props.nested ? undefined : props.relationsUrl)
 const editor = createEditor(props, location => router.visit(location), router, props.nested)
+const extraChoices = shallowRef<Record<string, FieldChoice[]>>({})
 const state = shallowRef(editor.getState())
+
+function fieldControls(field: Parameters<typeof controlProps>[3]) {
+  const ctrl = controlProps(props, state.value, editor, field, locale.value.language)
+  const added = extraChoices.value[field.key]
+  if (!added?.length) return ctrl
+  return {
+    ...ctrl,
+    choices: [...added.filter(c => !ctrl.choices?.some(e => e.value === c.value)), ...(ctrl.choices ?? [])],
+  }
+}
+
+function addQuickChoice(fieldKey: string, created: { id: string; label: string }) {
+  extraChoices.value = {
+    ...extraChoices.value,
+    [fieldKey]: [{ value: created.id, label: created.label }, ...(extraChoices.value[fieldKey] ?? []).filter(c => c.value !== created.id)],
+  }
+}
 onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
 const { locale, t } = useLocale()
 const title = computed(() => t(props.mode === 'create' ? 'New record' : 'Edit record'))
@@ -49,6 +67,11 @@ const page = !background && !props.nested
 const saveInHeading = computed(() => page && props.mode === 'edit')
 const saveDisabled = computed(() => wholeFormBlocked(state.value) || !!state.value.conflict ||
   !editorHasChanges(props.mode, state.value) || !editorUploadsReady(state.value))
+const hasIndependentSections = computed(() => !!state.value.section && Object.keys(state.value.section.base.sections).length > 0)
+const saveLabel = computed(() => t(hasIndependentSections.value ? 'Save all changes' : 'Save'))
+const closeInsteadOfCancel = computed(() => !!background && !props.nested && hasIndependentSections.value
+  && !state.value.conflict && !editor.shouldGuardExit())
+const leaveLabel = computed(() => t(closeInsteadOfCancel.value ? 'Close' : 'Cancel'))
 const expanded = shallowRef(false)
 const expandLabel = computed(() => t(expanded.value ? 'Restore editor width' : 'Expand editor'))
 const strip = shallowRef<HTMLElement>()
@@ -133,7 +156,7 @@ function apply(event: MouseEvent) {
                :target="link.newTab ? '_blank' : undefined" :rel="link.newTab ? 'noopener' : undefined"
                @click="link.newTab || editor.leave($event, link.url)">{{ localizedTitle(locale.language, link) }}</a>
             <button v-if="!inlineOnly && saveInHeading && submitUrl" class="flint-button" type="submit" form="flint-page-editor"
-                    data-flint-save="" :disabled="saveDisabled"><Icon name="check" />{{ t('Save') }}</button>
+                    data-flint-save="" :disabled="saveDisabled"><Icon name="check" />{{ saveLabel }}</button>
           </div>
           <button v-if="background?.surface === 'drawer' && layout?.size !== 'full'" type="button"
                   class="flint-icon-button flint-editor-expand" :aria-label="expandLabel" :title="expandLabel"
@@ -181,6 +204,7 @@ function apply(event: MouseEvent) {
               <FieldGroup v-for="(group, n) in section.groups" :key="n" :group="group" :editor="editor">
                 <div class="flint-section-fields" :data-columns="group.columns">
                   <div v-for="field in group.fields" :key="field.key" :hidden="field.concealed || !!field.translationInput && field.translationInput.locale !== contentLocale" class="flint-form-control"
+                       :data-col-span="field.colSpan === -1 || (field.colSpan && field.colSpan >= 4) ? 'full' : field.colSpan && field.colSpan > 1 ? String(field.colSpan) : undefined"
                        @focusout="field.precognitive && editor.validateField(field.key)">
                     <Repeater v-if="field.repeater" :prefix="prefix" :view="editableRows(field.repeater, locale.language, state, editor)"
                               v-slot="{ cell, uid }">
@@ -191,7 +215,15 @@ function apply(event: MouseEvent) {
                     </Repeater>
                     <ComputedField v-else-if="field.computed" :id="prefix + 'field-' + field.key" v-bind="computedField(field, state, locale.language)" />
                     <EditorField v-else :prefix="prefix" :preview-aside="field === photo && !!src && !file" :field="field"
-                               v-bind="controlProps(props, state, editor, field, locale.language)" :gallery="galleries?.[field.key]"
+                               :record="state.values"
+                               v-bind="fieldControls(field)"
+                               :pivot-values="state.pivotValues[field.key]"
+                               :pivot-choices="props.choices"
+                               :pivot-errors="state.errors"
+                               :quick-create="props.quickCreateForms?.[field.key]"
+                               @pivot-change="(itemId, pivotKey, val) => editor.setPivot(field.key, itemId, pivotKey, val)"
+                               @quick-created="created => addQuickChoice(field.key, created)"
+                               :gallery="galleries?.[field.key]"
                                @gallery-saved="router.reload({ only: ['record', 'galleries'] })" :images="richTextImages?.[field.key]"
                                :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]"
                                :model-value="state.values[field.key]"
@@ -228,10 +260,10 @@ function apply(event: MouseEvent) {
                 <Icon name="trash" />{{ t(resource.softDelete ? 'Move to trash' : 'Delete') }}
               </button>
               <button v-if="nested" type="button" class="flint-button flint-button-secondary" @click="editor.dismiss()">{{ t('Cancel') }}</button>
-              <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ t('Cancel') }}</a>
+              <a v-else :href="backUrl ?? resource.url" @click="editor.leave">{{ leaveLabel }}</a>
               <WizardActions v-if="wizardPage" v-bind="wizardPage.controls" />
               <button v-else-if="!inlineOnly && submitUrl && !saveInHeading" class="flint-button" type="submit" data-flint-save="" :disabled="saveDisabled">
-                <Icon name="check" />{{ t('Save') }}
+                <Icon name="check" />{{ saveLabel }}
               </button>
               <button v-if="!inlineOnly && !wizardPage && hasRelations && !nested && submitUrl" type="submit" class="flint-button flint-button-secondary"
                 data-continue="" :disabled="wholeFormBlocked(state) || !editorUploadsReady(state)">{{ t('Save and continue editing') }}</button>

@@ -395,48 +395,75 @@ func (reader *Reader) Catalog(ctx context.Context) ([]CatalogEntry, error) {
 	out := make([]CatalogEntry, 0, len(call.service.specs))
 	var disclosed []string
 	for _, current := range call.service.specs {
-		plan, err := call.plan(current)
-		if err == nil {
-			err = plan.Authorize(ctx)
-		}
-		if accesscheck.IsPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
-			continue
-		}
+		entry, ok, err := reader.catalogEntry(ctx, call, current)
 		if err != nil {
 			return nil, err
 		}
-		entry := plan.Catalog()
-		if len(entry.Summary) > 0 && !call.canSummarize(ctx, current.Key) {
-			entry.Summary = nil
-		}
-		if reader.create {
-			entry.ProposeCreate = call.fields(ctx, current.Key, resource.Create)
-			entry.DirectCreate = call.directCreateFields(ctx, current.Key, entry.ProposeCreate)
-		}
-		if reader.update {
-			entry.ProposeUpdate = call.fields(ctx, current.Key, resource.Update)
-			call.describeCommands(ctx, &entry)
+		if !ok {
+			continue
 		}
 		out = append(out, entry)
-		if call.remote != nil {
-			call.remote.mu.Lock()
-			if len(entry.Summary) > 0 {
-				call.remote.summary = true
-			}
-			if len(entry.ProposeCreate) != 0 {
-				call.remote.returned[remoteOperation{current.Key, resource.Create}] = true
-			}
-			if len(entry.ProposeUpdate) != 0 {
-				call.remote.returned[remoteOperation{current.Key, resource.Update}] = true
-			}
-			call.remote.mu.Unlock()
-		}
+		call.recordRemoteCatalog(current.Key, entry)
 		disclosed = append(disclosed, current.Key)
 	}
 	if err = call.finishRead(ctx, disclosed...); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+func (reader *Reader) catalogEntry(
+	ctx context.Context, call *mcpCall, current Resource,
+) (CatalogEntry, bool, error) {
+	plan, err := call.plan(current)
+	if err == nil {
+		err = plan.Authorize(ctx)
+	}
+	if accesscheck.IsPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
+		return CatalogEntry{}, false, nil
+	}
+	if err != nil {
+		return CatalogEntry{}, false, err
+	}
+	entry, err := laravelmodel.ReadCatalogFor(ctx, plan)
+	if accesscheck.IsPolicyDenial(err) || errors.Is(err, resource.ErrNotFound) {
+		return CatalogEntry{}, false, nil
+	}
+	if err != nil {
+		return CatalogEntry{}, false, err
+	}
+	if len(entry.List)+len(entry.Detail) == 0 {
+		return CatalogEntry{}, false, nil
+	}
+	if len(entry.Summary) > 0 && !call.canSummarize(ctx, current.Key) {
+		entry.Summary = nil
+	}
+	if reader.create {
+		entry.ProposeCreate = call.fields(ctx, current.Key, resource.Create)
+		entry.DirectCreate = call.directCreateFields(ctx, current.Key, entry.ProposeCreate)
+	}
+	if reader.update {
+		entry.ProposeUpdate = call.fields(ctx, current.Key, resource.Update)
+		call.describeCommands(ctx, &entry)
+	}
+	return entry, true, nil
+}
+
+func (call *mcpCall) recordRemoteCatalog(key string, entry CatalogEntry) {
+	if call.remote == nil {
+		return
+	}
+	call.remote.mu.Lock()
+	if len(entry.Summary) > 0 {
+		call.remote.summary = true
+	}
+	if len(entry.ProposeCreate) != 0 {
+		call.remote.returned[remoteOperation{key, resource.Create}] = true
+	}
+	if len(entry.ProposeUpdate) != 0 {
+		call.remote.returned[remoteOperation{key, resource.Update}] = true
+	}
+	call.remote.mu.Unlock()
 }
 
 // List reads a page of visible records using only approved query controls.

@@ -38,12 +38,12 @@ func demoMessageResource(video bool) flint.Registration {
 			fields.FileFromProfile("video", "Message video", demoVideoProfile, fields.Column("video_key")),
 		)
 	}
-	return flint.Model(definition, flint.ModelOptions[models.DemoMessage]{
+	return flint.Model(definition.WithOptions(flint.ModelOptions[models.DemoMessage]{
 		Scope:          demoCatalogScope[models.DemoMessage],
 		Authorize:      demoMessagePermission,
 		ValidateCreate: validateDemoMessage,
 		ValidateUpdate: validateDemoMessage,
-	})
+	}))
 }
 
 func validateDemoMessage(_ context.Context, row models.DemoMessage) (validation.Errors, error) {

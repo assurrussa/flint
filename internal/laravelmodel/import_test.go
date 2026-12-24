@@ -19,6 +19,7 @@ import (
 )
 
 func TestImportRequiresExplicitFieldsAndAuthority(t *testing.T) {
+	t.Parallel()
 	def, opts := exportDefinition()
 	def.Fields = []resource.Field{
 		fields.Text("status", "Status", fields.Editable(), fields.Required()),
@@ -66,6 +67,7 @@ type previewOnlyGrants struct{ exportGrants }
 func (previewOnlyGrants) AllowsMutation() bool { return false }
 
 func TestImportRequiresBothResourcesAndAppliesRelationScope(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	for _, category := range []relatedCategory{
 		{Name: "Allowed", Available: true},
@@ -183,6 +185,7 @@ type importCategory struct {
 func (importCategory) TableName() string { return "related_categories" }
 
 func TestImportMatchesStoredScalarsAndReportsEmptyValidationErrors(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	if err := model.Create(ctx, &relatedCategory{Name: "Existing", Available: true}); err != nil {
 		t.Fatal(err)
@@ -229,6 +232,7 @@ type keyedProduct struct {
 }
 
 func TestApplyImportRequiresADeclaredModelKey(t *testing.T) {
+	t.Parallel()
 	def := resource.Definition[keyedProduct]{
 		Key: "catalog", Title: "Catalog", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
 		Fields: []resource.Field{fields.Text("detail.sku", "SKU")},

@@ -57,20 +57,11 @@ React and Vue render the same Inertia page. Flint checks for
 clients with the current SDK before enabling the monitor. Reading the store
 requires no queues, invitation module or mail provider.
 
-For the HTTP acceptance with SQLite, run `go test -count=1 -run TestWorkflowMonitorHTTP .`.
+For the HTTP acceptance with SQLite, run `go test -count=1 -run TestWorkflowMonitorHTTP ./e2etest`.
 Set `FLINT_TEST_WORKFLOW_MONITOR_POSTGRES_URL` and
 `FLINT_TEST_WORKFLOW_MONITOR_MYSQL_URL` to two dedicated empty test databases to
 exercise the same native journal and permission checks on those engines.
-Run `go test -count=1 -run '^TestWorkflowMonitorSummary$' .` for the summary;
+Run `go test -count=1 -run '^TestWorkflowMonitorSummary$' ./e2etest` for the summary;
 `FLINT_TEST_WORKFLOW_SUMMARY_POSTGRES_URL` and
 `FLINT_TEST_WORKFLOW_SUMMARY_MYSQL_URL` supply separate disposable journal
 databases for that test.
-
-<details lang="ru">
-<summary>Как посмотреть ход фонового процесса</summary>
-
-Подключите `flint.WorkflowMonitor` к журналу Laravel Go и укажите доступные сценарии.
-Монитор показывает состояние процесса. За выполнение, повторы и сроки хранения записей
-отвечает приложение.
-
-</details>

@@ -12,6 +12,21 @@ export interface Widget {
   component?: string
   span: number
   value?: string
+  delta?: { text: string; tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger' }
+  chart?: {
+    type?: 'line' | 'area' | 'bar' | 'donut'
+    series: Array<{
+      key: string
+      label: string
+      labels?: Localized
+      tone?: string
+      points: Array<{ label: string; labels?: Localized; value: number; detail?: string }>
+    }>
+    periods?: string[]
+    activePeriod?: string
+    yLabel?: string
+    yLabels?: Localized
+  }
   metricUrl?: string
   items?: Array<{ tooltip?: string, label: string, labels?: Localized, url?: string, value: number, detail?: string, details?: Localized }>
   data?: unknown

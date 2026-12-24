@@ -42,6 +42,7 @@ func slugDB(t *testing.T) context.Context {
 }
 
 func TestSlugRegistration(t *testing.T) {
+	t.Parallel()
 	for _, change := range []func([]resource.Field){
 		func(f []resource.Field) { f[2].Slug.Sources = nil },
 		func(f []resource.Field) { f[2].Slug.Sources = []string{"slug"} },
@@ -62,6 +63,7 @@ func TestSlugRegistration(t *testing.T) {
 }
 
 func TestSlugRejectsMaskedScalarsAndDisabledTargets(t *testing.T) {
+	t.Parallel()
 	for _, pair := range [][2]string{{"title", "name"}, {"name", "title"}} {
 		// initialText has a MarshalText method but no custom decoder.
 		if _, err := initialProductForm(
@@ -84,6 +86,7 @@ func TestSlugRejectsMaskedScalarsAndDisabledTargets(t *testing.T) {
 }
 
 func TestSlugRejectsLockedParentOnlyForNestedEditors(t *testing.T) {
+	t.Parallel()
 	comments := laravelmodel.Related[article, comment]("comments", "comments")
 	for _, writable := range []bool{false, true} {
 		tab := comments
@@ -117,6 +120,7 @@ func TestSlugRejectsLockedParentOnlyForNestedEditors(t *testing.T) {
 }
 
 func TestSlugPreviewsSupplyDefaultsToNativeReactions(t *testing.T) {
+	t.Parallel()
 	ctx := slugDB(t)
 	def, opts := slugDefinition()
 	def.Fields = append(def.Fields, fields.Text("secret", "Preview"))
@@ -142,6 +146,7 @@ func TestSlugPreviewsSupplyDefaultsToNativeReactions(t *testing.T) {
 }
 
 func TestSlugDraftAndWrites(t *testing.T) {
+	t.Parallel()
 	ctx := slugDB(t)
 	def, opts := slugDefinition()
 	compiled, err := laravelmodel.Compile(def, opts)
@@ -194,6 +199,7 @@ func TestSlugDraftAndWrites(t *testing.T) {
 }
 
 func TestSlugUnicodeAndImport(t *testing.T) {
+	t.Parallel()
 	ctx := slugDB(t)
 	def, opts := slugDefinition()
 	fields.SlugUnicode()(&def.Fields[2])
@@ -247,6 +253,7 @@ func slugImporter(t *testing.T, unicode bool) laravelmodel.Importable {
 }
 
 func TestSlugImportConfirmationBindsGeneratedAddress(t *testing.T) {
+	t.Parallel()
 	ctx, journal, _ := versionFixture(t, true, nil)
 	imp := slugImporter(t, false)
 	const csv = "name\nA\nCafé Brasil\n"

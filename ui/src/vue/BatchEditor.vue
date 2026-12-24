@@ -21,6 +21,7 @@ import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useDraftGuard } from './composables.ts'
 import Alert from './Alert.vue'
 import Badge from './Badge.vue'
+import BatchConflictTable from './BatchConflictTable.vue'
 import Button from './Button.vue'
 import { useLocale } from './locale.ts'
 import Modal from './Modal.vue'
@@ -171,25 +172,6 @@ function handleClose() {
     }
   })
 }
-
-const conflictItems = computed(() => state.value.conflicts.map(conflict => {
-  const meta = rowMap.value.get(conflict.id) ?? { id: conflict.id }
-  const draftForRow = state.value.drafts[conflict.id] ?? {}
-  const origRow = state.value.baselines[conflict.id]
-  const changedKeys = Object.keys(draftForRow)
-  const keys = changedKeys.length > 0 ? changedKeys : columns.value.map(c => c.key)
-  return {
-    conflict,
-    label: labelFor(meta),
-    fields: keys.map(key => ({
-      key,
-      col: colMap.value.get(key)!,
-      original: origRow?.values?.[key],
-      yours: Object.hasOwn(draftForRow, key) ? draftForRow[key] : origRow?.values?.[key],
-      current: conflict.values[key],
-    })).filter(item => !!item.col),
-  }
-}))
 
 const previewEntries = computed(() => {
   const preview = state.value.preview
@@ -342,52 +324,16 @@ const previewEntries = computed(() => {
       {{ t(state.write.message) }}
     </Alert>
 
-    <Alert v-if="state.conflicts.length > 0" tone="warning" :title="t('One or more records changed since they were opened.')">
-      <p>{{ t('Resolve conflicts before reviewing changes again.') }}</p>
-      <div class="flint-batch-table-wrap">
-        <table class="flint-batch-conflict-table" data-batch-conflicts="">
-          <thead>
-            <tr>
-              <th scope="col">{{ t('Row') }}</th>
-              <th scope="col">{{ t('Field') }}</th>
-              <th scope="col">{{ t('Original') }}</th>
-              <th scope="col">{{ t('Your change') }}</th>
-              <th scope="col">{{ t('Current') }}</th>
-              <th scope="col">{{ t('Actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-for="entry in conflictItems" :key="entry.conflict.id">
-              <tr v-for="(field, idx) in entry.fields" :key="entry.conflict.id + ':' + field.key" :data-conflict-row="entry.conflict.id">
-                <th v-if="idx === 0" scope="row" :rowspan="entry.fields.length">{{ entry.label }}</th>
-                <td>{{ localized(locale.language, field.col.label, field.col.labels) }}</td>
-                <td>{{ formatBatchValue(field.col, field.original, locale.language) }}</td>
-                <td>{{ formatBatchValue(field.col, field.yours, locale.language) }}</td>
-                <td>{{ formatBatchValue(field.col, field.current, locale.language) }}</td>
-                <td v-if="idx === 0" :rowspan="entry.fields.length">
-                  <div class="flint-batch-conflict-actions">
-                    <Button
-                      variant="primary"
-                      :data-conflict-keep="entry.conflict.id"
-                      @click="controller.resolveConflictRow(entry.conflict.id, 'keep')"
-                    >
-                      {{ t('Keep my value') }}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      :data-conflict-accept="entry.conflict.id"
-                      @click="controller.resolveConflictRow(entry.conflict.id, 'accept')"
-                    >
-                      {{ t('Use current value') }}
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-    </Alert>
+    <BatchConflictTable
+      :conflicts="state.conflicts"
+      :columns="columns"
+      :col-map="colMap"
+      :row-map="rowMap"
+      :drafts="state.drafts"
+      :baselines="state.baselines"
+      :label-for="labelFor"
+      @resolve="(id, strategy) => controller.resolveConflictRow(id, strategy)"
+    />
 
     <div class="flint-batch-table-wrap">
       <table class="flint-batch-table">

@@ -20,12 +20,16 @@ func (s *store[T]) CheckStep(ctx context.Context, in WizardInput) (map[string][]
 	if err := s.Authorize(ctx, resource.Create); err != nil {
 		return nil, err
 	}
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
 	n := slices.Index(s.wizard.steps, in.Step)
 	if n < 0 {
 		return nil, resource.ErrInvalidQuery
 	}
 	fields, supplied := s.wizard.prefix(n, in.Values)
-	changes, err := validateValues(fields, resource.Create, supplied, binding.decode)
+	changes, err := validateValuesFor(fields, resource.Create, supplied, binding.decode, fp)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +48,7 @@ func (s *store[T]) CheckStep(ctx context.Context, in WizardInput) (map[string][]
 	if err = s.validateRelations(ctx, changes); err != nil {
 		return nil, err
 	}
-	if err = s.checkSteps(ctx, row, n); err != nil {
+	if err = s.checkStepsFor(withResolvedFieldPolicy(ctx, fp), row, n, fp); err != nil {
 		return nil, err
 	}
 	return s.wizardChoices(ctx, in.Step, supplied, changes)
@@ -101,10 +105,10 @@ func (p *wizardPlan) prefix(n int, raw map[string]json.RawMessage) ([]binding, m
 	return fields, values
 }
 
-func (p *wizardPlan) visible(n int, values map[string]any) bool {
+func (p *wizardPlan) visibleFor(n int, values map[string]any, fp resolvedFieldPolicy) bool {
 	for _, b := range p.fields {
 		key := b.field.Key
-		if p.order[key] == n && matchesWhen(p.rules[key].VisibleWhen, values) {
+		if p.order[key] == n && fp.canCreate(b.field) && matchesWhen(p.rules[key].VisibleWhen, values) {
 			return true
 		}
 	}
@@ -114,6 +118,10 @@ func (p *wizardPlan) visible(n int, values map[string]any) bool {
 // A direct create checks every active step in the normal transaction.
 // A step handler never replaces the final, complete model validator.
 func (s *store[T]) checkSteps(ctx context.Context, row T, through int) error {
+	return s.checkStepsFor(ctx, row, through, resolvedFieldPolicyFrom(ctx))
+}
+
+func (s *store[T]) checkStepsFor(ctx context.Context, row T, through int, fp resolvedFieldPolicy) error {
 	if s.wizard == nil {
 		return nil
 	}
@@ -122,7 +130,7 @@ func (s *store[T]) checkSteps(ctx context.Context, row T, through int) error {
 		if through >= 0 && i > through {
 			break
 		}
-		if !s.wizard.visible(i, values) {
+		if !s.wizard.visibleFor(i, values, fp) {
 			if i == through {
 				return resource.ErrInvalidQuery
 			}
@@ -133,7 +141,7 @@ func (s *store[T]) checkSteps(ctx context.Context, row T, through int) error {
 			if err != nil {
 				return err
 			}
-			if err := s.modelProblems(resource.Create, problems); err != nil {
+			if err := s.modelProblems(resource.Create, problems, fp); err != nil {
 				return err
 			}
 		}

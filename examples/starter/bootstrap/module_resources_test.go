@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package bootstrap //nolint:testpackage // Uses the starter's private message and attachment registrations.
 
 import (

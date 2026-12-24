@@ -1,5 +1,6 @@
 """B2. Install the optional Flint modules as independent Go consumers."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -8,12 +9,13 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 
 from fixture_env import fixture_environment
 from release_policy import PINS, shared_dependencies
-from release_candidate import (ReleasedSeries, local_source, next_candidate, prepare_candidate,
-                               release_versions, tag, verify_published_refs)
-from release_modules import ADAPTERS, ANALYTICS, CORE, UPLOADS, MEDIA, MODULES, pin_dependencies, verify_adapter
+from release_candidate import (ReleasedSeries, local_source, prepare_candidate,
+                               release_versions, select_candidate, tag, verify_published_refs)
+from release_modules import ADAPTERS, ANALYTICS, CORE, DEPENDENCIES, UPLOADS, MODULES, pin_dependencies, verify_adapter
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,7 +68,7 @@ def stage(work, env, commit, source, release):
         archive = archives[module, versions[module]]
         manifest = json.loads(output(work, local, GO, 'mod', 'edit', '-json', archive['GoMod']))
         pins = {dep['Path']: dep['Version'] for dep in manifest['Require'] if dep['Path'] in MODULES}
-        if set(pins) != ({CORE, UPLOADS} if module == MEDIA else {CORE}):
+        if set(pins) != DEPENDENCIES[module]:
             raise SystemExit(f'Unexpected Flint dependencies in {module}')
         sums = (Path(archive['Dir']) / 'go.sum').read_text().splitlines()
         for path, version in pins.items():
@@ -172,7 +174,8 @@ def exercise(app, env, package, tests, subtest=None):
 
 def check(work, report, source=ROOT, release=None):
     env = fixture_environment()
-    env.update(GOWORK='off', GONOPROXY='none', GOFLAGS='-modcacherw -trimpath', GOTOOLCHAIN='local')
+    env.update(GOWORK='off', GONOPROXY='none', GOFLAGS='-modcacherw -trimpath', GOTOOLCHAIN='local',
+               FLINT_UI_DIST=str(ROOT / 'ui/dist'))
     published = report['mode'] == 'published'
     if published:
         release = release_versions(os.environ)
@@ -194,37 +197,78 @@ def check(work, report, source=ROOT, release=None):
         env.update(GOPROXY=f"{proxy},{cache}," + env.get('GOPROXY', 'https://proxy.golang.org'),
                    GONOSUMDB=CORE)
 
-    cases = [('core', {CORE: versions[CORE]}, {CORE: versions[CORE]})]
+    cases = [('starter', versions, versions), ('joint', versions, versions)]
     cases.extend((module.split('/')[-1], {module: versions[module]}, pins) for module, pins in singles.items())
-    cases.extend((name, versions, versions) for name in ('joint', 'starter'))
-    for name, direct, expected in cases:
-        print('Checking', name, flush=True)
+    cases.append(('core', {CORE: versions[CORE]}, {CORE: versions[CORE]}))
+    # Keep analytics early in parallel execution because it exercises Go tests.
+    cases.sort(key=lambda item: (0 if item[0] in ('starter', 'joint', 'analytics') else 1, item[0]))
+
+    serial = os.environ.get('FLINT_TEST_SERIAL') == '1'
+    lock = threading.Lock()
+
+    def run_case_item(item):
+        name, direct, expected = item
+        with lock:
+            print('Checking', name, flush=True)
         app = work / name
-        cache_name = name if release else 'local'
+        cache_name = name if published else 'shared'
         case = dict(env, GOMODCACHE=str(work / ('cache-' + cache_name)), GOPATH=str(work / ('go-' + cache_name)))
         prepare(app, case, report['commit'], direct, archives, source, release)
         selected, shared = install(app, case, expected, archives)
-        report.setdefault('dependencies', {})[name] = shared
-        report['consumers'][name] = selected
-        print('Selected', selected, flush=True)
+        checks = []
         if name == 'analytics':
             exercise(app, case, ANALYTICS, ['TestReportLifecycle', 'TestServiceAccounts', 'TestConsent', 'TestSiteAccess',
                                            'TestRefreshDisconnect', 'TestSearchIndependent'])
         if name == 'joint':
             upload = 'TestModuleResumesExternalResourceAndFinalizesAfterLastPatch'
             exercise(app, case, UPLOADS, [upload, upload + '/other-editor', upload + '/other-namespace'])
-            report['checks'].append({'criteria': ['B2.2'], 'status': 'pass'})
+            checks.append({'criteria': ['B2.2'], 'status': 'pass'})
         if name == 'starter':
             result = {'criteria': ['B2.1'], 'status': 'pass' if published else 'unverified', 'published': published}
             if not published:
                 result['reason'] = 'Local install only. External release tags are required.'
-            report['checks'].append(result)
-            exercise(app, case, '.', ['TestReleaseMediaResizer/react', 'TestReleaseMediaResizer/vue'])
-            report['checks'].append({'criteria': ['B2.3'], 'status': 'pass', 'processor': 'loopback'})
-            exercise(app, case, CORE, ['TestRemoteMCPGrant/sqlite'], subtest='sqlite')
-            exercise(app, case, '.', ['TestStarterRemoteMCP/remote', 'TestStarterRemoteMCP/both',
-                                       'TestReleaseMCPDisabled/react', 'TestReleaseMCPDisabled/vue'])
-            report['checks'].append({'criteria': ['B2.4'], 'status': 'pass', 'issuer': 'loopback'})
+            checks.append(result)
+            starter_runs = [
+                ('.', ['TestReleaseMediaResizer/react', 'TestReleaseMediaResizer/vue'], None),
+                (CORE + '/e2etest', ['TestRemoteMCPGrant/sqlite'], 'sqlite'),
+                ('.', ['TestStarterRemoteMCP/remote', 'TestStarterRemoteMCP/both',
+                       'TestReleaseMCPDisabled/react', 'TestReleaseMCPDisabled/vue'], None),
+            ]
+            if serial:
+                for pkg, tests, subtest in starter_runs:
+                    exercise(app, case, pkg, tests, subtest=subtest)
+            else:
+                with ThreadPoolExecutor(max_workers=len(starter_runs)) as subpool:
+                    futs = [subpool.submit(exercise, app, case, pkg, tests, subtest) for pkg, tests, subtest in starter_runs]
+                    for fut in futs:
+                        fut.result()
+            checks.append({'criteria': ['B2.3'], 'status': 'pass', 'processor': 'loopback'})
+            checks.append({'criteria': ['B2.4'], 'status': 'pass', 'issuer': 'loopback'})
+        with lock:
+            report.setdefault('dependencies', {})[name] = shared
+            report['consumers'][name] = selected
+            report['checks'].extend(checks)
+            print('Selected', selected, flush=True)
+
+    if serial:
+        for item in cases:
+            run_case_item(item)
+    elif published:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = [pool.submit(run_case_item, item) for item in cases]
+            for fut in futs:
+                fut.result()
+    else:
+        # Warm the shared module cache once with the largest consumer (starter)
+        # so the remaining 10 consumers reuse unpacked third-party modules in parallel.
+        warm = next(item for item in cases if item[0] == 'starter')
+        rest = [item for item in cases if item[0] != 'starter']
+        run_case_item(warm)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = [pool.submit(run_case_item, item) for item in rest]
+            for fut in futs:
+                fut.result()
+    report['checks'].sort(key=lambda row: row['criteria'])
     if published:
         verify_published_refs(work, env, versions, expected_refs)
         for path, version in versions.items():
@@ -250,12 +294,31 @@ def run(mode, commit, candidate=None):
     return report, patches
 
 
+def local_versions(commit, candidate_rc):
+    if not os.environ.get('FLINT_RC_REPORT'):
+        return select_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines(), candidate_rc)
+    # A standalone invocation must enforce the same RC evidence, ancestry,
+    # artifact and tag checks as the parent gate. An environment flag alone
+    # cannot authorize a stable rehearsal.
+    from release_check import Invalid, initialize
+    verified = {'checks': []}
+    try:
+        initialize(verified, candidate_rc)
+    except Invalid as error:
+        raise SystemExit(str(error)) from error
+    if verified['commit'] != commit or not verified['promotion'] or verified['mode'] != 'local':
+        raise SystemExit('Expected a verified local promotion at HEAD')
+    return verified['rehearsalVersions']
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--rehearse-rc', action='store_true')
+    parser.add_argument('--candidate-rc', default=os.getenv('FLINT_CANDIDATE_RC') or None)
     args = parser.parse_args()
+    candidate_rc = args.candidate_rc or None
     mode = os.environ.get('FLINT_RELEASE_MODE', 'local')
-    if mode not in ('local', 'published') or (args.rehearse_rc and mode != 'local'):
+    if mode not in ('local', 'published') or ((args.rehearse_rc or candidate_rc is not None) and mode != 'local'):
         raise SystemExit('Expected local mode for a rehearsal or published mode for external checks')
     commit = output(ROOT, None, 'git', 'rev-parse', 'HEAD')
     directory = os.environ.get('FLINT_REPORT_DIR')
@@ -266,14 +329,24 @@ def main():
     result = {'schemaVersion': 1, 'mode': mode, 'commit': commit, 'status': 'fail'}
     filename = 'rehearsal.json' if args.rehearse_rc else 'integrations.json'
     try:
-        if not args.rehearse_rc:
-            result, _ = run(mode, commit)
+        serial = os.environ.get('FLINT_TEST_SERIAL') == '1'
         if mode == 'local':
-            versions = next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines())
+            versions = local_versions(commit, candidate_rc)
             print('Rehearsing', versions[CORE], 'with isolated tags', flush=True)
-            candidate, patches = run(mode, commit, versions)
-            if next_candidate(output(ROOT, None, 'git', 'tag', '--list').splitlines()) != versions:
-                raise SystemExit('RC tags changed during the rehearsal')
+        if not args.rehearse_rc and mode == 'local' and not serial:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                local_fut = pool.submit(run, mode, commit)
+                rc_fut = pool.submit(run, mode, commit, versions)
+                result, _ = local_fut.result()
+                candidate, patches = rc_fut.result()
+        else:
+            if not args.rehearse_rc:
+                result, _ = run(mode, commit)
+            if mode == 'local':
+                candidate, patches = run(mode, commit, versions)
+        if mode == 'local':
+            if local_versions(commit, candidate_rc) != versions:
+                raise SystemExit('Release tags changed during the rehearsal')
             if args.rehearse_rc:
                 result = candidate
             else:
@@ -299,5 +372,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except ReleasedSeries as error:
+    except (ReleasedSeries, ValueError) as error:
         raise SystemExit(str(error)) from error

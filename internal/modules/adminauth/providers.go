@@ -32,12 +32,6 @@ type Provider struct {
 	Adapter SSOProvider
 }
 
-// ProviderList is an ordered list of configured sign-in methods.
-type ProviderList []Provider
-
-// SocialProviderList lists the Laravel Social drivers enabled for the panel.
-type SocialProviderList []sociallogin.Provider
-
 // Providers is in display order. Lookup always uses an exact key.
 type Providers []method
 
@@ -55,25 +49,16 @@ func (p method) Ready(ctx context.Context) error {
 
 var providerKey = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 
-func NormalizeProviders(o Options) (Providers, error) {
-	var result Providers
-	if o.SSO != nil {
-		if o.Providers != nil {
-			return nil, errors.New("flint: use either SSO or Providers, register the original provider as default")
-		}
-		result = append(result, method{Provider: Provider{Key: adminauth.DefaultSSOProvider, Label: "SSO", Adapter: o.SSO}})
+func NormalizeProviders(o Options) Providers {
+	result := make(Providers, 0, len(o.Providers)+len(o.SocialProviders))
+	for _, p := range o.Providers {
+		result = append(result, method{Provider: p})
 	}
-	if o.Providers != nil {
-		for _, p := range *o.Providers {
-			result = append(result, method{Provider: p})
-		}
+	for _, p := range o.SocialProviders {
+		copied := p
+		result = append(result, method{Provider: Provider{Key: string(copied.Driver), Label: copied.Label}, social: &copied})
 	}
-	if o.SocialProviders != nil {
-		for _, p := range *o.SocialProviders {
-			result = append(result, method{Provider: Provider{Key: string(p.Driver), Label: p.Label}, social: &p})
-		}
-	}
-	return result, nil
+	return result
 }
 
 // ValidateSocialDrivers rejects application overrides that would silently

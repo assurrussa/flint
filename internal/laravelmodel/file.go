@@ -25,6 +25,13 @@ func (s *store[T]) FileKey(ctx context.Context, id, fieldKey string) (string, er
 		if err != nil {
 			return "", err
 		}
+		fp, err := s.effectiveFieldPolicy(ctx, &row)
+		if err != nil {
+			return "", err
+		}
+		if !fp.canRead(field.field) {
+			return "", resource.ErrForbidden
+		}
 		return fileObjectKey(row, field)
 	}
 	return "", resource.ErrNotFound
@@ -58,30 +65,37 @@ func (s *store[T]) AuthorizeEditRow(ctx context.Context, id string) error {
 func (s *store[T]) PreflightUpload(
 	ctx context.Context, id string, operation resource.Operation, mutation resource.Mutation,
 ) error {
-	if err := s.authorizeUpload(ctx, id, operation, mutation.Revision); err != nil {
+	row, err := s.authorizeUpload(ctx, id, operation, mutation.Revision)
+	if err != nil {
 		return err
 	}
-	_, err := s.validate(operation, mutation)
+	fp, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return err
+	}
+	_, err = s.validateFor(operation, mutation, fp)
 
 	return err
 }
 
-func (s *store[T]) authorizeUpload(ctx context.Context, id string, operation resource.Operation, revision string) error {
+func (s *store[T]) authorizeUpload(ctx context.Context, id string, operation resource.Operation, revision string) (*T, error) {
 	if operation == resource.Create {
-		return s.Authorize(ctx, operation)
+		return nil, s.Authorize(ctx, operation)
 	}
 	if operation != resource.Update {
-		return resource.ErrForbidden
+		return nil, resource.ErrForbidden
 	}
 	row, err := s.find(ctx, id, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.authorize(ctx, operation, &row); err != nil {
-		return err
+		return nil, err
 	}
-
-	return s.checkRevision(ctx, row, revision)
+	if err := s.checkRevision(ctx, row, revision); err != nil {
+		return nil, err
+	}
+	return &row, nil
 }
 
 // A filename default must never target keys, relations, hidden model state or

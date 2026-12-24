@@ -46,10 +46,18 @@ func NotificationCenter(options ...NotificationCenterOptions) Module {
 	return module
 }
 
-// InboxContact returns a native verified destination for NotificationPreferencesConfig.
+// InboxService exposes personal notification delivery and channel preference operations.
+type InboxService struct {
+	panel *Panel
+}
+
+// Inbox returns the personal inbox and notification preference operations for this panel.
+func (p *Panel) Inbox() InboxService { return InboxService{panel: p} }
+
+// Contact returns a native verified destination for NotificationPreferencesConfig.
 // Bind the recipient, not the user who generated the event, to the application context.
-func (p *Panel) InboxContact(ctx context.Context) (NotificationContact, error) {
-	service, err := p.inboxService(ctx)
+func (s InboxService) Contact(ctx context.Context) (NotificationContact, error) {
+	service, err := s.panel.inboxService(ctx)
 	if err != nil {
 		return NotificationContact{}, err
 	}
@@ -59,21 +67,21 @@ func (p *Panel) InboxContact(ctx context.Context) (NotificationContact, error) {
 
 // Notify delivers to the verified recipient bound to ctx. On the same database
 // it participates in an existing transaction. No queue or external provider is needed.
-func (p *Panel) Notify(ctx context.Context, msg InboxMessage) error {
-	service, err := p.inboxService(ctx)
+func (s InboxService) Notify(ctx context.Context, msg InboxMessage) error {
+	service, err := s.panel.inboxService(ctx)
 	if err != nil {
 		return err
 	}
 	return service.Notify(ctx, msg)
 }
 
-// QueueNotification enqueues a native Laravel notification. Workers must have a
+// Queue enqueues a native Laravel notification. Workers must have a
 // transport-independent admission policy and the same NotificationCenter module.
-func (p *Panel) QueueNotification(ctx context.Context, msg InboxMessage) error {
-	if !p.transportIndependentAuth() {
+func (s InboxService) Queue(ctx context.Context, msg InboxMessage) error {
+	if !s.panel.transportIndependentAuth() {
 		return resource.ErrForbidden
 	}
-	service, err := p.inboxService(ctx)
+	service, err := s.panel.inboxService(ctx)
 	if err != nil {
 		return err
 	}

@@ -40,6 +40,9 @@ import (
 const nativeJobs = "gouploads_jobs"
 
 func TestBrowserResumesLaravelUploads(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	playwright := os.Getenv("FLINT_PLAYWRIGHT_PACKAGE")
 	if playwright == "" {
 		t.Skip("set FLINT_PLAYWRIGHT_PACKAGE to Playwright index.mjs")

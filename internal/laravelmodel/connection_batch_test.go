@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package laravelmodel_test
 
 import (
@@ -201,14 +203,6 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 			Label:  "Discount",
 			Values: map[string]any{"price": int64(500)},
 		}},
-		Actions: []resource.Action[multiDBOrder]{{
-			Key:       "bump",
-			Label:     "Bump",
-			Authorize: func(ctx context.Context, _ multiDBOrder) error { return checkAppGrant(ctx) },
-			Changes: func(_ context.Context, row multiDBOrder) (map[string]any, error) {
-				return map[string]any{"price": row.Price + 100}, nil
-			},
-		}},
 	}, laravelmodel.Options[multiDBOrder]{
 		Connection: bizConn,
 		Scope: func(_ context.Context, q *model.Builder[multiDBOrder]) *model.Builder[multiDBOrder] {
@@ -217,7 +211,15 @@ func TestResourceConnectionSinglePoolBatchActionsAndRollback(t *testing.T) {
 		Authorize: func(ctx context.Context, _ resource.Operation, _ *multiDBOrder) error {
 			return checkAppGrant(ctx)
 		},
-		RecordActions: []laravelmodel.RecordAction[multiDBOrder]{markShipped},
+		Actions: []laravelmodel.RecordAction[multiDBOrder]{
+			laravelmodel.Action[multiDBOrder]("bump", "Bump").
+				Authorize(func(ctx context.Context, _ multiDBOrder) error { return checkAppGrant(ctx) }).
+				Writes("status").
+				Handle(func(_ context.Context, _ multiDBOrder) (map[string]any, error) {
+					return map[string]any{"status": "confirmed"}, nil
+				}),
+			markShipped,
+		},
 		RelationManagers: []laravelmodel.RelationManager[multiDBOrder]{
 			laravelmodel.Related[multiDBOrder, multiDBLine]("lines", "lines").AllowCreate().AllowEdit(),
 		},
@@ -318,8 +320,10 @@ func assertMultiDBBulkActionsAndTrash(t *testing.T, appCtx, bizCtx context.Conte
 		t.Fatalf("business row #3 after BulkUpdates: %+v", biz3)
 	}
 
-	if changed, err := actions.RunAction(appCtx, "3", "bump", "2"); err != nil || !changed {
-		t.Fatalf("RunAction on business DB: changed=%v err=%v", changed, err)
+	if out, err := actions.ExecuteAction(appCtx, laravelmodel.ActionRequest{
+		Key: "bump", Records: []resource.RevisionedID{{ID: "3", Revision: "2"}},
+	}); err != nil || out.Changed != 1 {
+		t.Fatalf("ExecuteAction bump on business DB: out=%+v err=%v", out, err)
 	}
 	if _, err := actions.ExecuteAction(appCtx, laravelmodel.ActionRequest{
 		Key: "ship", Bulk: true, Confirmed: true,
@@ -413,6 +417,7 @@ func assertMultiDBManagersAndRepeater(
 }
 
 func TestResourceConnectionRejectsCrossPoolManagersAnd2PCFeatures(t *testing.T) {
+	t.Parallel()
 	connA := relationDB(t)
 	connB := relationDB(t)
 

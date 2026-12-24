@@ -172,6 +172,10 @@ func rawJSON(t *testing.T, v any) json.RawMessage {
 // Apply must return 409 for #9 and completely roll back #7's edit, the hook side effect,
 // and #7's audit history entry.
 func TestBatchEditHookMutatingLaterRowRollsBackAtomically(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
 	var batchEvents []resource.BatchEdited[batchPrice]
 	client := laraveltest.New(t, laravel.Options{
 		Drivers: []db.Driver{sqlite.Driver},
@@ -273,6 +277,10 @@ func TestBatchEditHookMutatingLaterRowRollsBackAtomically(t *testing.T) {
 // External modification of row #9 after preview and before apply must return 409,
 // preserve external changes to #9, and leave #7 untouched.
 func TestBatchEditExternalUpdatePreservedAndRollsBack(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "batch-external-conflict.sqlite"),
 	}))
@@ -352,6 +360,9 @@ func TestBatchEditExternalUpdatePreservedAndRollsBack(t *testing.T) {
 
 // Mandatory first test #3 + 100-row single-query preview + unchanged/tamper checks across SQLite/Postgres/MySQL.
 func TestBatchEditDatabasesConcurrentOverlapAndSingleQueryPreview(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	resourceDatabases(t, func(t *testing.T, dsn string, driver db.Driver) {
 		t.Helper()
 		var queries atomic.Int32
@@ -509,6 +520,10 @@ func assertConcurrentOverlapWinnerState(t *testing.T, ctx context.Context, winne
 }
 
 func TestBatchEditValidationAuthorizationAndPostCommitEvent(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
 	var events []resource.BatchEdited[batchPrice]
 	client := laraveltest.New(t, laravel.Options{
 		Drivers: []db.Driver{sqlite.Driver},
@@ -748,7 +763,7 @@ func TestBatchEditCompileRejectsIncompatibleDeclarations(t *testing.T) {
 		{
 			name: "column owned by record action",
 			edit: func(d *resource.Definition[invalidModel], o *laravelmodel.Options[invalidModel]) {
-				o.RecordActions = []laravelmodel.RecordAction[invalidModel]{
+				o.Actions = []laravelmodel.RecordAction[invalidModel]{
 					laravelmodel.Action[invalidModel]("close", "Close").Writes("status").
 						Authorize(func(context.Context, invalidModel) error { return nil }).
 						Handle(func(context.Context, invalidModel) (map[string]any, error) {
@@ -781,6 +796,10 @@ func TestBatchEditCompileRejectsIncompatibleDeclarations(t *testing.T) {
 }
 
 func TestBatchHistoryFiltersActionWithoutStoringIt(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "batch-history.sqlite"),
 	}))

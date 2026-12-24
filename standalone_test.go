@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package flint_test
 
 import (
@@ -11,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/form"
 )
 
@@ -194,4 +197,77 @@ func TestStandaloneInvalidTargets(t *testing.T) {
 	}
 	target, overflow = "/new", true
 	app.Get("/admin/notes").AssertStatus(http.StatusInternalServerError)
+}
+
+func TestStandaloneGridSummariesAndValidation(t *testing.T) {
+	t.Parallel()
+
+	cfg := panelConfig()
+	cfg.ClientFS = nil
+
+	var grid flint.Grid
+	var formMethod, formTarget string
+	var formModel form.Form
+
+	panel := flint.New(cfg, flint.Module{ID: "standalone.validation", Routes: []flint.Route{
+		flint.Get("/grid", func(r *web.Request) *web.Response {
+			return flint.RenderGrid(r, grid)
+		}).Renders(flint.GridPage),
+		flint.Get("/form", func(r *web.Request) *web.Response {
+			return flint.RenderForm(r, formMethod, formTarget, formModel)
+		}).Renders(flint.FormPage),
+	}})
+	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+
+	// Summaries are projected strictly to declared columns; private keys are stripped.
+	grid = flint.Grid{
+		Title:   "Totals",
+		Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
+		Rows:    []flint.GridRow{{ID: "1", Values: map[string]any{"title": "Alpha"}}},
+		Summaries: map[string][]datagrid.SummaryItem{
+			"title":   {{Kind: "count", Label: "Count", Value: "1"}},
+			"private": {{Kind: "sum", Label: "Hidden", Value: "99"}},
+		},
+	}
+	app.Get("/admin/grid").AssertOK().
+		AssertProp("grid.summaries.title.0.value", "1").
+		AssertPropMissing("grid.summaries.private")
+
+	// Invalid grid declarations fail closed with 500.
+	invalidGrids := []flint.Grid{
+		{Title: "", Columns: []flint.GridColumn{{Key: "title", Label: "Title"}}},
+		{Title: "No cols"},
+		{
+			Title:   "Duplicate rows",
+			Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
+			Rows: []flint.GridRow{
+				{ID: "1", Values: map[string]any{"title": "A"}},
+				{ID: "1", Values: map[string]any{"title": "B"}},
+			},
+		},
+		{
+			Title:   "Invalid action method",
+			Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
+			Rows: []flint.GridRow{{
+				ID:      "1",
+				Values:  map[string]any{"title": "A"},
+				Actions: []flint.GridAction{{Key: "bad", Label: "Bad", Path: "/x", Method: http.MethodGet}},
+			}},
+		},
+	}
+	for _, bad := range invalidGrids {
+		grid = bad
+		app.Get("/admin/grid").AssertStatus(http.StatusInternalServerError)
+	}
+
+	// Invalid form declaration (duplicate fields) fails closed with 500.
+	formMethod, formTarget = http.MethodPost, "/items"
+	formModel = form.Form{
+		Title: "Bad",
+		Fields: []form.Field{
+			form.Text("dup", "One"),
+			form.Text("dup", "Two"),
+		},
+	}
+	app.Get("/admin/form").AssertStatus(http.StatusInternalServerError)
 }

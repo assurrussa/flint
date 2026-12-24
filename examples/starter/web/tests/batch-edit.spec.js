@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { fulfillModified, signInDirectory } from './support.js';
 
 const storePrices = '/panel/store-prices';
 const shiftLimits = '/panel/shift-limits';
@@ -18,7 +18,7 @@ test('export selection cannot replace or widen a batch edit selection', async ({
     Object.assign(json.props, {
       exportUrl: storePrices + '/export', exportFormats: ['csv'], exportMaxSelected: 100, exportContext: 'prices',
     });
-    await route.fulfill({ response, json });
+    await fulfillModified(route, response, { json });
   }, { times: 1 });
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   const exporter = page.getByRole('button', { name: 'Export', exact: true });
@@ -199,7 +199,7 @@ test('batch drafts survive preview failure and incomplete list refreshes until e
         rows.splice(rows.findIndex(row => row.id === '1'), 1);
         await pendingRefresh.promise;
       }
-      await route.fulfill({ response, json });
+      await fulfillModified(route, response, { json });
     }, { times: 1 });
     await refresh.click();
     if (missing === 'visible') {

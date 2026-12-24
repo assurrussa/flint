@@ -2,6 +2,7 @@ package crud
 
 import (
 	"net/http"
+	"slices"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
@@ -71,16 +72,28 @@ func (h resourceHandler) wizardRoutes(module *panelweb.Module, path string) {
 
 // Never serialize a saved draft into Inertia, including partial responses
 // or history. Resuming requires a new, authorized read on each mount.
-func (h resourceHandler) putWizard(r *web.Request, props inertia.Props) {
+func (h resourceHandler) putWizard(r *web.Request, props inertia.Props, definition resource.Descriptor) {
 	form, ok := h.resource.(laravelmodel.WizardForm)
 	if !ok || form.WizardSettings() == nil || props["submitUrl"] == nil {
 		return
+	}
+	settings := *form.WizardSettings()
+	if len(settings.DraftFields) > 0 {
+		creatable := make(map[string]bool, len(definition.Fields))
+		for _, f := range definition.Fields {
+			if f.Create {
+				creatable[f.Key] = true
+			}
+		}
+		settings.DraftFields = slices.DeleteFunc(slices.Clone(settings.DraftFields), func(key string) bool {
+			return !creatable[key]
+		})
 	}
 	config := struct {
 		*laravelmodel.WizardSettings
 		CheckURL string `json:"checkUrl"`
 		DraftURL string `json:"draftUrl,omitempty"`
-	}{WizardSettings: form.WizardSettings(), CheckURL: h.collectionURL(r) + wizardStepPath}
+	}{WizardSettings: &settings, CheckURL: h.collectionURL(r) + wizardStepPath}
 	if len(config.DraftFields) > 0 {
 		config.DraftURL = h.collectionURL(r) + wizardDraftPath
 	}

@@ -71,6 +71,7 @@ func TestFieldMapWriters(t *testing.T) {
 }
 
 func TestFieldMapRelationColumns(t *testing.T) {
+	t.Parallel()
 	type location struct {
 		ID       int64  `db:"place_key"`
 		Code     string `db:"public_code"`
@@ -117,6 +118,9 @@ func TestFieldMapRelationColumns(t *testing.T) {
 
 func checkFieldWriters(t *testing.T, dsn string, driver db.Driver) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	app, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "application.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)
@@ -254,6 +258,7 @@ func checkMissingRelationKeys(t *testing.T, ctx, business context.Context, compi
 }
 
 func TestFieldMapComputed(t *testing.T) {
+	t.Parallel()
 	def, opts := quoteDefinition()
 	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
@@ -272,6 +277,7 @@ func TestFieldMapComputed(t *testing.T) {
 }
 
 func TestFieldMapRepeater(t *testing.T) {
+	t.Parallel()
 	ctx, compiled, _ := basketFixture(t)
 	report := laravelmodel.InspectFields(ctx, compiled, true)
 	line := mapping(t, report, "lines.quantity")

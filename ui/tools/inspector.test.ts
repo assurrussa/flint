@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { inspectionView, resourceInspection, type Inspection } from '../src/shared/inspector.ts'
-import { translate } from '../src/shared/locale.ts'
+import { ensureLocale, translate } from '../src/shared/locale.ts'
 
-test('the shared inspector distinguishes observed, absent and uncertain COUNT', () => {
+test('the shared inspector distinguishes observed, absent and uncertain COUNT', async () => {
+  await ensureLocale('ru')
   const report: Inspection = {
     preparationMs: 1, header: true, footer: true,
     tables: [{ counted: true }, { counted: false }, { counted: false, countUnknown: true }].map((flags, i) => ({
@@ -33,7 +34,8 @@ test('compact placement keeps ambiguous and incompatible reports in the shell', 
   assert.equal(selection({ ...page, header: false, tables: [{ ...orders, header: false }] }), undefined)
 })
 
-test('compact placement separates page preparation, SQL timings and authorized details', () => {
+test('compact placement separates page preparation, SQL timings and authorized details', async () => {
+  await ensureLocale('ru')
   const basic = selection({ ...page, footer: false, tables: [{ ...orders, footer: false }] })
   assert.equal(basic?.header, true)
   assert.equal(basic?.preparation, '1.25 ms')

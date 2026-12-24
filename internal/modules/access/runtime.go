@@ -81,10 +81,6 @@ var (
 	ErrAccessLastSuperuser = rbac.ErrLastSuperuser
 )
 
-// Policy returns the host's authoritative scopes for a delegated key.
-// An empty result denies the permission. A zero ScopeRef grants the whole panel.
-type Policy func(ctx context.Context, principal Principal) ([]ScopeRef, error)
-
 // Config configures Flint RBAC, optional headless mode and the local
 // administrator directory. Pass it to [Access].
 type Config struct {
@@ -104,8 +100,6 @@ type Config struct {
 	Source Source
 	// Permissions declares additional permission keys for host operations.
 	Permissions []string
-	// Delegated binds registered business keys to host policies.
-	Delegated map[string]Policy
 	// Policies optionally replaces admission and business decisions.
 	Policies *Policies
 	// RefreshInterval defaults to 30 seconds. A zero MaxAge retains the last successful snapshot.
@@ -358,7 +352,7 @@ func (p *Service) AccessFor(ctx context.Context, principal Principal, socket *So
 	cfg := p.Config
 	decision := Decision{
 		owner: p.State, principal: principal, view: p.snapshotView(principal), socket: socket,
-		policies: cfg.Policies, delegated: cfg.Delegated,
+		policies: cfg.Policies,
 	}
 	decision.admission = decision.view.observation
 	if !p.AllowsAutonomousColdStart() && !p.Runtime().Initialized() {
@@ -374,4 +368,11 @@ func (runtime *Runtime) Load(ctx context.Context) (Snapshot, error) { return run
 
 func (runtime *Runtime) PublishChange(ctx context.Context, generation uint64) error {
 	return runtime.cache.PublishChange(ctx, generation)
+}
+
+func (runtime *Runtime) WaitGeneration(ctx context.Context, generation uint64) error {
+	if runtime == nil {
+		return nil
+	}
+	return runtime.cache.WaitGeneration(ctx, generation)
 }

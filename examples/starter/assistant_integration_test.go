@@ -15,7 +15,8 @@ import (
 // Keep access to the post itself identical. Only the local provider grant
 // differs between these two staff members.
 func TestPersonalAssistantFieldPermission(t *testing.T) {
-	env := databaseEnv(t, "sqlite", "memory").With(map[string]string{
+	t.Parallel()
+	env := databaseEnv(t, "memory").With(map[string]string{
 		"APP_ENV": "local", "FLINT_DEMO_AI": "true", "FLINT_DEMO_POSTS": "true",
 		"FLINT_INDEPENDENT_AUTH": "true", "FLINT_DEMO_CATALOG": "false",
 	})
@@ -47,17 +48,17 @@ func TestPersonalAssistantFieldPermission(t *testing.T) {
 			return actor(name), name != "", nil
 		},
 	}, flint.Access(flint.AccessConfig{Headless: true, Source: source}), bootstrap.Posts(), assistant)
-	options := databaseOptions(t, "sqlite")
+	options := databaseOptions(t)
 	replaceStarterPanel(t, &options, panel)
 	app := laraveltest.New(t, options)
 	app.Command("migrate --force").AssertSuccessful()
-	if err := panel.StartAccess(app.Context()); err != nil {
+	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	ctx, cancel := context.WithTimeout(app.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	const posts = "/office/posts"

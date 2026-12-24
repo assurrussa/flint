@@ -17,10 +17,21 @@ export interface FlintBuildOptions {
   overrides?: Omit<FlintExtension, 'id'>
   entry?: string
   outDir?: string
-  fields?: Record<string, string>
+  /** Path to the Vite hot file written during `vite` dev server runs. Defaults to `./hot`. */
+  hotFile?: string | false
+  /** Discover custom field editors (.tsx or .vue) relative to the Vite root as `app.field.<kebab>`. */
+  fieldsDir?: string
+  fields?: Record<string, string | false>
+  /** Discover custom cell renderers (.tsx or .vue) relative to the Vite root as `app.cell.<kebab>`. */
+  cellsDir?: string
+  cells?: Record<string, string | false>
+  /** Include the built-in Flint/UIGallery page in a custom client build. Defaults to false. */
+  gallery?: boolean
   /** Discover .tsx or .vue pages relative to the Vite root. Explicit pages take precedence. */
   pagesDir?: string
   pages?: Record<string, string | false>
+  /** Discover custom dashboard widgets (.tsx or .vue) relative to the Vite root as `app.widget.<kebab>`. */
+  widgetsDir?: string
   slots?: Record<string, string | false>
 }
 

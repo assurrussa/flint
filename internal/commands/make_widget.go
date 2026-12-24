@@ -76,7 +76,7 @@ func {{.FuncName}}({{if .Host}}authorize func(*web.Request) error{{end}}) flint.
 `))
 
 	widgetReactTemplate = template.Must(template.New("widget-react").Parse(
-		`import { Badge, useLocale, type CustomWidgetProps } from '@assurrussa/flint-react'
+		`import { Badge, EmptyState, Stack, useLocale, type CustomWidgetProps } from '@assurrussa/flint-react'
 
 interface {{.DataStruct}} {
   label: string
@@ -86,21 +86,21 @@ interface {{.DataStruct}} {
 
 export default function {{.FuncName}}({ data }: CustomWidgetProps<{{.DataStruct}}>) {
   const { t } = useLocale()
-  if (!data) return <p className="flint-empty">{t('No data yet.')}</p>
+  if (!data) return <EmptyState title={t('No data yet.')} />
 
   return (
-    <div className="flint-profile">
+    <Stack gap="sm">
       <p>
         <strong>{data.value}</strong> {data.label}
       </p>
       <Badge tone="info">{data.status}</Badge>
-    </div>
+    </Stack>
   )
 }
 `))
 
 	widgetVueTemplate = template.Must(template.New("widget-vue").Parse(`<script setup lang="ts">
-import { Badge, useLocale, type CustomWidgetProps } from '@assurrussa/flint-vue'
+import { Badge, EmptyState, Stack, useLocale, type CustomWidgetProps } from '@assurrussa/flint-vue'
 
 interface {{.DataStruct}} {
   label: string
@@ -113,13 +113,13 @@ const { t } = useLocale()
 </script>
 
 <template>
-  <p v-if="!data" class="flint-empty">{{ "{{ t('No data yet.') }}" }}</p>
-  <div v-else class="flint-profile">
+  <EmptyState v-if="!data" :title="t('No data yet.')" />
+  <Stack v-else gap="sm">
     <p>
       <strong>{{ "{{ data.value }}" }}</strong> {{ "{{ data.label }}" }}
     </p>
     <Badge tone="info">{{ "{{ data.status }}" }}</Badge>
-  </div>
+  </Stack>
 </template>
 `))
 )
@@ -210,8 +210,10 @@ func (c *makeWidgetCommand) Run(_ context.Context, output *console.Console) erro
 	output.Line("Contribute " + access.registration(pkg, data.FuncName) + " via Module.Widgets.")
 	access.guidance(output)
 	for _, target := range targets {
-		output.Line(fmt.Sprintf("Register slots: { %q: %q } in flintBuild for %s, then rebuild the client.",
-			component, componentImport(target.client, paths[target.client]), target.client))
+		output.Line(fmt.Sprintf(
+			"Auto-discovered when widgetsDir: './widgets' is configured, or register slots: { %q: %q } in flintBuild for %s.",
+			component, componentImport(target.client, paths[target.client]), target.client,
+		))
 	}
 	return nil
 }

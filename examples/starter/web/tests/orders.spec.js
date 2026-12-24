@@ -275,7 +275,7 @@ test('previews an order, keeps invalid selections, and saves the reordered items
   await addressField.fill('42 Market Street');
   await button(line(editor), 'Remove item').click();
   await total(editor, '3,000.00');
-  await button(editor, 'Save').click();
+  await button(editor, 'Save all changes').click();
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole('row').filter({ hasText: '3,000.00' })).toBeVisible();
 });
@@ -321,7 +321,7 @@ test('asks for confirmation if the catalog price changed after the preview', asy
   await catalog.getByRole('row').filter({ hasText: 'Signal Lamp' }).getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(catalog).toHaveURL(/\/panel\/demo-products\/\d+\/edit$/);
   await catalog.getByLabel('Price', { exact: true }).fill('275025');
-  await button(catalog, 'Save').click();
+  await button(catalog, 'Save all changes').click();
   await expect(catalog).toHaveURL(new RegExp(products + '$'));
   await catalog.close();
   await button(page, 'Save').click();
@@ -343,11 +343,11 @@ test('compares both versions of the order when another editor saves first', asyn
   await other.goto(edit);
   await quantity(other).fill('4');
   await total(other, '6,600.00');
-  await button(other, 'Save').click();
+  await button(other, 'Save all changes').click();
   await expect(other).toHaveURL(new RegExp(orders + '$'));
   await other.close();
 
-  await button(page, 'Save').click();
+  await button(page, 'Save all changes').click();
   await expect(page.getByRole('heading', { name: 'Record changed' })).toBeVisible();
   await expect(button(page, 'Apply my changes')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Current value' })).toBeVisible();

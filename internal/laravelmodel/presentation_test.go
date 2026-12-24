@@ -9,7 +9,6 @@ import (
 
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
@@ -91,6 +90,7 @@ func TestFormTabsAcceptNativeRelations(t *testing.T) {
 }
 
 func TestLazyDetailRequiresRevision(t *testing.T) {
+	t.Parallel()
 	def := presentationExample()
 	def.Concurrency = resource.Concurrency{}
 	def.Presentation.LazyDetail = true
@@ -314,7 +314,7 @@ func TestGridEmptyStateSnapshotBeforeBoot(t *testing.T) {
 	def := presentationExample()
 	empty := &resource.GridEmptyState{Text: "No items", Translations: map[string]string{"ru": "Нет записей"}}
 	def.Presentation.Grid = &resource.GridPresentation{EmptyState: empty}
-	registration := flint.Model(def, options())
+	registration := panelweb.Model(def, options())
 	empty.Text = ""
 	empty.Translations["ru"] = "changed"
 	compiled, err := panelweb.CompileRegistration(registration, nil, nil)

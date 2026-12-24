@@ -1,20 +1,19 @@
 # Your first model resource
 
-A resource connects an existing Laravel Go model to standard list, detail,
-create and edit screens. The model, database schema and access policy stay
-in your app. Use [standalone grids](grids.md) and [forms](forms.md) instead
-when a workflow already has its own HTTP handlers.
+A model resource binds an existing Laravel Go model to standard list, detail,
+create and edit screens without moving schema ownership or business rules into
+Flint. When a screen already relies on custom HTTP handlers, prefer
+[standalone grids](grids.md) and [forms](forms.md) instead.
 
-The example below comes from [a running Go test](../example_model_test.go).
-It exposes a product catalog. Staff can edit a price and move an inactive
-product to the trash. Trying to delete an active product must fail.
+The example below comes from [a running Go test](../example_model_test.go) for
+a product catalog where staff can edit prices and move inactive items to the
+trash, while attempts to delete an active product are rejected on the server.
 
 ## Start with the model
 
-The example uses a `products` table with an integer ID, a name, an integer
-price in cents, a boolean flag, a big integer revision and a nullable
-deletion timestamp. Run your own Laravel migration. Import `time` in the
-model file.
+Start from a regular Laravel Go model backed by your own migration — here a
+`products` table with an integer ID, name, integer price in cents, active flag,
+revision counter and nullable `deleted_at` timestamp (import `time` in the model file):
 
 <!-- source: example_model_test.go | type Product -->
 ```go
@@ -28,27 +27,20 @@ type Product struct {
 }
 ```
 
-Keep the model in your application's normal package. There are no UI
-methods or Flint imports on the model. When declaring the resource in a
-different package, qualify the type with the package name, for example
-`models.Product`.
-
-<details lang="ru">
-<summary>Как добавить справочник на основе модели</summary>
-
-Оставьте модель и миграции в приложении. Зарегистрируйте `flint.Model` с коротким списком
-полей и политикой доступа, подключите `flint.CRUD` либо набор стандартных модулей. Для
-одного отчёта с собственной выборкой достаточно отдельной таблицы.
-
-</details>
+The model stays in your application's ordinary `models` package with zero UI
+methods or Flint imports. When registering the resource from another package,
+qualify the type as `models.Product`.
 
 ## Declare fields
 
-In your admin package import `github.com/assurrussa/flint`,
-`github.com/assurrussa/flint/crud`,
-`github.com/assurrussa/flint/resource` and
-`github.com/assurrussa/flint/resource/fields`. The resource key determines
-the URL. Choose editable fields explicitly.
+In your admin package, import `github.com/assurrussa/flint`,
+`github.com/assurrussa/flint/crud`, `github.com/assurrussa/flint/resource` and
+`github.com/assurrussa/flint/resource/fields`. The resource `Key` determines
+its URL under `BasePath`, and only fields explicitly marked `fields.Editable()`
+appear on write forms. Declare `Scope` and `Authorize` directly on the
+unified `flint.Resource[T]` struct
+(using `flint.AuthorizeRBAC`, `flint.Revision("revision")` or
+`flint.SnapshotConcurrency()` for common defaults):
 
 <!-- source: example_model_test.go | func products -->
 ```go
@@ -62,19 +54,25 @@ func products() flint.Registration {
         },
         Concurrency: flint.Concurrency{RevisionColumn: "revision"},
         SoftDelete:  true,
-    }, flint.ModelOptions[Product]{
+
         Scope: crud.AllRows[Product], Authorize: authorizeProduct,
-    })
+    },
+    )
 }
 ```
 
 - `Searchable` makes the product name available for text search.
 - `Sortable` lets the user change the order by price.
 - `Filterable` offers a filter for active and inactive products.
+- `fields.EditableFields(...)` and `fields.Merge(...)` let you mark a group of
+  form fields writable in one call while keeping read-only columns fail-closed;
+  `fields.ColSpan(2)` / `fields.ColSpanFull()` span multiple form columns on
+  desktop, and `fields.Summarize(flint.SummarySum)` adds server-computed table
+  totals.
 - `RevisionColumn` lets the server reject an edit based on stale data.
   Every writer, including jobs and external import tools, must advance it.
-- `SoftDelete` enables [trash and restore](datagrid.md#resource-trash) using
-  the existing deletion timestamp.
+- `SoftDelete` enables [3-mode trash, restore and optional `ForceDelete`](datagrid.md#resource-trash)
+  using the existing deletion timestamp (direct field or embedded struct).
 
 The catalog uses a [revision column](resource-modules.md). If you have no
 revision column, review the [snapshot requirements](relation-forms.md#edit-without-a-revision-column)
@@ -85,9 +83,8 @@ before choosing a concurrency strategy.
 Import `context` for the policy. Every admitted employee in this example
 shares the same catalog. `crud.AllRows[Product]` keeps the existing query,
 connection and filters. It never grants permission. Registration still
-requires both `Scope` and `Authorize`. On the older revision in the
-[installation guide](installation.md), use the explicit scope shown
-[in the posts tutorial](posts-tutorial.md#give-editors-a-list-and-a-form).
+requires both `Scope` and `Authorize` (see the explicit scope example
+[in the posts tutorial](posts-tutorial.md#give-editors-a-list-and-a-form)).
 
 For [multiple organizations](organization-fields.md), restrict the builder
 to the verified tenant. A missing membership must deny access.
@@ -169,7 +166,7 @@ adding UI methods to the model.
 ### Extend the product catalogue
 
 1. To select a category, add `flint.BelongsTo[models.Product]` to
-   `ModelOptions.Relations`. The [product example](../examples/laravel-resource/admin/products.go)
+   `Resource.Relations`. The [product example](../examples/laravel-resource/admin/products.go)
    uses the model's native relation and excludes categories in the trash.
 2. Put `name`, `price` and `active` on a Product tab and `category` on a
    Catalogue tab using [Presentation.Tabs](resource-forms.md). Both forms

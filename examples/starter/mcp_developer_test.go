@@ -27,7 +27,9 @@ import (
 
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/ext"
 	flintmcp "github.com/assurrussa/flint/integrations/mcp"
+	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -42,12 +44,17 @@ func developerEnvironment(dir, token string) map[string]string {
 }
 
 func TestStarterDeveloperMCP(t *testing.T) {
+	t.Parallel()
 	binary := mcpTestBinary(t, t.TempDir())
 	token := strings.Repeat("a2", 32)
+	// Run discovery before the timed sessions. Starting several processes
+	// from a newly linked executable can exhaust the interrupt probe's
+	// deadline before the MCP handshake even begins.
 	t.Run("discovery", func(t *testing.T) {
 		checkDeveloperDiscovery(t, binary, token)
 	})
 	t.Run("refusals", func(t *testing.T) {
+		t.Parallel()
 		checkDeveloperRefusals(t, binary, token)
 	})
 	for _, tc := range []struct {
@@ -59,6 +66,7 @@ func TestStarterDeveloperMCP(t *testing.T) {
 		{"client only", "vue", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			values := developerEnvironment(dir, token)
 			values["FLINT_MCP_DEV_TOKEN"] = token
@@ -184,7 +192,7 @@ func checkDeveloperSession(t *testing.T, binary, dir string, values map[string]s
 	if !slices.Equal(got, want) {
 		t.Fatalf("developer tools %v, want %v", got, want)
 	}
-	var contract flint.DeveloperClientContract
+	var contract coremcp.DeveloperClientContract
 	if err := json.Unmarshal(callMCP(ctx, t, session, "flint_dev_client_contract", nil), &contract); err != nil ||
 		string(contract.Client) != values["FLINT_CLIENT"] || contract.Contract == 0 ||
 		!slices.Contains(contract.Pages, "Flint/Resources/Form") {
@@ -213,13 +221,13 @@ func checkDeveloperUnavailable(ctx context.Context, t *testing.T, session *mcp.C
 func checkDeveloperProducts(ctx context.Context, t *testing.T, session *mcp.ClientSession, editable bool) {
 	t.Helper()
 	var catalog struct {
-		Resources []flint.DeveloperCatalogEntry `json:"resources"`
+		Resources []coremcp.DeveloperCatalogEntry `json:"resources"`
 	}
 	if err := json.Unmarshal(callMCP(ctx, t, session, "flint_dev_catalog", nil), &catalog); err != nil ||
 		len(catalog.Resources) != 2 || catalog.Resources[0].Key != "demo-products" || catalog.Resources[1].Key != "demo-sellers" {
 		t.Fatalf("unexpected developer catalog: %v", err)
 	}
-	var product flint.DeveloperResource
+	var product coremcp.DeveloperResource
 	data := callMCP(ctx, t, session, "flint_dev_describe_resource", map[string]string{"resource": "demo-products"})
 	if err := json.Unmarshal(data, &product); err != nil || product.Key != "demo-products" || product.Versioned != editable {
 		t.Fatalf("unexpected developer product description: %v", err)
@@ -239,7 +247,7 @@ func checkDeveloperProducts(ctx context.Context, t *testing.T, session *mcp.Clie
 	t.Fatal("missing declared price field or unexpected edit capabilities")
 }
 
-func checkProductDeveloperLayout(t *testing.T, product flint.DeveloperResource) {
+func checkProductDeveloperLayout(t *testing.T, product coremcp.DeveloperResource) {
 	t.Helper()
 	p := product.Presentation
 	if p.View != "drawer" || p.Create != "modal" || p.Edit != "page" || len(p.EditLayout.Tabs) != 2 ||
@@ -262,6 +270,7 @@ func checkProductDeveloperLayout(t *testing.T, product flint.DeveloperResource) 
 }
 
 func TestDeveloperMCPSellerRevocation(t *testing.T) {
+	t.Parallel()
 	access := flintmcp.DeveloperAccess{Subject: "product-editor", Resources: []string{"demo-products", "demo-sellers"}}
 	revoke := false
 	module := flintmcp.Developer().Resources(access.Resources...).
@@ -281,7 +290,7 @@ func TestDeveloperMCPSellerRevocation(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = app.Close() })
 	ctx := app.Context(t.Context())
-	session, err := panel.OpenDeveloperMCP(ctx, "fixture")
+	session, err := ext.MCP(panel).OpenDeveloper(ctx, "fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,6 +317,7 @@ func TestDeveloperMCPSellerRevocation(t *testing.T) {
 // Add orders only to this host. The executable's normal developer module
 // continues to expose just products and sellers.
 func TestDeveloperMCPOrderMetadata(t *testing.T) {
+	t.Parallel()
 	module := flintmcp.Developer().Resources("demo-orders", "demo-products", "demo-sellers").
 		Authorize(func(context.Context, string) (flintmcp.DeveloperAccess, error) {
 			return flintmcp.DeveloperAccess{Subject: "order-editor", Resources: []string{"demo-orders"}}, nil
@@ -323,7 +333,7 @@ func TestDeveloperMCPOrderMetadata(t *testing.T) {
 	t.Cleanup(func() { _ = app.Close() })
 	ctx := app.Context(t.Context())
 	before := queries.Load()
-	session, err := panel.OpenDeveloperMCP(ctx, "fixture")
+	session, err := ext.MCP(panel).OpenDeveloper(ctx, "fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +361,7 @@ func TestDeveloperMCPOrderMetadata(t *testing.T) {
 	checkOrderDeclarations(t, order)
 }
 
-func checkOrderDeclarations(t *testing.T, order flint.DeveloperResource) {
+func checkOrderDeclarations(t *testing.T, order coremcp.DeveloperResource) {
 	t.Helper()
 	var seller, address, total, product, price, amount bool
 	for _, field := range order.Fields {

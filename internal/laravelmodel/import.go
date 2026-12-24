@@ -343,8 +343,57 @@ func (s *store[T]) PrepareImport(ctx context.Context) (func(importing.Request) (
 		if err != nil {
 			return importing.Preview{}, err
 		}
-		return s.previewImport(writer, req, s.options.Import.inputFields())
+		fp, allowed, err := s.importSchemaFor(writer)
+		if err != nil {
+			return importing.Preview{}, err
+		}
+		return s.previewImportFor(writer, req, s.options.Import.inputFieldsFor(allowed), allowed, fp)
 	}, nil
+}
+
+func (s *store[T]) importSchemaFor(ctx context.Context) (resolvedFieldPolicy, []string, error) {
+	o := s.options.Import
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return resolvedFieldPolicy{}, nil, err
+	}
+	if !fp.restricted {
+		return fp, o.fields, nil
+	}
+	for _, key := range o.match {
+		if !fp.canRead(o.columns[key].field) {
+			return resolvedFieldPolicy{}, nil, resource.ErrForbidden
+		}
+	}
+	for _, key := range o.unique {
+		if !fp.canRead(o.columns[key].field) {
+			return resolvedFieldPolicy{}, nil, resource.ErrForbidden
+		}
+	}
+	allowed := make([]string, 0, len(o.fields))
+	hasWritable := false
+	for _, key := range o.fields {
+		col := o.columns[key]
+		if col.projection != nil {
+			if fp.canRead(col.field) {
+				allowed = append(allowed, key)
+			}
+			continue
+		}
+		writable := o.create && fp.canCreate(col.field) || o.update && fp.canUpdate(col.field)
+		if writable {
+			hasWritable = true
+			allowed = append(allowed, key)
+			continue
+		}
+		if slices.Contains(o.match, key) && fp.canRead(col.field) {
+			allowed = append(allowed, key)
+		}
+	}
+	if len(allowed) == 0 || !hasWritable {
+		return resolvedFieldPolicy{}, nil, resource.ErrForbidden
+	}
+	return fp, allowed, nil
 }
 
 func (s *store[T]) authorizeImport(ctx context.Context) error {
@@ -362,7 +411,14 @@ func (s *store[T]) authorizeImport(ctx context.Context) error {
 			return err
 		}
 	}
+	_, allowed, err := s.importSchemaFor(ctx)
+	if err != nil {
+		return err
+	}
 	for _, spec := range o.relations {
+		if !slices.Contains(allowed, spec.key) {
+			continue
+		}
 		target := o.columns[spec.key].target
 		if target == nil {
 			return resource.ErrForbidden
@@ -374,9 +430,9 @@ func (s *store[T]) authorizeImport(ctx context.Context) error {
 	return nil
 }
 
-func (o *ImportOptions[T]) inputFields() []importing.Field {
-	fields := make([]importing.Field, 0, len(o.fields))
-	for _, key := range o.fields {
+func (o *ImportOptions[T]) inputFieldsFor(allowed []string) []importing.Field {
+	fields := make([]importing.Field, 0, len(allowed))
+	for _, key := range allowed {
 		f := o.columns[key].field
 		fields = append(fields, importing.Field{Key: key, Label: f.Label, Labels: f.Labels})
 	}

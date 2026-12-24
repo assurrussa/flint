@@ -23,7 +23,9 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -77,14 +79,14 @@ func TestUpgradeMCP(t *testing.T) {
 		}
 		token = string(key)
 	}
-	local, err := panel.OpenMCP(ctx, token)
+	local, err := ext.MCP(panel).Open(ctx, token)
 	if err != nil {
 		t.Fatal("original key no longer works", err)
 	}
 	// As in the Starter's remote proposal fixture, exercise the panel after
 	// provider verification. No network request is made to the issuer.
 	now := time.Now()
-	remote, err := panel.OpenRemoteMCP(ctx, flint.MCPIdentity{
+	remote, err := ext.MCP(panel).OpenRemote(ctx, mcp.Identity{
 		Issuer: os.Getenv("FLINT_MCP_REMOTE_ISSUER"), Subject: "upgrade-subject", ClientID: "inventory",
 		Audience: []string{os.Getenv("FLINT_MCP_REMOTE_URL")}, Scopes: []string{"flint.read", "flint.propose", "flint.write"},
 		IssuedAt: now, ExpiresAt: now.Add(15 * time.Minute),
@@ -145,7 +147,7 @@ func issueUpgradeKey(ctx context.Context, t *testing.T, origin string) string {
 	return issued.Token
 }
 
-func checkUpgradeAccess(ctx context.Context, t *testing.T, reader *flint.MCPReader, product string, propose bool) {
+func checkUpgradeAccess(ctx context.Context, t *testing.T, reader *mcp.Reader, product string, propose bool) {
 	t.Helper()
 	entries, err := reader.Catalog(ctx)
 	if err != nil || len(entries) != 1 || entries[0].Key != upgradeProduct || len(entries[0].ProposeCreate) != 0 {

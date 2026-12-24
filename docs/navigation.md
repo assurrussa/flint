@@ -40,21 +40,6 @@ reports := flint.Module{
 The heading disappears if none of its children are visible to the viewer.
 Use a regular destination for a parent that has a page of its own.
 
-<details lang="ru">
-<summary>Как сгруппировать свои маршруты в боковом меню Flint</summary>
-
-Чтобы собрать «Продажи» и «Возвраты» под заголовком «Отчёты», добавьте
-`flint.MenuGroup("reports", "Отчёты")` в `Module.Navigation`. Укажите у каждого
-маршрута один и тот же ключ группы. Например, для продаж добавьте
-`.Menu("sales", "Продажи").Under("reports")`. У самих ссылок ключи разные.
-
-`Under` задаёт место в меню, а `flint.Prefix("/reports", …)` добавляет общий
-путь. При `BasePath: "/office"` откройте `/office/reports/sales`. Проверьте
-вход сотрудника без доступа к отчётам. Если `viewReports` запрещает оба
-маршрута, группа исчезнет, а сервер отклонит запрос по прямой ссылке.
-
-</details>
-
 ## Keep a detail page out of the sidebar
 
 For a hidden detail page with a breadcrumb link back to its parent,
@@ -80,17 +65,6 @@ A parent controls placement. It never grants access to a child. Give an
 editor its own write policy when it needs one. The [posts example](../testdata/docs/office/posts.go)
 and [test](../testdata/docs/office/posts_test.go) check a hidden form,
 its parent link and a denied direct visit on both clients.
-
-<details lang="ru">
-<summary>Как скрыть карточку в меню и оставить хлебные крошки</summary>
-
-Чтобы скрытая карточка сохранила хлебные крошки со ссылкой на список,
-укажите ID родительской страницы первым аргументом `.Child("sales", "sales.today", "Сегодня")`.
-В своём обработчике получите ссылку назад через `back := flint.PanelBack(r)`.
-Если `back.URL` пуст, не показывайте кнопку. Доступ к карточке проверяйте и
-при переходе по прямой ссылке.
-
-</details>
 
 ## Return to the same list
 

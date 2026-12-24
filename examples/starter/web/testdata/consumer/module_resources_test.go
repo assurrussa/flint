@@ -21,8 +21,10 @@ import (
 )
 
 func TestConsumerModuleResources(t *testing.T) {
+	t.Parallel()
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {
+			t.Parallel()
 			database := laraveltest.Env(map[string]string{
 				"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite"),
 			})
@@ -40,7 +42,7 @@ func TestConsumerModuleResources(t *testing.T) {
 				)
 				modules = append(modules, flint.Dashboard(), widgets)
 				panel := flint.New(flint.Config{
-					Client: client, BasePath: "/office", Authorize: allowPanel,
+					Client: client, ClientFS: consumerClientFS(client), BasePath: "/office", Authorize: allowPanel,
 					ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return owner, true, nil },
 				}, modules...)
 				return panel, openConsumer(t, panel, migrations.All, database)
@@ -77,21 +79,21 @@ func TestConsumerModuleResources(t *testing.T) {
 			first.Get("/office/sellers").AssertOK().AssertInertia("Flint/Resources/Index").
 				AssertPropMissing("resource.presentation.grid.emptyState").
 				AssertProp("rows.0.values.name", seller.Name)
-			detail, err := panel.ReadRecord(ctx, "sellers", id)
+			detail, err := panel.Records().Read(ctx, "sellers", id)
 			if err != nil || detail.ID != id || len(detail.Values) != 1 || detail.Values["name"] != seller.Name {
 				t.Fatalf("seller detail = %+v, %v", detail, err)
 			}
-			_, err = panel.ReadRecord(asAccount(first.Context(), "editor"), "sellers", id)
+			_, err = panel.Records().Read(asAccount(first.Context(), "editor"), "sellers", id)
 			requireError(t, err, resource.ErrForbidden)
 			first.Get("/office/sellers/" + id + "/edit").AssertOK().AssertInertia("Flint/Resources/Form")
-			current, err := panel.ReadRecordForUpdate(ctx, "sellers", id)
+			current, err := panel.Records().ReadForUpdate(ctx, "sellers", id)
 			if err != nil {
 				t.Fatal(err)
 			}
 			cmd := resource.UpdateCommand{Revision: current.Revision, Values: map[string]any{"name": "Saved seller"}}
-			_, err = panel.UpdateRecord(asAccount(first.Context(), "editor"), "sellers", id, cmd)
+			_, err = panel.Records().Update(asAccount(first.Context(), "editor"), "sellers", id, cmd)
 			requireError(t, err, resource.ErrForbidden)
-			if _, err := panel.UpdateRecord(ctx, "sellers", id, cmd); err != nil {
+			if _, err := panel.Records().Update(ctx, "sellers", id, cmd); err != nil {
 				t.Fatal(err)
 			}
 
@@ -108,16 +110,16 @@ func TestConsumerModuleResources(t *testing.T) {
 			disabled.Get("/office/stores").AssertOK()
 			disabled.Get("/office/categories").AssertOK()
 			disabledOwner := flint.WithPrincipal(disabled.Context(), owner)
-			_, err = panel.ReadRecord(disabledOwner, "sellers", id)
+			_, err = panel.Records().Read(disabledOwner, "sellers", id)
 			requireError(t, err, flint.ErrOperationUnavailable)
-			_, err = panel.UpdateRecord(disabledOwner, "sellers", id, cmd)
+			_, err = panel.Records().Update(disabledOwner, "sellers", id, cmd)
 			requireError(t, err, flint.ErrOperationUnavailable)
 
 			panel, restored := start(6, storeModule, crud, sellerModule, widths)
 			restored.Get("/office").AssertOK().AssertProp("dashboardWidgets.1.value", "1").
 				AssertProp("dashboardWidgets.1.span", 6).AssertProp("workspace.entries.dashboard.value.spans.seller-count", 3).
 				AssertProp("workspace.entries.dashboard.value.hidden.0", "greeting")
-			detail, err = panel.ReadRecord(flint.WithPrincipal(restored.Context(), owner), "sellers", id)
+			detail, err = panel.Records().Read(flint.WithPrincipal(restored.Context(), owner), "sellers", id)
 			if err != nil || detail.ID != id || detail.Values["name"] != "Saved seller" {
 				t.Fatalf("restored seller detail = %+v, %v", detail, err)
 			}

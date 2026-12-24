@@ -15,6 +15,12 @@ Use the public package in application code. Types marked `internal` are implemen
 
 New creates a monitor. Call Install once before Laravel boots.
 
+### WritePrometheus
+
+`func WritePrometheus(w io.Writer, monitor *Monitor, worker bool) error` · [Source](../../telemetry/prometheus.go#L14)
+
+WritePrometheus emits one snapshot in Prometheus text format for a web server or a queue worker. Labels come from fixed sets only; the host supplies no free-form label values.
+
 ## Types
 
 ### CacheStats

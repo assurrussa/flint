@@ -1,28 +1,19 @@
 # Show different order fields to managers and accountants
 
-Two organizations use the same orders table. A manager can edit a delivery
-note. An accountant can also review costs and margins and correct the cost.
-A user in either role can only open orders in their own organization.
+Two organizations share one `/office/orders` resource. A manager can review
+orders and edit delivery notes. An accountant can also review costs and margins
+and correct costs on open orders. Once an order is settled, its cost becomes
+read-only for everyone. A user in either role can only open orders in their own
+organization.
 
-| Signed in at West | Visible in a list or download | Editable | URL |
+| Signed in at West | Visible in a list or download | Editable (open) | Editable (settled) |
 | --- | --- | --- | --- |
-| Manager | Customer, item | Note | `/office/orders` |
-| Accountant | Customer, item, cost, margin | Note, cost | `/office/accounting-orders` |
+| Manager | Customer, item, settled | Note | Note |
+| Accountant | Customer, item, cost, margin, settled | Note, cost | Note |
 
 A note loads when someone opens the record. West's prices stay out of the
-manager's entire response, including hidden values. East's orders stay out
-of both responses.
-
-<details lang="ru">
-<summary>Как ограничить видимость полей и заказов по ролям и организациям</summary>
-
-Для одной таблицы заказов объявите два ресурса. Менеджеру доступны покупатель,
-товар и примечание. Бухгалтер также видит себестоимость и маржу. Приложение
-определяет организацию и роль по проверенной учётной записи. Ограничьте
-строки в `Scope` и проверяйте операцию в `Authorize`. Включайте в историю и
-выгрузки только доступные поля.
-
-</details>
+manager's entire response, including list descriptors, detail payloads, history
+diffs, and exports. East's orders stay out of both responses.
 
 ## Run the example
 
@@ -36,13 +27,13 @@ go test -race -count=1 -v ./testdata/docs/orders
 The complete [Go example](../testdata/docs/orders/orders.go) uses the
 site's Laravel guard. Copy it into your app and supply a directory lookup.
 Use your own login and [staff admission rules](authorization.md).
-If your application already registers a panel, add the two registrations
+If your application already registers a panel, add the single registration
 to its existing `flint.CRUD` module.
 
 ## Resolve the current organization
 
 Here is the model and the result of a successful directory lookup.
-Amounts are stored in minor units. Both views use the same revision column.
+Amounts are stored in minor units. All updates use the same revision column.
 
 <!-- source: testdata/docs/orders/orders.go | type Order | type Membership -->
 ```go
@@ -50,6 +41,7 @@ type Order struct {
     ID, OrganizationID, Revision int64
     Customer, Item, Note         string
     Cost, Margin                 int64
+    Settled                      bool
 }
 
 type Membership struct {
@@ -73,37 +65,27 @@ options.Packages = append(options.Packages, panel)
 Here `options` is the host's `laravel.Options`. Register journal migrations
 once, on the database holding the orders. Run the application's migrations.
 The example uses `laravel.OnceFor` to share one directory lookup across
-admission, navigation and row checks in a request. Return `Membership{}, nil`
-when a user does not belong to the organization. A missing membership,
-invalid organization or unknown role returns 403. If the lookup fails,
-return `Membership{}, err` with the directory error. Flint returns 503.
+admission, navigation, row checks, and field policies in a request. Return
+`Membership{}, nil` when a user does not belong to the organization. A missing
+membership, invalid organization, or unknown role returns 403. If the lookup
+fails, return `Membership{}, err` with the directory error. Flint returns 503.
 Neither response includes order data. A new request checks membership again.
 
-## Declare the fields each role can receive
+## Narrow fields by role and record state
 
-The example maps each role to one resource key. The query scope restricts
-rows before counting or paginating them. The operation policy also checks
-the role and the current record. Both URLs work with the same Laravel model.
+Declare all columns once on the `orders` resource. `AuthorizeFields` narrows
+visibility and editability per request using `resource.FieldPolicy`.
+`AuthorizeRecordFields` narrows fields further for each loaded record—here
+making `cost` read-only once `row.Settled` is true. Both policies can only
+narrow the static field declarations and fail closed if an unknown field key
+is referenced.
 
 <!-- source: testdata/docs/orders/orders.go | func orders -->
 ```go
-func orders(key, title string, current func(context.Context) Membership) flint.Registration {
-    columns := []flint.Field{
-        fields.Text("customer", "Customer"),
-        fields.Text("item", "Item"),
-        fields.Text("note", "Note", fields.Editable(), fields.HideOnIndex()),
-    }
-    download := []string{"customer", "item"}
-    if key == accountingOrders {
-        columns = append(columns,
-            fields.Integer("cost", "Cost", fields.Editable()),
-            fields.Integer("margin", "Margin"),
-        )
-        download = append(download, "cost", "margin")
-    }
+func orders(current func(context.Context) Membership) flint.Registration {
     allow := func(ctx context.Context, op resource.Operation, row *Order) error {
         m := current(ctx)
-        if m.resource() != key || (row != nil && row.OrganizationID != m.OrganizationID) {
+        if !m.valid() || (row != nil && row.OrganizationID != m.OrganizationID) {
             return resource.ErrForbidden
         }
         if op == resource.List || op == resource.Export || (op == resource.Update && row != nil) {
@@ -112,53 +94,81 @@ func orders(key, title string, current func(context.Context) Membership) flint.R
         return resource.ErrForbidden
     }
     return flint.Model(flint.Resource[Order]{
-        Key: key, Title: title, Fields: columns,
+        Key: "orders", Title: "Orders",
+        Fields: []flint.Field{
+            fields.Text("customer", "Customer", fields.Sortable(), fields.Searchable()),
+            fields.Text("item", "Item"),
+            fields.Text("note", "Note", fields.Editable(), fields.HideOnIndex()),
+            fields.Integer("cost", "Cost", fields.Editable(), fields.Sortable()),
+            fields.Integer("margin", "Margin"),
+            fields.Boolean("settled", "Settled"),
+        },
         Concurrency:  flint.Concurrency{RevisionColumn: "revision"},
         Presentation: resource.Presentation{LazyDetail: true},
-    }, flint.ModelOptions[Order]{
+
         Scope: func(ctx context.Context, q *model.Builder[Order]) *model.Builder[Order] {
             m := current(ctx)
-            if m.resource() != key {
+            if !m.valid() {
                 return q.WhereRaw("1 = 0")
             }
             return q.WhereEq("organization_id", m.OrganizationID)
         },
         Authorize: allow,
-        History: flint.History[Order]().Fields(append(download, "note")...).
+        AuthorizeFields: func(ctx context.Context) (resource.FieldPolicy, error) {
+            switch current(ctx).Role {
+            case "accountant":
+                return resource.AllFields(), nil
+            case "manager":
+                return resource.AllFields().Hide("cost", "margin"), nil
+            default:
+                return resource.NoFields(), resource.ErrForbidden
+            }
+        },
+        AuthorizeRecordFields: func(_ context.Context, row Order) (resource.FieldPolicy, error) {
+            if row.Settled {
+                return resource.AllFields().ReadOnly("cost"), nil
+            }
+            return resource.AllFields(), nil
+        },
+        History: flint.History[Order]().Fields("customer", "item", "note", "cost", "margin").
             AuthorizeView(func(ctx context.Context, row Order) error {
                 return allow(ctx, resource.List, &row)
             }).Scope(func(_ context.Context, row Order) (string, error) {
             return scope(row.OrganizationID), nil
         }),
-        Export: flint.Export[Order]().Fields(download...).Formats(excel.CSV, excel.XLSX).
+        Export: flint.Export[Order]().Fields("customer", "item", "cost", "margin").Formats(excel.CSV, excel.XLSX).
             Authorize(func(ctx context.Context) error {
                 return allow(ctx, resource.Export, nil)
-            }),
-    })
+            })},
+    )
 }
 ```
 
-`HideOnIndex` keeps the note out of the initial list. It is still readable
-in the detail response and the form. For confidential fields, leave the
-declaration out of the manager resource entirely. The server then rejects
-a forged cost, margin or organization change. Neither view accepts create,
-delete or restore requests.
+`HideOnIndex` keeps `note` out of the initial list while keeping it readable in
+the lazy detail and editor. Hidden fields are omitted from the descriptor and
+row payloads, rejected as sorts or filters with HTTP 400, and rejected on write
+with HTTP 422 without disclosing whether the field exists. Read-only fields
+(such as `cost` on a settled order) remain visible but reject edits with HTTP
+422 (`field_readonly`).
 
-## Keep downloads and revisions separate
+## One policy across downloads, history, and extensions
 
-- **Downloads.** The [export declaration](resource-export.md) includes
-  the list keys allowed for that role. A manager who asks for `["cost"]`
-  receives HTTP 400. The test reads both CSV and XLSX back and checks the
-  rows and columns.
-- **History.** Each [journal](resource-history.md) entry belongs to the
-  resource that made the change. A manager sees the note revisions saved
-  through Orders. The accountant sees the revisions saved through Accounting.
-  For a combined timeline, have the host project safe fields explicitly.
+- **Downloads.** The [export declaration](resource-export.md) lists all
+  exportable fields once. Flint intersects them with `AuthorizeFields` per
+  request: a manager receives only `customer` and `item`, and asking for
+  `["cost"]` or sorting by `cost` returns HTTP 400.
+- **History.** The [journal](resource-history.md) records the complete audit
+  trail on the server, while reading history filters diffs, current values, and
+  restorable fields through `AuthorizeFields` and `AuthorizeRecordFields`. A
+  manager sees note edits on `/office/orders/1` without seeing cost or margin
+  changes made by an accountant on the same order.
 - **Transfers.** The journal policy checks the resource key, the original
-  organization on the event and the current owner of the order. Moving an
+  organization on the event, and the current owner of the order. Moving an
   order makes its previous snapshots unavailable in both organizations.
+- **Extensions and Role Preview.** Downstream modules can further narrow field
+  access through `ResourceExtension.NarrowFields` and `NarrowRecordFields`.
+  When using [built-in Access](access.md), call `flint.Can(ctx, "orders.finance")`
+  inside `AuthorizeFields` so Role Preview narrows fields automatically.
 
-The example uses a host directory with one active role per organization.
-For permissions assigned inside the panel, see [roles and permissions](access.md).
 For a custom write path, keep the same policy in your application and pass
 only authorized values to a [standalone form](standalone-forms.md).

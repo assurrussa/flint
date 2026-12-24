@@ -2,7 +2,7 @@ import { router } from '@inertiajs/react'
 import { TableScroll } from './TableScroll.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-import type { Field, FormProps } from '../shared/contracts.ts'
+import type { Field, FieldChoice, FormProps } from '../shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs } from '../shared/editor.ts'
 import type { EditorState, NestedEditor } from '../shared/editor.ts'
 import { display } from '../shared/list.ts'
@@ -90,6 +90,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const prefix = nested ? 'related-' : ''
   const manages = useRelations(nested ? undefined : props.relationsUrl)
   const [editor] = useState(() => createEditor(props, location => router.visit(location), router, nested))
+  const [extraChoices, setExtraChoices] = useState<Record<string, FieldChoice[]>>({})
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   const { resource, mode } = props
   const { language, t } = useLocale()
@@ -156,10 +157,15 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const formSlotProps = { ...props, resource, record: props.record, mode }
   const previewAside = photo && !formAsideSlots?.length && !props.hasRelations && !state.conflict &&
     (!!src || (saveInHeading && !!props.deleteUrl))
+  const hasIndependentSections = !!state.section && Object.keys(state.section.base.sections).length > 0
+  const saveLabel = t(hasIndependentSections ? 'Save all changes' : 'Save')
+  const closeInsteadOfCancel = !!background && !nested && hasIndependentSections
+    && !state.conflict && !editor.shouldGuardExit()
+  const leaveLabel = t(closeInsteadOfCancel ? 'Close' : 'Cancel')
   const save = !inlineOnly && props.submitUrl && <button className="flint-button" type="submit" data-flint-save=""
     form={saveInHeading ? 'flint-page-editor' : undefined}
     disabled={wholeFormBlocked(state) || !!state.conflict || !editorHasChanges(mode, state) || !editorUploadsReady(state)}>
-    <Icon name="check" />{t('Save')}
+    <Icon name="check" />{saveLabel}
   </button>
 
   const formElement = (
@@ -208,14 +214,32 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                 <div className="flint-section-fields" data-columns={group.columns}>
                   {group.fields.map(field => (
                     <div key={field.key} hidden={field.concealed || !!field.translationInput && field.translationInput.locale !== contentLocale} className="flint-form-control"
+                         data-col-span={field.colSpan === -1 || (field.colSpan && field.colSpan >= 4) ? 'full' : field.colSpan && field.colSpan > 1 ? String(field.colSpan) : undefined}
                          onBlur={field.precognitive ? () => void editor.validateField(field.key) : undefined}>
                       {field.repeater ? <Repeater prefix={prefix} view={editableRows(field.repeater, language, state, editor)}>
                         {(cell, uid) => <EditorField prefix={prefix + field.key + '-' + uid + '-'} previewAside={false}
                           {...cell} readOnlyFile={false} onChange={value => editor.setRow(field.repeater!, uid, cell.field.key, value)}
                           onFile={() => {}} onAdopt={() => {}} onRetry={() => {}} toggleRemoval={() => {}} />}
                       </Repeater> : field.computed ? <Result id={prefix + 'field-' + field.key} {...computedField(field, state, language)} />
-                      : <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={field}
-                        {...controlProps(props, state, editor, field, language)}
+                      : (() => {
+                        const ctrl = controlProps(props, state, editor, field, language)
+                        const added = extraChoices[field.key]
+                        const mergedChoices = added?.length
+                          ? [...added.filter(c => !ctrl.choices?.some(e => e.value === c.value)), ...(ctrl.choices ?? [])]
+                          : ctrl.choices
+                        return <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={field}
+                        record={state.values}
+                        {...ctrl}
+                        choices={mergedChoices}
+                        pivotValues={state.pivotValues[field.key]}
+                        pivotChoices={props.choices}
+                        pivotErrors={state.errors}
+                        onPivotChange={(itemId, pivotKey, val) => editor.setPivot(field.key, itemId, pivotKey, val)}
+                        quickCreate={props.quickCreateForms?.[field.key]}
+                        onQuickCreated={created => setExtraChoices(prev => ({
+                          ...prev,
+                          [field.key]: [{ value: created.id, label: created.label }, ...(prev[field.key] ?? []).filter(c => c.value !== created.id)],
+                        }))}
                         gallery={props.galleries?.[field.key]}
                         onGallerySaved={() => router.reload({ only: ['record', 'galleries'] })}
                         images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]}
@@ -225,7 +249,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                         pending={editor.pendingUpload(field.key)} onAdopt={() => editor.adoptPendingUpload(field.key)}
                         processingRequired={props.tusUploads?.[field.key]?.processingRequired}
                         retryProcessing={props.fileProcessing?.[field.key]?.retryUrl ? () => void editor.retrySavedProcessing(field.key) : undefined}
-                        selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} savedProcessing={state.savedProcessing[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} canProcess={!!props.tusUploads?.[field.key]?.processingMetadata} onFile={(file, processing) => editor.setFile(field.key, file, processing)} />}
+                        selectedFile={state.files[field.key]?.name} upload={state.tus[field.key]} savedProcessing={state.savedProcessing[field.key]} onRetry={() => editor.retryFile(field.key)} onChange={value => editor.set(field.key, value)} canProcess={!!props.tusUploads?.[field.key]?.processingMetadata} onFile={(file, processing) => editor.setFile(field.key, file, processing)} />
+                      })()}
                     </div>
                   ))}
                 </div>
@@ -260,7 +285,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
               <Icon name="trash" />{t(resource.softDelete ? 'Move to trash' : 'Delete')}
             </button>}
             {nested ? <button type="button" className="flint-button flint-button-secondary" onClick={() => editor.dismiss()}>{t('Cancel')}</button>
-              : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{t('Cancel')}</a>}
+              : <a href={props.backUrl ?? resource.url} onClick={editor.leave}>{leaveLabel}</a>}
             {wizardPage ? <WizardActions {...wizardPage.controls} /> : !saveInHeading && save}
             {!inlineOnly && !wizardPage && props.hasRelations && !nested && props.submitUrl && <button className="flint-button flint-button-secondary"
               type="submit" data-continue="" disabled={wholeFormBlocked(state) || !editorUploadsReady(state)}>{t('Save and continue editing')}</button>}

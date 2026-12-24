@@ -27,6 +27,50 @@
 :is(.flint-relation, .flint-relation-picker) .datagrid-table td:not(.datagrid-actions) { max-width: 22rem; overflow-wrap: anywhere; }
 :is(.flint-relation, .flint-relation-picker) .datagrid-pagination:empty { display: none; }
 .flint-relation .datagrid-actions .flint-button { white-space: nowrap; padding-inline: .65rem; }
+.flint-pivot-table {
+  margin-top: .5rem;
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface-muted);
+  padding: .5rem;
+  display: grid;
+  gap: .5rem;
+}
+.flint-pivot-row {
+  display: grid;
+  gap: .5rem;
+  padding: .5rem;
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface);
+  border: 1px solid var(--flint-border);
+}
+.flint-pivot-row-title {
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--flint-ink);
+}
+.flint-pivot-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: .5rem;
+  align-items: end;
+}
+.flint-quick-create-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem;
+  margin-top: .35rem;
+}
+.flint-quick-create-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.flint-pivot-modal-fields {
+  display: grid;
+  gap: .75rem;
+  margin-block: .75rem;
+}
 @media (min-width: 47.01rem) {
   .flint-record-detail:has(.flint-relation:not([hidden])),
   .flint-editor-dialog:has(.flint-relation:not([hidden])) { width: min(95vw, 61rem); }

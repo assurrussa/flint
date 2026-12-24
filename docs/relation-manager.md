@@ -29,7 +29,7 @@ Products []DemoProduct `model:"has_many,foreign_key=seller_id,scope=Active"`
 ```
 
 Register both resources in the same panel. Add the following field to the
-seller's `flint.ModelOptions[models.DemoSeller]`.
+seller's `flint.Resource[models.DemoSeller]`.
 
 ```go
 RelationManagers: []flint.RelationManager[models.DemoSeller]{
@@ -44,10 +44,12 @@ The two resources can come from different enabled modules. Keep one
 `flint.CRUD()` registration in the panel.
 
 Flint validates declarations at startup. Use direct `[]Child` fields tagged
-`has_many` or `belongs_to_many`. Tab keys must be unique across the resource's
-field tabs and collection tabs. If a module is optional, install its tab and
-target together. A missing resource, a model type mismatch or an unsupported
-action causes a configuration error.
+`has_many`, `belongs_to_many` or `morph_many,name=<prefix>` (which filters on
+`<prefix>_type` and `<prefix>_id` and fills both polymorphic columns
+automatically when `AllowCreate()` is enabled). Tab keys must be unique across
+the resource's field tabs and collection tabs. If a module is optional, install
+its tab and target together. A missing resource, a model type mismatch or an
+unsupported action causes a configuration error.
 
 ## Create and edit children
 
@@ -155,7 +157,7 @@ A child revision conflict stays in the child editor. On a new parent choose
   access resolver that cannot be verified by counting alone.
 - A parent field such as `stores.name` is optional. Managed summaries display
   up to 50 related rows. The full tab, search and exact filters still cover
-  all visible rows. A `BelongsTo` selector remains in `ModelOptions.Relations`.
+  all visible rows. A `BelongsTo` selector remains in `flint.Resource[T].Relations`.
 - Existing resources need no migration to opt into tabs when their tables,
   keys and indexes are already present. Rebuild custom clients with the
   matching SDK. The [stores example](../examples/starter/bootstrap/stores.go)

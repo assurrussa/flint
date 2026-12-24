@@ -319,7 +319,7 @@ prevents reading its status.
 ### Register a custom section
 
 The starter maps `my-posts`, `trash-my-posts` and `cancel-orders` to
-[`flint.MCPSection` callbacks](../examples/starter/bootstrap/mcp.go) via
+[`mcp.Section` callbacks](../examples/starter/bootstrap/mcp.go) via
 [`flintmcp.Config.WithSection`](../examples/starter/main.go).
 `my-posts` restricts titles to the current author and checks the revision
 under lock. `cancel-orders` offers a reviewed reason and comment through
@@ -336,11 +336,11 @@ to `flint_list_records`. The host applies the filter to the author's active
 posts. A host that opts into `Summary` implements a callback receiving the
 same allowed filters and the granted integer fields. Aggregate all visible
 rows regardless of the current page. Return the count and one canonical
-decimal string per requested field in `flint.MCPSummaryResult.Sums`.
+decimal string per requested field in `mcp.SummaryResult.Sums`.
 Flint discards invalid output or a result computed while access was lost.
 
 For creation, declare the allowed detail fields in `ProposeCreate` and
-mark mandatory keys in `MCPSection.RequiredCreate`. Authorize
+mark mandatory keys in `mcp.Section.RequiredCreate`. Authorize
 `resource.Create`, validate with `ValidateCreate` and insert in `Create`.
 Return the new record ID. Flint reads it back through the section policy
 and checks the submitted values before commit. Preserve the host's

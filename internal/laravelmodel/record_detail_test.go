@@ -28,6 +28,7 @@ type detailItem struct {
 }
 
 func TestRecordDetailUsesDisplayValuesWithoutWritePolicies(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	if _, err := db.Exec(ctx, `CREATE TABLE detail_items (
 		id TEXT PRIMARY KEY COLLATE NOCASE, name TEXT, alias TEXT, active BOOLEAN, title TEXT,
@@ -97,6 +98,7 @@ func TestRecordDetailUsesDisplayValuesWithoutWritePolicies(t *testing.T) {
 }
 
 func TestRecordDetailInvalidPostgresUUIDPreservesTransaction(t *testing.T) {
+	t.Parallel()
 	ctx, id := postgresTeamFixture(t)
 	source, err := laravelmodel.Compile(resource.Definition[initialTeam]{
 		Key: "teams", Title: "Teams", Fields: []resource.Field{fields.Boolean("active", "Active")},

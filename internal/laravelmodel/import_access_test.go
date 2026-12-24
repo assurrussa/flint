@@ -36,6 +36,7 @@ func (g importGrants) Check(ctx context.Context, key string, scopes ...rbac.Scop
 }
 
 func TestImportRelationRowDenialAndAccessFailure(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	for _, name := range []string{"available", "restricted"} {
 		if err := model.Create(ctx, &relatedCategory{Name: name, Available: true}); err != nil {

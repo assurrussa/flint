@@ -16,7 +16,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
-	"github.com/assurrussa/flint/locks"
+	"github.com/assurrussa/flint/integrations/locks"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -34,49 +34,40 @@ func replaceStarterPanel(t *testing.T, options *laravel.Options, replacement *fl
 }
 
 func TestCustomTablePrefixDatabaseMatrix(t *testing.T) {
+	t.Parallel()
 	const prefix = "staff_"
 
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) {
-			options := databaseOptions(t, dialect)
-			options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": prefix})
-			replaceStarterPanel(t, &options, flint.New(flint.Config{Authorize: policies.PanelPrincipal},
-				flint.ProjectAppearance(policies.AppearancePrincipal), flint.PersonalTheme(), flint.Locale()))
+	options := databaseOptions(t)
+	options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": prefix})
+	replaceStarterPanel(t, &options, flint.New(flint.Config{Authorize: policies.PanelPrincipal},
+		flint.ProjectAppearance(policies.AppearancePrincipal), flint.PersonalTheme(), flint.Locale()))
 
-			var client *laraveltest.Client
-			if dialect == "sqlite" {
-				client = laraveltest.New(t, options)
-				client.Command("migrate --force").AssertSuccessful()
-				client.Command("migrate --force").AssertSuccessful()
-			} else {
-				// Migration IDs are shared with the default-prefix tests. Let Laravel
-				// derive a separate fixture database for this installation.
-				client = laraveltest.New(t, options, laraveltest.RefreshDatabase)
-			}
+	client := laraveltest.New(t, options)
+	client.Command("migrate --force").AssertSuccessful()
+	client.Command("migrate --force").AssertSuccessful()
 
-			for _, suffix := range []string{"appearance", "user_appearance", "user_locale"} {
-				assertTable(t, client, prefix+suffix, true)
-				assertTable(t, client, "flint_"+suffix, false)
-			}
-			assertTable(t, client, "users", true)
-			assertTable(t, client, prefix+"users", false)
-			assertTable(t, client, "migrations", true)
-			assertTable(t, client, prefix+"migrations", false)
-
-			owner := client.ActingAs(&models.User{ID: 42, Admin: true, Email: seeders.DemoEmail})
-			current := owner.Get(appearanceURL).AssertOK().Prop[projectAppearance]("appearance.project")
-			current.Palette = "graphite"
-			owner.PatchJSON(appearanceURL, current).AssertOK().AssertJSONPath("project.palette", "graphite")
-			owner.PostJSON(modeURL, map[string]string{"mode": "dark"}).AssertOK().AssertJSONPath("modeRevision", "1")
-			owner.PostJSON(architectureLocaleURL, map[string]string{"locale": "ru"}).AssertOK().AssertJSONPath("localeRevision", "1")
-			owner.Get(appearanceURL).AssertOK().AssertProp("appearance.project.palette", "graphite").
-				AssertProp("appearance.mode", "dark").AssertProp("locale", "ru")
-		})
+	for _, suffix := range []string{"appearance", "user_appearance", "user_locale"} {
+		assertTable(t, client, prefix+suffix, true)
+		assertTable(t, client, "flint_"+suffix, false)
 	}
+	assertTable(t, client, "users", true)
+	assertTable(t, client, prefix+"users", false)
+	assertTable(t, client, "migrations", true)
+	assertTable(t, client, prefix+"migrations", false)
+
+	owner := client.ActingAs(&models.User{ID: 42, Admin: true, Email: seeders.DemoEmail})
+	current := owner.Get(appearanceURL).AssertOK().Prop[projectAppearance]("appearance.project")
+	current.Palette = "graphite"
+	owner.PatchJSON(appearanceURL, current).AssertOK().AssertJSONPath("project.palette", "graphite")
+	owner.PostJSON(modeURL, map[string]string{"mode": "dark"}).AssertOK().AssertJSONPath("modeRevision", "1")
+	owner.PostJSON(architectureLocaleURL, map[string]string{"locale": "ru"}).AssertOK().AssertJSONPath("localeRevision", "1")
+	owner.Get(appearanceURL).AssertOK().AssertProp("appearance.project.palette", "graphite").
+		AssertProp("appearance.mode", "dark").AssertProp("locale", "ru")
 }
 
 func TestTablePrefixConfigOverridesEnvironment(t *testing.T) {
-	options := databaseOptions(t, "sqlite")
+	t.Parallel()
+	options := databaseOptions(t)
 	options.Packages = append([]laravel.Package{locks.Package{}}, options.Packages...)
 	options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": "environment_"})
 	replaceStarterPanel(t, &options, flint.New(
@@ -106,7 +97,7 @@ func TestTablePrefixValidationWithoutStorageModules(t *testing.T) {
 	}
 	for _, scenario := range cases {
 		t.Run(scenario.name, func(t *testing.T) {
-			options := databaseOptions(t, "sqlite")
+			options := databaseOptions(t)
 			options.Env = options.Env.With(map[string]string{"FLINT_TABLE_PREFIX": scenario.prefix})
 			replaceStarterPanel(t, &options, flint.New(flint.Config{Authorize: policies.PanelPrincipal}))
 			_, err := laravel.Migrations(options)
@@ -124,8 +115,9 @@ func TestTablePrefixValidationWithoutStorageModules(t *testing.T) {
 }
 
 func TestPrincipalKeepsLegacyPreferencesIsolated(t *testing.T) {
+	t.Parallel()
 	const subject = "42"
-	options := databaseOptions(t, "sqlite")
+	options := databaseOptions(t)
 	modules := make([]flint.Module, 0, 3)
 	modules = append(modules, flint.PersonalTheme(), flint.Locale())
 	replaceStarterPanel(t, &options, flint.New(flint.Config{Authorize: policies.PanelPrincipal}, modules...))

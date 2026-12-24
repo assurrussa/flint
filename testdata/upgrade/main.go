@@ -22,7 +22,7 @@ func main() {
 		return append(modules, categories(), flint.Page(flint.PageOptions{
 			ID: "shop.guide", Path: "/guide", Title: "Category guide", Component: "Shop/Guide",
 			Authorize: func(r *web.Request) error {
-				return flint.From(r).CheckAccess(r, "appearance.update")
+				return flint.From(r).Access().Check(r, "appearance.update")
 			},
 		}))
 	})))
@@ -34,7 +34,7 @@ func categories() flint.Module {
 	categories := flint.Model(flint.Resource[models.Category]{
 		Key: "shop-categories", Title: "Shop categories", Fields: []flint.Field{name},
 		Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-	}, flint.ModelOptions[models.Category]{
+
 		Scope: func(_ context.Context, q *model.Builder[models.Category]) *model.Builder[models.Category] {
 			return q.WhereEq("team_id", 1).WhereEq("locked", false)
 		},
@@ -42,8 +42,8 @@ func categories() flint.Module {
 			if op != resource.List && op != resource.Update {
 				return resource.ErrForbidden
 			}
-			return flint.From(ctx).CheckAccess(ctx, "access.manage")
-		},
-	})
+			return flint.From(ctx).Access().Check(ctx, "access.manage")
+		}},
+	)
 	return flint.Module{ID: "shop.categories", Resources: []flint.Registration{categories}}
 }

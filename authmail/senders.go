@@ -6,13 +6,10 @@ import (
 	"errors"
 	"net/http"
 	standardmail "net/mail"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/assurrussa/gonotify/transport"
-	"github.com/assurrussa/gonotify/transport/notifyhub"
 	"go.laravel.com/config"
 	"go.laravel.com/mail"
 	"go.laravel.com/mail/resend"
@@ -29,6 +26,90 @@ var (
 // Laravel selects a built-in Resend or SES transport. Flint prepares it with
 // the worker's Laravel configuration, bypassing the host's mailer registry.
 func Laravel(name string) flint.AuthMailSender { return &laravelSender{name: name} }
+
+// Transport adapts an explicit non-logging Laravel mail.Transport with an
+// explicit sender address (for example an SMTP, Mailgun or custom provider
+// transport). Logging transports are rejected so secret auth codes never reach
+// application logs.
+func Transport(from mail.Address, transport mail.Transport) flint.AuthMailSender {
+	return &transportSender{from: from, transport: transport}
+}
+
+// FromConfig adapts an explicit non-logging Laravel mail.Transport and binds
+// the From address from MAIL_FROM_ADDRESS / MAIL_FROM_NAME in the application's
+// Laravel configuration when the auth mail worker starts.
+func FromConfig(transport mail.Transport) flint.AuthMailSender {
+	return &configuredTransportSender{transport: transport}
+}
+
+type configuredTransportSender struct {
+	transport mail.Transport
+
+	mu    sync.Mutex
+	app   *config.Config
+	ready *transportSender
+}
+
+func (s *configuredTransportSender) Validate() error {
+	return validateTransport(s.transport)
+}
+
+func appConfigFrom(ctx context.Context) (cfg *config.Config, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			cfg, err = nil, errors.New("flint: Laravel configuration is required in context for auth mail")
+		}
+	}()
+	cfg = config.From(ctx)
+	if cfg == nil {
+		return nil, errors.New("flint: Laravel configuration is required in context for auth mail")
+	}
+	return cfg, nil
+}
+
+func (s *configuredTransportSender) PrepareAuthMail(ctx context.Context) (flint.AuthMailSender, error) {
+	if err := s.Validate(); err != nil {
+		return nil, err
+	}
+	app, err := appConfigFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ready != nil && s.app == app {
+		return s.ready, nil
+	}
+	sender := &transportSender{
+		from:      mail.Addr(app.Mail.FromAddress, app.Mail.FromName),
+		transport: s.transport,
+	}
+	if err := sender.Validate(); err != nil {
+		return nil, err
+	}
+	s.app, s.ready = app, sender
+	return sender, nil
+}
+
+func (s *configuredTransportSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+	sender, err := s.PrepareAuthMail(ctx)
+	if err != nil {
+		return err
+	}
+	return sender.Send(ctx, delivery)
+}
+
+func validateTransport(transport mail.Transport) error {
+	if transport == nil {
+		return errors.New("flint: authmail transport is required")
+	}
+	switch transport.(type) {
+	case mail.LogTransport, *mail.LogTransport:
+		return errors.New("flint: logging transport cannot deliver private auth mail")
+	default:
+		return nil
+	}
+}
 
 type laravelSender struct {
 	name string
@@ -53,10 +134,13 @@ func (s *laravelSender) PrepareAuthMail(ctx context.Context) (flint.AuthMailSend
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
-	app := config.From(ctx)
+	app, err := appConfigFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.app == app {
+	if s.ready != nil && s.app == app {
 		return s.ready, nil
 	}
 	cfg := app.Mail
@@ -90,6 +174,9 @@ type transportSender struct {
 }
 
 func (s *transportSender) Validate() error {
+	if err := validateTransport(s.transport); err != nil {
+		return err
+	}
 	if !bareEmail(s.from.Email) {
 		return errors.New("flint: MAIL_FROM_ADDRESS must be a bare email address for auth mail")
 	}
@@ -119,99 +206,6 @@ func (s *transportSender) Send(ctx context.Context, delivery flint.AuthMailDeliv
 	}
 	return flint.ErrAuthMailUnknown
 }
-
-// NotifyHub hands rendered email to NotifyHub's encrypted delivery queue.
-// Keep the configured site and sender stable while Flint has pending mail.
-func NotifyHub(baseURL, projectKey, from string) (flint.AuthMailSender, error) {
-	u, err := url.Parse(baseURL)
-	if err != nil || strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/v1/confidential-email") {
-		return nil, errors.New("NOTIFYHUB_URL must be the gateway origin or deployment prefix")
-	}
-	client, err := notifyhub.New(notifyhub.Config{BaseURL: baseURL, ProjectKey: projectKey, Timeout: 10 * time.Second})
-	if err != nil {
-		return nil, err
-	}
-	sender := notifyHubSender{client: client, from: from}
-	if err := sender.Validate(); err != nil {
-		return nil, err
-	}
-	return sender, nil
-}
-
-type notificationSubmitter interface {
-	Submit(ctx context.Context, req transport.Request) (transport.Receipt, error)
-}
-
-type notifyHubSender struct {
-	client notificationSubmitter
-	from   string
-}
-
-func (s notifyHubSender) Validate() error {
-	if s.client == nil || !bareEmail(s.from) {
-		return errors.New("AUTH_MAIL_FROM must be a bare email address and NotifyHub must be configured")
-	}
-	return nil
-}
-
-func (notifyHubSender) CanRetryUnknown() bool { return true }
-
-// HandsOffDelivery reports that success means the gateway owns the queued message.
-func (notifyHubSender) HandsOffDelivery() bool { return true }
-
-func (s notifyHubSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
-	_, err := s.SendWithReceipt(ctx, delivery)
-	return err
-}
-
-func (s notifyHubSender) SendWithReceipt(ctx context.Context, delivery flint.AuthMailDelivery) (string, error) {
-	if !usable(delivery) {
-		return "", errInvalid
-	}
-	priority := transport.PriorityNormal
-	if delivery.Secret {
-		priority = transport.PriorityHigh
-	}
-	ctx, cancel := context.WithDeadline(ctx, delivery.ExpiresAt)
-	defer cancel()
-	receipt, err := s.client.Submit(ctx, transport.Request{
-		IdempotencyKey: "flint:auth:" + delivery.ID,
-		Event:          "flint." + delivery.Event,
-		Priority:       priority,
-		ExpiresAt:      &delivery.ExpiresAt,
-		Email: &transport.EmailMessage{
-			From: s.from, To: []string{delivery.To}, Subject: delivery.Subject, Text: delivery.Text, HTML: delivery.HTML,
-		},
-	})
-	if err == nil && receipt.ID != "" {
-		return receipt.ID, nil
-	}
-	return "", notifyHubOutcome(err)
-}
-
-func notifyHubOutcome(err error) error {
-	if quota, ok := errors.AsType[*transport.QuotaError](err); ok {
-		return retryMailAfterError{delay: quota.RetryAfter}
-	}
-	if errors.Is(err, transport.ErrInvalidRequest) || errors.Is(err, transport.ErrExpired) ||
-		errors.Is(err, transport.ErrUnauthorized) || errors.Is(err, transport.ErrIdempotencyConflict) ||
-		errors.Is(err, transport.ErrPayloadTooLarge) || errors.Is(err, transport.ErrNotFound) {
-		return errRejected
-	}
-	if request, ok := errors.AsType[*transport.RequestError](err); ok &&
-		request.StatusCode >= http.StatusBadRequest && request.StatusCode < http.StatusInternalServerError {
-		return errRejected
-	}
-	// Failed I/O, a gateway 5xx or an invalid acknowledgment can occur after
-	// the handoff commits. Reconcile with the original key and avoid leaking responses.
-	return flint.ErrAuthMailUnknown
-}
-
-type retryMailAfterError struct{ delay time.Duration }
-
-func (e retryMailAfterError) Error() string             { return flint.ErrAuthMailRetry.Error() }
-func (e retryMailAfterError) Unwrap() error             { return flint.ErrAuthMailRetry }
-func (e retryMailAfterError) RetryAfter() time.Duration { return e.delay }
 
 func usable(delivery flint.AuthMailDelivery) bool {
 	return delivery.ID != "" && delivery.Event != "" && bareEmail(delivery.To) &&

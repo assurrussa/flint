@@ -29,6 +29,9 @@ const (
 
 func connectionApp(t *testing.T, cfg Config, client flint.Client) (*laraveltest.Client, *service) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), client, cfg)
 	app := laraveltest.New(t, opts, laraveltest.RefreshDatabase)
 	return app.WithHeader(testRole, owner).WithoutRedirects(), laravel.ServicesOf[*service](app.Context())

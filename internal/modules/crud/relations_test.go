@@ -63,7 +63,7 @@ func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
 			fields.Text("name", "Name", fields.Editable()),
 			fields.Text("topics.name", "Topics"),
 		},
-	}, flint.ModelOptions[articleTeam]{
+
 		Scope: func(_ context.Context, q *model.Builder[articleTeam]) *model.Builder[articleTeam] {
 			return q.Where("id", "!=", 2)
 		},
@@ -77,7 +77,8 @@ func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
 			flint.Related[articleTeam, article]("articles", "articles").Columns("name").AllowCreate().AllowEdit(),
 			flint.Related[articleTeam, topic]("topics", "topics").WithCount(false).AllowAttach(check).AllowDetach(check),
 		},
-	})
+	},
+	)
 	child := flint.Model(flint.Resource[article]{
 		Key: "articles", Title: "Articles", Concurrency: version,
 		Fields: []flint.Field{
@@ -85,7 +86,7 @@ func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
 			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Searchable(), fields.Sortable()),
 			fields.Boolean("active", "Active", fields.Filterable()),
 		},
-	}, flint.ModelOptions[article]{
+
 		Scope: func(_ context.Context, q *model.Builder[article]) *model.Builder[article] { return q },
 		Authorize: func(_ context.Context, op resource.Operation, _ *article) error {
 			if access.hideArticles && op == resource.List {
@@ -93,22 +94,24 @@ func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
 			}
 			return nil
 		},
-	})
+	},
+	)
 	topics := flint.Model(flint.Resource[topic]{
 		Key: "topics", Title: "Topics", Fields: []flint.Field{fields.Text("name", "Name")},
-	}, flint.ModelOptions[topic]{
+
 		Scope:     func(_ context.Context, q *model.Builder[topic]) *model.Builder[topic] { return q },
 		Authorize: func(context.Context, resource.Operation, *topic) error { return nil },
-	})
+	},
+	)
 	client := articlePanelClient(t, &flint.AccessConfig{Source: access}, flint.CRUD(parent, child, topics), flint.RolePreview())
 	panel := flint.From(client.Context())
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for _, query := range []string{

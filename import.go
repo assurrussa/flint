@@ -74,8 +74,8 @@ func (p *Panel) importOperation(ctx context.Context, key string) (context.Contex
 
 // PreviewImport checks an entire spreadsheet using the current principal and resource policies.
 // The caller retains ownership of the source. A nil mapping asks Flint to suggest a mapping.
-func (p *Panel) PreviewImport(ctx context.Context, key string, request ImportRequest) (ImportPreview, error) {
-	ctx, imp, err := p.importOperation(ctx, key)
+func (s RecordService) PreviewImport(ctx context.Context, key string, request ImportRequest) (ImportPreview, error) {
+	ctx, imp, err := s.panel.importOperation(ctx, key)
 	if err != nil {
 		return ImportPreview{}, err
 	}
@@ -89,8 +89,8 @@ func (p *Panel) PreviewImport(ctx context.Context, key string, request ImportReq
 // ApplyImport atomically applies a confirmed preview under the current principal.
 // Retry the identical request after a lost response. A stale or invalid plan
 // may include a report describing rejected rows, with zero committed changes.
-func (p *Panel) ApplyImport(ctx context.Context, key string, request ImportApplyRequest) (ImportReport, error) {
-	ctx, imp, err := p.importOperation(ctx, key)
+func (s RecordService) ApplyImport(ctx context.Context, key string, request ImportApplyRequest) (ImportReport, error) {
+	ctx, imp, err := s.panel.importOperation(ctx, key)
 	if err != nil {
 		return ImportReport{}, err
 	}

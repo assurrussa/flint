@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, hostHeading, isFormSubmission, signIn } from './support.js';
+import { field, fulfillModified, hostHeading, isFormSubmission, signIn } from './support.js';
 
 const categoriesURL = '/admin/categories';
 
@@ -210,7 +210,7 @@ test('keeps the string relation ID "none" distinct from clearing a choice', asyn
     Object.assign(description, { kind: 'text', nullable: true, required: false });
     data.props.choices = { description: [{ value: 'none', label: 'Team None' }] };
     data.props.initialValues.description = 'none';
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   });
   const choice = field(page, 'Description');
   for (const [label, expected] of [['No selection', null], ['Team None', 'none']]) {
@@ -396,7 +396,7 @@ test('external SDK renders custom sidebar, field, and appearance setting', async
     expect(data.props).not.toHaveProperty('resource');
     // Simulate the count changing while the host catalog remains read-only.
     data.props.navigationBadges['flint.resource.demo-products'].count = 14;
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   }, { times: 1 });
   const refresh = page.getByRole('button', { name: /Refresh products/ });
   await refresh.click();

@@ -57,6 +57,9 @@ func runProcess(t *testing.T, dir string, args ...string) {
 }
 
 func TestReportRestart(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	if args := flag.Args(); len(args) >= 3 && args[0] == "analytics-child" {
 		intercept(t, os.Getenv("FLINT_ANALYTICS_TEST_ORIGIN"))
 		app := startReportApp(t, args[1], flint.React)

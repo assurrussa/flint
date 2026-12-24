@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
@@ -71,6 +72,8 @@ function liveEditor() {
   editor.set('account', 'Bob')
   return editor
 }
+
+await ensureLocale('ru')
 
 test('a live hint cannot clear a section rejection or interrupt validation of a different draft', async t => {
   const city = Promise.withResolvers<Response>()
@@ -239,6 +242,28 @@ test('a partial save preserves adjacent errors, selected files and drafts, then 
   assert.equal(editorHasChanges('edit', editor.getState()), false)
   assert.equal(canLeave(), true)
   close()
+})
+
+test('a hidden section draft guards exit without enabling a whole-form save', t => {
+  const { window } = mock(t)
+  const props = form()
+  props.resource.presentation!.rules = { address: { visibleWhen: { field: 'city', equals: 'Rome' } } }
+  const editor = createEditor(props, () => assert.fail('unexpected navigation'), { visit() {}, on: () => () => {} })
+  t.after(editor.subscribe(() => {}))
+  const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  assert.equal(editor.shouldGuardExit(), false)
+  editor.set('city', 'Rome')
+  editor.set('address', 'New address')
+  editor.set('city', 'Paris')
+  assert.equal(editor.getState().values.address, 'New address')
+  assert.deepEqual(editor.getState().changed, {})
+  assert.equal(editorHasChanges('edit', editor.getState()), false)
+  assert.equal(editor.shouldGuardExit(), true)
+  assert.equal(canLeave(), false)
+  editor.cancelSection('shipping')
+  assert.equal(editor.getState().values.address, 'Market')
+  assert.equal(editor.shouldGuardExit(), false)
+  assert.equal(canLeave(), true)
 })
 
 test('remote billing changes cannot inherit a fresh full-save revision under a local draft', async t => {

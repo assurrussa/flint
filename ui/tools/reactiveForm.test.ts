@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
@@ -64,6 +65,8 @@ function network(t: TestContext, send: (url: string, data: any, signal?: AbortSi
     },
   }
 }
+
+await ensureLocale('ru')
 
 test('nested All and Any apply inside and outside rows, with exact integer and string relation values', () => {
   const [product, quantity] = group.fields

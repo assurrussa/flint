@@ -24,6 +24,7 @@ type searchableProduct struct {
 func (searchableProduct) TableName() string { return "related_products" }
 
 func TestNativeRelatedSearchPreservesScopesBeforePagination(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	if err := schema.Alter(ctx, "related_products", func(table *schema.Blueprint) {
 		table.String("name")
@@ -78,6 +79,7 @@ func searchProduct(t *testing.T, ctx context.Context, label string, visible bool
 }
 
 func TestCustomRelatedSearchUsesTypedNativeScope(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	for _, allowed := range []bool{false, true} {
 		category := relatedCategory{Name: "Riverside", Available: allowed}

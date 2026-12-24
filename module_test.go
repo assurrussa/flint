@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/flinttest"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -31,7 +32,7 @@ func TestMinimalPanelAndRootProvider(t *testing.T) {
 			if root != "Flint/Root" {
 				modules = []flint.Module{{ID: "host.dashboard", RootPage: root, Pages: []string{root}}}
 			}
-			client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.New(cfg, modules...)}})
+			client := flinttest.New(t, flint.New(cfg, modules...))
 			client.Get("/admin").AssertOK().AssertHeader("Cache-Control", "private, no-store").
 				AssertInertia(root).AssertProp("appearance.mode", "system").AssertProp("appearance.project.palette", "flint")
 			client.Get("/admin/settings/appearance").AssertStatus(http.StatusNotFound).AssertInertia("Flint/Error")
@@ -102,7 +103,12 @@ func protectedNavigation() (menu, report flint.Module) {
 }
 
 func TestModuleValidation(t *testing.T) {
-	tasks := scopedAccessRegistration()
+	tasks := flint.Model(flint.Resource[v1Category]{
+		Key: "tasks", Title: "Tasks",
+		Fields:    []flint.Field{{Key: "name", Label: "Name", Kind: resource.Text, Read: true}},
+		Scope:     func(_ context.Context, builder *model.Builder[v1Category]) *model.Builder[v1Category] { return builder },
+		Authorize: func(context.Context, resource.Operation, *v1Category) error { return nil },
+	})
 	firstTasks := flint.Module{ID: "host.first", Resources: []flint.Registration{tasks}}
 	secondTasks := flint.Module{ID: "host.second", Resources: []flint.Registration{tasks}}
 	cases := []struct {
@@ -157,18 +163,22 @@ type v1Category struct {
 }
 
 func TestCleanV1PanelComposition(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	cfg := panelConfig()
 	panel := flint.New(cfg,
 		flint.Dashboard(),
 		flint.CRUD(flint.Model(flint.Resource[v1Category]{
 			Key: "v1-categories", Title: "Categories",
 			Fields: []flint.Field{{Key: "name", Label: "Name", Kind: resource.Text, Read: true, Filter: true}},
-		}, flint.ModelOptions[v1Category]{
+
 			Scope: func(_ context.Context, builder *model.Builder[v1Category]) *model.Builder[v1Category] {
 				return builder
 			},
 			Authorize: func(context.Context, resource.Operation, *v1Category) error { return nil },
-		})),
+		},
+		)),
 		flint.ProjectAppearance(func(context.Context, flint.Principal) error { return nil }),
 		flint.PersonalTheme(),
 		flint.Sidebar(),

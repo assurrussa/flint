@@ -28,15 +28,19 @@ In **Field options**, compare the simple list and local search, then type
 `LT` into **Server search by SKU**. The server searches a fixed set of
 examples. Paste 315 characters into **Summary** with **Strict limit** off
 and then on. Hiding the counter keeps the limit and its errors active.
-**Reset example** restores the initial selections and rating as well as the text.
+Try the interactive **Brand color** (`Color`) and **Metadata** (`KeyValue`)
+controls, or toggle **Show Markdown & Code editors** to load the lazy
+`Markdown` and `Code` chunks on demand. **Reset example** restores the initial
+selections, structured fields, rating and text.
 
 | Task | Components to try |
 | --- | --- |
-| Build a page | `Shell`, `PageHeader`, `Panel`, `Tabs` |
-| Offer an action | `Button`, `IconButton`, `Icon`, `Tooltip` |
-| Show feedback | `Alert`, `Badge` |
+| Build a page | `Shell`, `PageHeader`, `Panel`, `Card`, `Tabs` |
+| Offer an action | `Button`, `IconButton`, `DropdownMenu`, `Popover`, `Icon`, `Tooltip` |
+| Show metrics & charts | `MetricCard`, `Chart` |
+| Show feedback & loading | `Alert`, `Badge`, `EmptyState`, `Skeleton` |
 | Open a focused view | `Drawer`, `Modal` |
-| Collect input | `Form`, `FormField`, `Input`, `Select`, `Checkbox` |
+| Collect input | `Form`, `FormField`, `Input`, `Select`, `Checkbox`, `Rating` |
 | Choose an existing item | `ChoicePicker`, `TreePicker` |
 | Edit text and files | `RichTextEditor`, `HtmlEditor`, `FileUpload`, `GalleryEditor` |
 | Update part of a page | `SectionEditor`, `ProfileForm` |
@@ -98,16 +102,6 @@ will still be on the page, such as a **Return to list** button. The
 SDK reads the current target when the dialog closes. An inline callback
 is fine. In the same example, choose **Remove opener** while editing,
 then press Escape or choose **Unmount**. Focus moves to **Return to list**.
-
-<details lang="ru">
-<summary>Как вернуть фокус после закрытия окна</summary>
-
-Если после сохранения строка исчезнет, укажите доступную кнопку через
-`focusFallback` в React или `:focus-fallback` в Vue. Проверьте ввод
-в `Modal` и `Drawer`, затем удалите исходную кнопку и закройте окно
-клавишей Escape. Фокус должен перейти на запасную кнопку.
-
-</details>
 
 ## Use the example in your application
 

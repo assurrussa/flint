@@ -61,6 +61,10 @@ func displayResource(field resource.Field) (resource.Definition[displayModel], l
 }
 
 func TestDisplayUsingFormatsNonTextWithoutChangingFormValues(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
 		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "display.sqlite")}))
 	ctx := app.Context()
@@ -144,6 +148,10 @@ type nullableLinkModel struct {
 }
 
 func TestLinkUsingProjectsOnlyNonemptyNullableLabels(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
 		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "links.sqlite")}))
 	ctx := app.Context()
@@ -199,6 +207,9 @@ func TestLinkUsingProjectsOnlyNonemptyNullableLabels(t *testing.T) {
 }
 
 func TestExternalLinkUsingProjectsOnlyOptedInHTTPS(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
 		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "external-links.sqlite")}))
 	ctx := app.Context()

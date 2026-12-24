@@ -42,7 +42,7 @@ func demoCollections() flint.Registration {
 		},
 	}
 	demoCatalogWriters(&options, "collection")
-	return flint.Model(definition, options)
+	return flint.Model(definition.WithOptions(options))
 }
 
 func authorizeCollection(ctx context.Context, op resource.Operation, row *models.DemoCollection) error {

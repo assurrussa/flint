@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/assurrussa/flint"
+	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -46,48 +47,48 @@ func TestDeveloperBuilder(t *testing.T) {
 }
 
 type developerProbe struct {
-	grant atomic.Pointer[flint.DeveloperCapabilities]
+	grant atomic.Pointer[coremcp.DeveloperCapabilities]
 	calls atomic.Int32
 	done  chan struct{}
 }
 
 func (p *developerProbe) Done() <-chan struct{} { return p.done }
 
-func (p *developerProbe) Capabilities(ctx context.Context) (flint.DeveloperCapabilities, error) {
+func (p *developerProbe) Capabilities(ctx context.Context) (coremcp.DeveloperCapabilities, error) {
 	d, ok := ctx.Deadline()
 	if a := p.grant.Load(); ok && time.Until(d) <= timeout && a != nil {
 		return *a, nil
 	}
-	return flint.DeveloperCapabilities{}, errors.New(privateValue)
+	return coremcp.DeveloperCapabilities{}, errors.New(privateValue)
 }
 
-func (p *developerProbe) Catalog(context.Context) ([]flint.DeveloperCatalogEntry, error) {
+func (p *developerProbe) Catalog(context.Context) ([]coremcp.DeveloperCatalogEntry, error) {
 	p.calls.Add(1)
-	return []flint.DeveloperCatalogEntry{{Key: "products"}}, nil
+	return []coremcp.DeveloperCatalogEntry{{Key: "products"}}, nil
 }
 
-func (p *developerProbe) Describe(ctx context.Context, key string) (flint.DeveloperResource, error) {
+func (p *developerProbe) Describe(ctx context.Context, key string) (coremcp.DeveloperResource, error) {
 	p.calls.Add(1)
 	switch key {
 	case "huge":
-		return flint.DeveloperResource{Key: strings.Repeat("a", maxResult/2)}, nil
+		return coremcp.DeveloperResource{Key: strings.Repeat("a", maxResult/2)}, nil
 	case "host-error":
-		return flint.DeveloperResource{Key: privateValue}, errors.New(privateValue)
+		return coremcp.DeveloperResource{Key: privateValue}, errors.New(privateValue)
 	case "panic":
 		panic(privateValue)
 	case "products":
-		return flint.DeveloperResource{Key: key, Versioned: true}, nil
+		return coremcp.DeveloperResource{Key: key, Versioned: true}, nil
 	case "blocked":
 		<-ctx.Done()
-		return flint.DeveloperResource{}, ctx.Err()
+		return coremcp.DeveloperResource{}, ctx.Err()
 	default:
-		return flint.DeveloperResource{}, resource.ErrNotFound
+		return coremcp.DeveloperResource{}, resource.ErrNotFound
 	}
 }
 
-func (p *developerProbe) ClientContract(context.Context) (flint.DeveloperClientContract, error) {
+func (p *developerProbe) ClientContract(context.Context) (coremcp.DeveloperClientContract, error) {
 	p.calls.Add(1)
-	return flint.DeveloperClientContract{Client: flint.Vue, Pages: []string{"public-page"}}, nil
+	return coremcp.DeveloperClientContract{Client: flint.Vue, Pages: []string{"public-page"}}, nil
 }
 
 func connectDeveloper(t *testing.T, r developerReader) (*mcp.ClientSession, *bytes.Buffer) {
@@ -127,7 +128,7 @@ func checkDeveloperList(t *testing.T, client *mcp.ClientSession, want ...string)
 
 func TestDeveloperDiscovery(t *testing.T) {
 	p := new(developerProbe)
-	p.grant.Store(&flint.DeveloperCapabilities{Resources: true, ClientContract: true})
+	p.grant.Store(&coremcp.DeveloperCapabilities{Resources: true, ClientContract: true})
 	client, logs := connectDeveloper(t, p)
 	checkDeveloperList(t, client, devCatalogTool, devDescribeTool, devClientTool)
 	for _, tc := range []struct{ name, args, contains string }{
@@ -142,13 +143,13 @@ func TestDeveloperDiscovery(t *testing.T) {
 			t.Fatalf("inconsistent %s response: %+v", tc.name, got)
 		}
 	}
-	p.grant.Store(&flint.DeveloperCapabilities{Resources: true})
+	p.grant.Store(&coremcp.DeveloperCapabilities{Resources: true})
 	assertError(t, invoke(t, client, devClientTool, `{}`), "not_found")
 	checkDeveloperList(t, client, devCatalogTool, devDescribeTool)
-	p.grant.Store(&flint.DeveloperCapabilities{ClientContract: true})
+	p.grant.Store(&coremcp.DeveloperCapabilities{ClientContract: true})
 	checkDeveloperList(t, client, devClientTool)
 	assertError(t, invoke(t, client, devDescribeTool, `{"resource":"products"}`), "not_found")
-	p.grant.Store(&flint.DeveloperCapabilities{})
+	p.grant.Store(&coremcp.DeveloperCapabilities{})
 	checkDeveloperList(t, client)
 	assertError(t, invoke(t, client, devCatalogTool, `{}`), "not_found")
 	p.grant.Store(nil)
@@ -166,8 +167,8 @@ type narrowingProbe struct {
 	checks atomic.Int32
 }
 
-func (p *narrowingProbe) Capabilities(context.Context) (flint.DeveloperCapabilities, error) {
-	return flint.DeveloperCapabilities{Resources: p.checks.Add(1) == 1, ClientContract: true}, nil
+func (p *narrowingProbe) Capabilities(context.Context) (coremcp.DeveloperCapabilities, error) {
+	return coremcp.DeveloperCapabilities{Resources: p.checks.Add(1) == 1, ClientContract: true}, nil
 }
 
 func TestDeveloperFinalListCheck(t *testing.T) {
@@ -177,7 +178,7 @@ func TestDeveloperFinalListCheck(t *testing.T) {
 
 func TestDeveloperToolErrors(t *testing.T) {
 	p := new(developerProbe)
-	p.grant.Store(&flint.DeveloperCapabilities{Resources: true, ClientContract: true})
+	p.grant.Store(&coremcp.DeveloperCapabilities{Resources: true, ClientContract: true})
 	client, logs := connectDeveloper(t, p)
 	for _, name := range []string{listTool, readTool, catalogTool, createTool, updateTool, statusTool, privateValue} {
 		assertError(t, invoke(t, client, name, `{}`), "not_found")
@@ -201,15 +202,16 @@ func TestDeveloperToolErrors(t *testing.T) {
 }
 
 func TestDeveloperTimeout(t *testing.T) {
+	t.Parallel()
 	p := new(developerProbe)
-	p.grant.Store(&flint.DeveloperCapabilities{Resources: true})
+	p.grant.Store(&coremcp.DeveloperCapabilities{Resources: true})
 	client, _ := connectDeveloper(t, p)
 	assertError(t, invoke(t, client, devDescribeTool, `{"resource":"blocked"}`), "timeout")
 }
 
 func TestDeveloperSessionEndStopsServer(t *testing.T) {
 	p := &developerProbe{done: make(chan struct{})}
-	p.grant.Store(&flint.DeveloperCapabilities{ClientContract: true})
+	p.grant.Store(&coremcp.DeveloperCapabilities{ClientContract: true})
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	a, b := mcp.NewInMemoryTransports()

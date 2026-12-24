@@ -71,6 +71,7 @@ func exportDefinition() (resource.Definition[exportOrder], laravelmodel.Options[
 }
 
 func TestExportHonorsResourcePolicy(t *testing.T) {
+	t.Parallel()
 	def, opts := exportDefinition()
 	opts.Export.Authorize(func(context.Context) error { return nil })
 	opts.Authorize = func(_ context.Context, op resource.Operation, row *exportOrder) error {
@@ -96,6 +97,7 @@ func TestExportHonorsResourcePolicy(t *testing.T) {
 }
 
 func TestExportRequiresExplicitProjectionAndGrant(t *testing.T) {
+	t.Parallel()
 	def, opts := exportDefinition()
 	for _, invalid := range []*laravelmodel.ExportOptions[exportOrder]{
 		orderExport().Fields(), orderExport().Fields("unknown"), orderExport().Fields("id", "id"),
@@ -154,6 +156,7 @@ func TestExportRequiresExplicitProjectionAndGrant(t *testing.T) {
 }
 
 func TestExportRejectsInvalidSelection(t *testing.T) {
+	t.Parallel()
 	def, opts := exportDefinition()
 	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
@@ -213,6 +216,7 @@ func orgExportOptions(scope string) laravelmodel.Options[exportOrder] {
 }
 
 func TestExportIntersectsListAndDownloadAccess(t *testing.T) {
+	t.Parallel()
 	def, _ := exportDefinition()
 	a, b := rbac.ScopeRef{Kind: "org", ID: "a"}, rbac.ScopeRef{Kind: "org", ID: "b"}
 	grants := exportGrants{"resource.orders.list": {a, b}, "resource.orders.export": {a}}
@@ -295,6 +299,7 @@ func TestExportMatchesExactStringKeys(t *testing.T) {
 }
 
 func TestExportInvalidPostgresUUIDPreservesTransaction(t *testing.T) {
+	t.Parallel()
 	ctx, id := postgresTeamFixture(t)
 	c := teamExport(t)
 	check := func(ctx context.Context) error {
@@ -319,6 +324,7 @@ func TestExportInvalidPostgresUUIDPreservesTransaction(t *testing.T) {
 }
 
 func TestExportPostgresNarrowIDPreservesTransaction(t *testing.T) {
+	t.Parallel()
 	ctx, _ := postgresTeamFixture(t)
 	const create = "CREATE TEMP TABLE export_orders (id INTEGER PRIMARY KEY, org TEXT, status TEXT, " +
 		"total BIGINT, secret TEXT, revision BIGINT, deleted_at TIMESTAMP)"
@@ -493,6 +499,9 @@ func expectOrderCSV(t *testing.T, ctx context.Context, c laravelmodel.Exportable
 
 func checkExportConnections(t *testing.T, ctx context.Context) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	checkExportNestedQuery(t, ctx, nil, resource.Query{})
 	orders := db.From(ctx)
 	checkExportNestedQuery(t, ctx, orders, resource.Query{})

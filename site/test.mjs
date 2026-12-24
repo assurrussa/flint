@@ -52,14 +52,19 @@ async function response(path) {
 }
 
 async function audit(version) {
-  const { base, ref, routes, installation } = JSON.parse(readFileSync('.work/' + version.key + '.json'))
+  const { base, ref, routes, ruRoutes = [], localeHomes = [], installation } = JSON.parse(readFileSync('.work/' + version.key + '.json'))
+  const allRoutes = [...routes, ...ruRoutes]
   const meta = JSON.parse(await response(base + 'manual.json'))
   assert.equal(meta.ref, ref)
   assert.equal(ref, version.ref)
   assert.equal(meta.channel, version.key)
   assert.equal(meta.installation, installation)
   assert.deepEqual(meta.pages, routes.map(route => route.url))
-  const files = new Set([base, ...routes.map(item => base + item.url.slice(1))])
+  const files = new Set([
+    base,
+    ...localeHomes.map(url => base + url.slice(1)),
+    ...allRoutes.map(item => base + item.url.slice(1)),
+  ])
   if (version.key === 'main') {
     const sitemap = await response(base + 'sitemap.xml')
     const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
@@ -97,14 +102,9 @@ async function audit(version) {
       descriptions.set(path, doc.description)
       const ids = new Set(doc.ids)
       headings.set(path, ids)
-      const route = routes.find(item => base + item.url.slice(1) === path)
+      const route = allRoutes.find(item => base + item.url.slice(1) === path)
       if (route && version.key === 'main') {
-        const source = readFileSync('../' + route.file, 'utf8')
-        const expected = source.match(/^<details lang="ru">/gm)?.length ?? 0
-        assert.equal(doc.answers.length, expected, 'Missing Russian answer on ' + path)
-        for (const { title, body } of doc.answers) {
-          assert(title && body, 'Incomplete Russian answer on ' + path)
-        }
+        assert.equal(doc.answers.length, 0, 'Unexpected inline Russian details block on ' + path)
       }
       for (const id of route?.headings ?? []) if (!ids.has(id)) errors.add('Missing heading ' + path + '#' + id)
       for (const href of doc.links) {
@@ -129,7 +129,7 @@ async function audit(version) {
   }
   // Published bundles can have different content hashes on Linux and macOS.
   // Check the URLs referenced by the actual deployed HTML on a remote run.
-  for (const route of routes) resources.add(base + 'markdown/' + route.file)
+  for (const route of allRoutes) resources.add(base + 'markdown/' + route.file)
   const assets = [...resources]
   async function checkAssets() {
     for (let path; (path = assets.shift());) {
@@ -378,14 +378,19 @@ async function context7Questions() {
   }
   await box.getByRole('link').click()
   await expect(page.locator('#offer-row-actions')).toBeInViewport()
-  const quickAnswer = page.locator('details[lang="ru"]').filter({ hasText: 'GridAction' })
-  const title = quickAnswer.locator('summary')
-  await title.focus()
-  await title.press('Enter')
-  await expect(quickAnswer.locator('p')).toBeVisible()
-  await title.press('Space')
-  await expect(quickAnswer.locator('p')).toBeHidden()
-  console.log('PASS', cases.length, 'Context7 searches, guide targets and offline copy in both languages')
+  await page.locator('.VPNavBarTranslations button').first().hover()
+  const ruLink = page.locator('.VPNavBarTranslations a[lang="ru-RU"]').first()
+  await expect(ruLink).toBeVisible()
+  await ruLink.click()
+  await expect(page).toHaveURL(new RegExp(home.pathname.replaceAll('/', '\\/') + 'ru\\/(#|$)'))
+  await expect(page.locator('h1')).toContainText('Laravel Go')
+  await page.getByRole('link', { name: 'Быстрый старт', exact: true }).click()
+  await expect(page).toHaveURL(new URL('ru/docs/installation', home).href)
+  await expect(page.locator('h1')).toHaveText('Установка и быстрый старт')
+  await page.locator('.VPNavBarTranslations button').first().hover()
+  await page.locator('.VPNavBarTranslations a[lang="en-US"]').first().click()
+  await expect(page).toHaveURL(new RegExp(home.pathname.replaceAll('/', '\\/') + '(#|$)'))
+  console.log('PASS', cases.length, 'Context7 searches, bilingual EN/RU switcher and offline copy')
 }
 
 async function staticExamples() {
@@ -406,7 +411,7 @@ async function staticExamples() {
 }
 
 function vueCommand(view) {
-  return view.locator('.language-sh').filter({ hasText: '-client vue' }).first()
+  return view.locator('.language-sh').filter({ hasText: '--client=vue' }).first()
 }
 
 async function mobile(engine) {

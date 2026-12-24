@@ -21,7 +21,6 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/telemetry"
-	"github.com/assurrussa/flint/telemetry/prometheus"
 )
 
 func TestOffPreservesHost(t *testing.T) {
@@ -43,6 +42,9 @@ func TestOffPreservesHost(t *testing.T) {
 }
 
 func TestHTTPQueueAndSelectedPool(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	var hostMiddleware, hostEvents int
 	file := "sqlite:" + filepath.Join(t.TempDir(), "report.sqlite")
 	options := laravel.Options{
@@ -130,7 +132,7 @@ func TestNativeCacheCounters(t *testing.T) {
 func export(t *testing.T, m *telemetry.Monitor) string {
 	t.Helper()
 	var output strings.Builder
-	if err := prometheus.Write(&output, m, true); err != nil {
+	if err := telemetry.WritePrometheus(&output, m, true); err != nil {
 		t.Fatal(err)
 	}
 	return output.String()

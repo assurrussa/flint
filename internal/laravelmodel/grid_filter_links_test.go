@@ -123,6 +123,7 @@ func TestBooleanGridFilterLinkValidation(t *testing.T) {
 }
 
 func TestBooleanGridFilterLinksRetainExactFiltering(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	const create = "CREATE TABLE filter_claims (id INTEGER PRIMARY KEY, entity_id INTEGER, checked BOOLEAN)"
 	if _, err := db.Exec(ctx, create); err != nil {

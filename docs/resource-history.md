@@ -68,10 +68,10 @@ journal runs this host policy independently of any Flint permissions.
 ## Track a resource
 
 Keep the resource's existing scope, authorization, revision column and
-validators. Add the history declaration to its `flint.ModelOptions[Product]`.
+validators. Add the history declaration to its `flint.Resource[Product]`.
 
 ```go
-options.History = flint.History[Product]().
+res.History = flint.History[Product]().
     Fields("name", "price").
     TrackActions().
     AuthorizeView(canReadHistory).
@@ -148,12 +148,12 @@ For an export or a business event, call
 `journal.Log(ctx, audit.Event("product.exported").Subject("products", id).Source(audit.CLI))`.
 Record denials explicitly outside a rolled-back transaction. Use
 `journal.History(ctx, audit.Subject("products", id), audit.Limit(20))`
-to read captured changes. The [cross-application test](../history_test.go)
+to read captured changes. The [cross-application test](../e2etest/history_test.go)
 shows both directions.
 
 ## Business databases and selective recording
 
-When `ModelOptions.Connection` selects a business database, run the same
+When `flint.Resource[T].Connection` selects a business database, run the same
 `journal.Migrations()` there. Each write appends its event and snapshot in
 the business transaction. A journal error rolls back that write. Flint reads
 versions, compares them, logs views and restores records on the same pool.
@@ -163,8 +163,8 @@ the journal database context. Bind application dependencies explicitly if
 that callback needs another database.
 
 ```go
-options.Connection = catalog
-options.History = flint.History[Product]().
+res.Connection = catalog
+res.History = flint.History[Product]().
     ConnectionName("catalog").
     Fields("price", "name").
     AuthorizeView(canReadHistory).
@@ -224,8 +224,8 @@ options.History = flint.History[Invoice]().
 ## Read, compare and restore
 
 The browser loads the history tab on demand. Go callers can use
-`Panel.ReadRecordHistory` starting at cursor zero. The next cursor and event
-IDs are decimal strings on the wire. `CompareRecordVersions` accepts two
+`Panel.History().Read` starting with an empty cursor (`""`). The next cursor and event
+IDs are decimal strings on the wire. `History().Compare` accepts two
 event IDs in the same current lifetime. The record revision is a separate
 concurrency token.
 
@@ -234,8 +234,8 @@ snapshots shows only compatible values present in both, including explicit
 nulls. A missing field in a partial snapshot does not mean it was cleared.
 Masking in either snapshot excludes that field or collection from comparison.
 
-`PreviewRecordRestore` returns eligible differences and the current revision.
-`RestoreRecordVersion` takes a `flint.RestoreVersionCommand` with the source
+`History().PreviewRestore` returns eligible differences and the current revision.
+`History().Restore` takes a `flint.RestoreVersionCommand` with the source
 event ID in `Version`, the preview's `Revision` and selected `Fields`. The
 server resolves values again, verifies the source under the row lock, and
 uses the normal update operation. A stale preview returns a conflict. Refresh
@@ -256,7 +256,7 @@ change to delivery can require an address that was deliberately never stored.
 ## Audit access and maintenance
 
 Include `flint.AuditLog()` in `flint.New` alongside `flint.Access(...)`. Assign `audit.view` globally or for the permitted scope.
-Both the page under the configured panel base and `Panel.ListAuditEvents`
+Both the page under the configured panel base and `Panel.History().AuditEvents`
 apply those grants, the journal policy and the subject's current history
 access before pagination. Removed and inaccessible subjects are hidden.
 The log omits arbitrary metadata and snapshot payloads. Date filters include
@@ -341,5 +341,5 @@ Ordinary edits, reads and version restores keep their original behavior.
 Leave batching off if hooks read earlier events or update the same subjects
 through nested operations before a group is flushed. A hook must still use
 the supplied transaction. No extra audit migration or background projector
-is required. See the [timing study](bulk-audit-study.md) for the measurement
-procedure and trade-offs.
+is required. Measure your workload before enabling `BatchVersions()` on
+high-throughput import or batch-edit tables.

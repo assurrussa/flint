@@ -38,16 +38,68 @@ export const icons = {
   settings: 'm10 3-.6 2.1-2 .9-2.1-1.1L3 7.3l1.1 2.1-.9 2L1 12l2.2 2.6.9 2L3 18.7l2.3 2.4L7.4 20l2 .9L10 23h4l.6-2.1 2-.9 2.1 1.1 2.3-2.4-1.1-2.1.9-2L23 12l-2.2-.6-.9-2L21 7.3l-2.3-2.4L16.6 6l-2-.9L14 3Zm6 9a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   logout: 'M10 17l5-5-5-5m5 5H2M8 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8',
 } as const
-export type IconName = keyof typeof icons
 
-export function iconName(name?: string): IconName | undefined {
-  return name && Object.hasOwn(icons, name) ? name as IconName : undefined
+export type BuiltInIconName = keyof typeof icons
+export type IconName = BuiltInIconName | (string & {})
+
+export type IconDefinition = string | { viewBox?: string; paths: readonly string[] }
+
+export interface ResolvedIcon {
+  viewBox: string
+  paths: readonly string[]
 }
 
-// These glyphs belong to specific controls. Host icon names form a closed SDK type.
+const DEFAULT_VIEW_BOX = '0 0 24 24'
+const SAFE_SVG_PATH = /^[MmLlHhVvCcSsQqTtAaZz0-9.,+\-\s]+$/
+const SAFE_VIEW_BOX = /^-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+\d+(?:\.\d+)?\s+\d+(?:\.\d+)?$/
+
+const customIcons = new Map<string, ResolvedIcon>()
+
+function normalizeIcon(def: IconDefinition): ResolvedIcon | undefined {
+  if (!def) return undefined
+  const rawPaths = typeof def === 'string' ? [def] : (Array.isArray(def.paths) ? def.paths : [])
+  const viewBox = typeof def === 'string' ? DEFAULT_VIEW_BOX : (typeof def.viewBox === 'string' && def.viewBox.trim() || DEFAULT_VIEW_BOX)
+  if (!SAFE_VIEW_BOX.test(viewBox) || !rawPaths.length || rawPaths.length > 32) return undefined
+  const paths: string[] = []
+  for (const raw of rawPaths) {
+    if (typeof raw !== 'string') return undefined
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed.length > 8192 || !SAFE_SVG_PATH.test(trimmed)) return undefined
+    paths.push(trimmed)
+  }
+  return { viewBox, paths }
+}
+
+/** Register custom SVG path icons usable anywhere <Icon name="..." /> or menu icons are rendered. */
+export function registerIcons(definitions: Record<string, IconDefinition>): void {
+  for (const [name, def] of Object.entries(definitions)) {
+    const key = name.trim()
+    if (!key) continue
+    const normalized = normalizeIcon(def)
+    if (normalized) customIcons.set(key, normalized)
+  }
+}
+
+export function resolveIcon(name?: string): ResolvedIcon {
+  if (!name) return { viewBox: DEFAULT_VIEW_BOX, paths: [] }
+  const custom = customIcons.get(name)
+  if (custom) return custom
+  if (Object.hasOwn(icons, name)) {
+    return { viewBox: DEFAULT_VIEW_BOX, paths: [icons[name as BuiltInIconName]] }
+  }
+  return { viewBox: DEFAULT_VIEW_BOX, paths: [] }
+}
+
+export function iconName(name?: string): IconName | undefined {
+  if (!name) return undefined
+  if (customIcons.has(name) || Object.hasOwn(icons, name)) return name as IconName
+  return undefined
+}
+
+// These glyphs belong to specific controls.
 export const assistantPath = 'M10 3c-.7 6-2.5 8-8 9 5.5 1 7.3 3 8 9 .8-6 2.6-8 8-9-5.4-1-7.2-3-8-9ZM19 2v6m-3-3h6m-2 11v4m-2-2h4'
 export const preparationPath = 'M13.5 2 4 14h7l-.5 8L20 10h-7l.5-8Z'
 export const clearFiltersPath = 'M3 4h18l-8 9v6l-3 1v-7L3 4Zm13 11 5 5m0-5-5 5'
 
 export const modeIcons = { system: 'monitor', light: 'sun', dark: 'moon' } as const
-export const rowActionIcons = { view: 'eye', edit: 'pencil', restore: 'refresh', delete: 'trash' } as const
+export const rowActionIcons = { view: 'eye', edit: 'pencil', restore: 'refresh', delete: 'trash', forceDelete: 'circle-x' } as const

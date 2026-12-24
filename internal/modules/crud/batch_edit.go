@@ -59,14 +59,28 @@ func (h resourceHandler) batchEditURLs(r *web.Request) (previewURL, applyURL str
 
 func (h resourceHandler) putBatchEdit(
 	r *web.Request, props inertia.Props, records []resource.Record, query resource.Query,
-) {
+) error {
 	batch, ok := h.batchEditable()
 	if !ok || !batch.HasBatchEdit() || query.Filters["trashed"] == "1" {
-		return
+		return nil
 	}
 	previewURL, applyURL := h.batchEditURLs(r)
 	if previewURL == "" || applyURL == "" {
-		return
+		return nil
+	}
+	columns := batch.BatchEditColumns()
+	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+		var err error
+		columns, err = scoped.BatchEditColumnsFor(r)
+		if err != nil {
+			if errors.Is(err, resource.ErrForbidden) {
+				return nil
+			}
+			return err
+		}
+	}
+	if len(columns) == 0 {
+		return nil
 	}
 	rows := make(map[string]resource.BatchEditRow, len(records))
 	for _, record := range records {
@@ -80,14 +94,15 @@ func (h resourceHandler) putBatchEdit(
 		}
 	}
 	if len(rows) == 0 {
-		return
+		return nil
 	}
 	props["batchEdit"] = &resource.BatchEditDescriptor{
-		Columns:    batch.BatchEditColumns(),
+		Columns:    columns,
 		Rows:       rows,
 		PreviewURL: previewURL,
 		ApplyURL:   applyURL,
 	}
+	return nil
 }
 
 func (h resourceHandler) previewBatchEdit(r *web.Request) *web.Response {

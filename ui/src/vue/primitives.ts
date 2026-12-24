@@ -12,3 +12,8 @@ export { default as RichTextEditor } from './RichTextEditor.vue'
 export { default as SectionEditor } from './SectionEditor.vue'
 export { default as Tabs, type TabItem } from './Tabs.vue'
 export type { SectionFieldSpec } from '../shared/sectionFields.ts'
+export type {
+  AlertProps, AlertTone, BadgeProps, BadgeTone, BatchEditorProps, ButtonProps, DialogSurfaceProps,
+  FieldRendererProps, FileUploadProps, FormFieldProps, GalleryEditorProps, PageHeaderProps, PanelProps,
+  ProfileFormProps, RichTextEditorProps, SectionEditorProps, TabsProps,
+} from './props.ts'

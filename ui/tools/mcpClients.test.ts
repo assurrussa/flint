@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -15,6 +16,8 @@ const screen: MCPClientsScreen = {
   canIssue: true, issueUrl: '/panel/settings/mcp-clients', pageSize: 25, back: '', backLabel: '',
 }
 const router = { on: () => () => {} }
+
+await ensureLocale('ru')
 
 test('switching clients or cancelling clears consent, even for shared resources', () => {
   const clients = createMCPClients(screen, router)

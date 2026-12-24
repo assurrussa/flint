@@ -23,7 +23,7 @@ SavedProcessing finds a committed copy after the processor is disabled. The call
 
 ### SavedRenditions
 
-`func SavedRenditions(ctx context.Context, target resource.UploadTarget, key string, variant string) (resource.ProcessingResult, error)` · [Source](../../integrations/mediaresizer/managed.go#L499)
+`func SavedRenditions(ctx context.Context, target resource.UploadTarget, key string, variant string) (resource.ProcessingResult, error)` · [Source](../../integrations/mediaresizer/managed.go#L500)
 
 SavedRenditions serves versions already committed to host storage even when the processor is offline.
 
@@ -59,8 +59,8 @@ Config connects the declared profiles to Media Resizer. The public source and ca
 | Method | Signature and behavior |
 | --- | --- |
 | [`AfterJob`](../../integrations/mediaresizer/processor.go#L206) | `AfterJob(actor host.UserID) host.FileEventAfterJob` |
-| [`AttachmentField`](../../integrations/mediaresizer/managed.go#L65) | `AttachmentField(image string, video string) resource.FileProcessor` AttachmentField shares the image and video policies on a mixed attachment field. |
-| [`Field`](../../integrations/mediaresizer/managed.go#L47) | `Field(name string) resource.FileProcessor` Field selects the declared profile for an upload field. |
+| [`AttachmentField`](../../integrations/mediaresizer/managed.go#L66) | `AttachmentField(image string, video string) resource.FileProcessor` AttachmentField shares the image and video policies on a mixed attachment field. |
+| [`Field`](../../integrations/mediaresizer/managed.go#L48) | `Field(name string) resource.FileProcessor` Field selects the declared profile for an upload field. |
 | [`LegacyStrategy`](../../integrations/mediaresizer/processor.go#L102) | `LegacyStrategy() bool` LegacyStrategy reports whether this installation accepts the old TUS strategy. |
 | [`Register`](../../integrations/mediaresizer/processor.go#L104) | `Register(r *go.laravel.com.Registrar) error` |
 | [`RegisterJobs`](../../integrations/mediaresizer/processor.go#L135) | `RegisterJobs(ctx context.Context, rt gouploads.ProcessingRuntime) error` |
@@ -70,15 +70,15 @@ Config connects the declared profiles to Media Resizer. The public source and ca
 
 ### Profile
 
-`type Profile struct` · [Source](../../integrations/mediaresizer/managed.go#L35)
+`type Profile struct` · [Source](../../integrations/mediaresizer/managed.go#L36)
 
 Profile is an opt-in processing policy for one or more declared file fields. When KeepOriginal is false, Primary replaces the source after every variant is ready.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Name`](../../integrations/mediaresizer/managed.go#L36) | `string` |
-| [`MediaType`](../../integrations/mediaresizer/managed.go#L36) | `string` |
-| [`Primary`](../../integrations/mediaresizer/managed.go#L36) | `string` |
-| [`Presets`](../../integrations/mediaresizer/managed.go#L37) | `[]mediaresizer.Preset` |
-| [`Automatic`](../../integrations/mediaresizer/managed.go#L38) | `bool` |
-| [`KeepOriginal`](../../integrations/mediaresizer/managed.go#L38) | `bool` |
+| [`Name`](../../integrations/mediaresizer/managed.go#L37) | `string` |
+| [`MediaType`](../../integrations/mediaresizer/managed.go#L37) | `string` |
+| [`Primary`](../../integrations/mediaresizer/managed.go#L37) | `string` |
+| [`Presets`](../../integrations/mediaresizer/managed.go#L38) | `[]mediaresizer.Preset` |
+| [`Automatic`](../../integrations/mediaresizer/managed.go#L39) | `bool` |
+| [`KeepOriginal`](../../integrations/mediaresizer/managed.go#L39) | `bool` |

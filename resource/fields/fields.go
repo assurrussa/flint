@@ -201,6 +201,55 @@ func Editable() Option {
 	return func(field *resource.Field) { field.Create, field.Update = true, true }
 }
 
+// EditableFields marks every supplied field as editable on create and update
+// without repeating fields.Editable() on each declaration. Individual field
+// constructors stay fail-closed (read-only) by default.
+func EditableFields(list ...resource.Field) []resource.Field {
+	result := slices.Clone(list)
+	for i := range result {
+		result[i].Create, result[i].Update = true, true
+	}
+	return result
+}
+
+// Merge concatenates multiple field slices (such as read-only metadata fields
+// and EditableFields(...)) into one ordered slice.
+func Merge(groups ...[]resource.Field) []resource.Field {
+	total := 0
+	for _, group := range groups {
+		total += len(group)
+	}
+	result := make([]resource.Field, 0, total)
+	for _, group := range groups {
+		result = append(result, group...)
+	}
+	return result
+}
+
+// ColSpan sets how many columns (1–3) this field spans inside a multi-column
+// form layout or FormSection. Use ColSpanFull to span all available columns.
+func ColSpan(span int) Option {
+	return func(field *resource.Field) {
+		if span >= 1 && span <= 3 {
+			field.ColSpan = span
+		}
+	}
+}
+
+// ColSpanFull stretches the field across all columns of its form layout or section.
+func ColSpanFull() Option {
+	return func(field *resource.Field) { field.ColSpan = -1 }
+}
+
+// Summarize opts this readable numeric/scalar column into table footer
+// aggregations (SummarySum, SummaryAvg, SummaryMin, SummaryMax, SummaryCount).
+func Summarize(kinds ...resource.SummaryKind) Option {
+	cloned := slices.Clone(kinds)
+	return func(field *resource.Field) {
+		field.Summaries = append(field.Summaries, cloned...)
+	}
+}
+
 // Initial suggests a value on the create form. It accepts strings, signed
 // integers, booleans and []string for MultiSelect. Writes still use the input
 // supplied by the caller, including when the caller omits the field.
@@ -236,6 +285,11 @@ func Required() Option {
 	return func(field *resource.Field) { field.Required = true }
 }
 
+// Nullable marks the field (such as a join-table pivot field) as accepting null values.
+func Nullable() Option {
+	return func(field *resource.Field) { field.Nullable = true }
+}
+
 // Searchable includes a readable text field in the resource's list search.
 // For a dotted field, Laravel applies the model's native relationship scope.
 // Do not opt in if a display-only callback conceals values from the viewer.
@@ -249,9 +303,40 @@ func SearchChoicesBy(column string) Option {
 	return func(field *resource.Field) { field.ChoiceSearchColumn = column }
 }
 
+// QuickCreate enables an inline "+ Create" modal on an editable BelongsTo
+// selector targeting another registered resource. Optionally pass fieldKeys to
+// restrict the modal form to a subset of creatable fields in order.
+func QuickCreate(targetResource string, fieldKeys ...string) Option {
+	keys := slices.Clone(fieldKeys)
+	return func(field *resource.Field) {
+		field.QuickCreate = &resource.QuickCreateConfig{
+			Resource: targetResource,
+			Fields:   slices.Clone(keys),
+		}
+	}
+}
+
 // Filterable adds an exact filter for this field, including a mapped related value.
 func Filterable() Option {
 	return func(field *resource.Field) { field.Filter = true }
+}
+
+// FilterMultiSelect adds a multi-value WHERE col IN (...) filter for this field.
+func FilterMultiSelect() Option {
+	return func(field *resource.Field) {
+		field.Filter = true
+		field.FilterMulti = true
+	}
+}
+
+// MinItems sets the minimum number of items required for multi-value fields.
+func MinItems(limit int) Option {
+	return func(field *resource.Field) { field.MinItems = limit }
+}
+
+// MaxItems sets the maximum number of items allowed for multi-value fields.
+func MaxItems(limit int) Option {
+	return func(field *resource.Field) { field.MaxItems = limit }
 }
 
 // Sortable allows server-side list ordering by this readable field.
@@ -274,9 +359,21 @@ func Labels(labels map[string]string) Option {
 	return func(field *resource.Field) { field.Labels = maps.Clone(labels) }
 }
 
-// Component selects a separately registered field renderer.
+// Component selects a separately registered field editor renderer.
 func Component(name string) Option {
 	return func(field *resource.Field) { field.Component = name }
+}
+
+// DisplayComponent selects a registered client component used to render this
+// field in both CRUD list table cells and the record detail view.
+func DisplayComponent(name string) Option {
+	return func(field *resource.Field) { field.DisplayComponent = name }
+}
+
+// IndexComponent selects a registered client component used to render this
+// field in CRUD list table cells only.
+func IndexComponent(name string) Option {
+	return func(field *resource.Field) { field.IndexComponent = name }
 }
 
 // FileFromProfile declares a file field using a named panel upload profile.
@@ -291,6 +388,22 @@ func FileFromProfile(key, label, profile string, options ...Option) resource.Fie
 // are resolved once when Flint registers the resource, not on each upload.
 func ConfigureUpload(configure func(*resource.Upload)) Option {
 	return func(field *resource.Field) { field.ConfigureUpload = configure }
+}
+
+// ActionFile declares an inline file input for a FormAction modal backed by
+// resource.ActionFileValue (or *resource.ActionFileValue). Pass maxBytes (<= 0
+// defaults to 5 MiB), optional allowed MIME media types, and standard field
+// options such as Required, Help, or Labels.
+func ActionFile(key, label string, maxBytes int64, mediaTypes []string, options ...Option) resource.Field {
+	if maxBytes <= 0 {
+		maxBytes = 5 << 20
+	}
+	result := field(key, label, resource.ActionFile, options)
+	result.ActionFile = &resource.ActionFileConfig{
+		MaxBytes:   maxBytes,
+		MediaTypes: slices.Clone(mediaTypes),
+	}
+	return result
 }
 
 // File declares an editable model string that stores a Laravel disk object key.

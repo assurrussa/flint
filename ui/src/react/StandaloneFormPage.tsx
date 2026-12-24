@@ -31,7 +31,7 @@ function Editor({ form, title, ...shell }: StandaloneFormProps & { title: string
     <div className="flint-edit" ref={container}>
       <PageHeader title={title} back={pageBack(shell, form.back, language)} />
       <Panel>
-        <Form {...formProps(form, state, t)} onChange={editor.change} onSubmit={editor.submit}
+        <Form {...formProps(form, state, t)} onChange={editor.change} onSelection={editor.change} onKeyValue={editor.change} onSubmit={editor.submit}
           renderSelection={field => <ChoicePicker {...standaloneChoices(field)} value={field.selected}
             onChange={next => { if (Array.isArray(next)) editor.change(field.key, next) }} />}>
           {drafts.length > 0 && <Suspense fallback={null}>

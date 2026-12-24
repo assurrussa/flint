@@ -18,7 +18,7 @@ export function checkBundleSizes(directory) {
   const graph = new Map()
   function dependencies(path) {
     if (graph.has(path)) return graph.get(path)
-    assert.doesNotMatch(basename(path), /^(richtext-tiptap|tus-upload)-/)
+    assert.doesNotMatch(basename(path), /^(richtext-tiptap|tus-upload|markdown-editor|code-editor)-/)
     const source = readFileSync(path, 'utf8')
     const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
     const imports = []

@@ -8,16 +8,20 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	laravelai "go.laravel.com/ai"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -43,15 +47,70 @@ type fieldKey struct{ resource, field string }
 
 // ProviderConfig declares a separate positive allowlist for every model.
 type ProviderConfig struct {
-	name     string
-	generate Model
-	allowed  []fieldKey
-	policy   func(context.Context, Tool, string) bool
+	name       string
+	generate   Model
+	laravelRun func(context.Context, Input) (string, error)
+	allowed    []fieldKey
+	policy     func(context.Context, Tool, string) bool
 }
 
 // Provider adds a model in fallback order, initially without data access.
 func Provider(name string, generate Model) ProviderConfig {
 	return ProviderConfig{name: name, generate: generate}
+}
+
+// LaravelAgent adapts a native Laravel Go AI SDK agent definition as a Flint
+// provider. The host controls the prompt template while Flint enforces the
+// field allowlist, authorization rechecks and human review workflow.
+func LaravelAgent(name string, agent laravelai.Definition[string], buildPrompt func(Input) string) ProviderConfig {
+	if buildPrompt == nil {
+		return ProviderConfig{name: name}
+	}
+	return ProviderConfig{
+		name: name,
+		laravelRun: func(ctx context.Context, in Input) (string, error) {
+			prompt := buildPrompt(in)
+			if strings.TrimSpace(prompt) == "" {
+				return "", errors.New("ai: empty prompt")
+			}
+			resp, err := agent.Prompt(prompt).Run(ctx)
+			if err != nil {
+				return "", err
+			}
+			if resp == nil {
+				return "", errUnavailable
+			}
+			if resp.Output != "" {
+				return resp.Output, nil
+			}
+			return resp.Text, nil
+		},
+	}
+}
+
+// LaravelPrompt adapts an ad-hoc native Laravel Go AI SDK prompt builder as a
+// Flint provider. Configure the returned Pending builder (instructions, model,
+// provider, failover, etc.) without passing request secrets outside Input.
+func LaravelPrompt(name string, build func(Input) laravelai.Pending[string]) ProviderConfig {
+	if build == nil {
+		return ProviderConfig{name: name}
+	}
+	return ProviderConfig{
+		name: name,
+		laravelRun: func(ctx context.Context, in Input) (string, error) {
+			resp, err := build(in).Run(ctx)
+			if err != nil {
+				return "", err
+			}
+			if resp == nil {
+				return "", errUnavailable
+			}
+			if resp.Output != "" {
+				return resp.Output, nil
+			}
+			return resp.Text, nil
+		},
+	}
 }
 
 // Allow permits a specific provider to receive just these fields.
@@ -109,7 +168,7 @@ func (t Tool) ReviewBatch() Tool {
 // The assistant never receives write access to a section.
 type Section struct {
 	Permission string
-	Source     flint.MCPSection
+	Source     mcp.Section
 }
 
 // Config is immutable after registration. Authorize can narrow access for
@@ -128,7 +187,7 @@ func (c Config) validate() error {
 	}
 	names := map[string]bool{}
 	for _, p := range c.Providers {
-		if p.name == "" || names[p.name] || p.generate == nil || len(p.allowed) == 0 {
+		if p.name == "" || names[p.name] || (p.generate == nil && p.laravelRun == nil) || len(p.allowed) == 0 {
 			return errors.New("ai: invalid or duplicate model provider")
 		}
 		names[p.name] = true
@@ -254,10 +313,10 @@ type request struct {
 }
 
 type reply struct {
-	Text    string                    `json:"text"`
-	Version string                    `json:"version,omitempty"`
-	Changes []flint.MCPProposalChange `json:"changes,omitempty"`
-	Records []record                  `json:"records,omitempty"`
+	Text    string               `json:"text"`
+	Version string               `json:"version,omitempty"`
+	Changes []mcp.ProposalChange `json:"changes,omitempty"`
+	Records []record             `json:"records,omitempty"`
 }
 
 func (c Config) handler(apply bool) web.Handler {
@@ -280,7 +339,7 @@ func (c Config) handler(apply bool) web.Handler {
 		}
 		result, err := c.run(ctx, ops, t, q, apply)
 		switch {
-		case errors.Is(err, flint.ErrMCPConflict):
+		case errors.Is(err, mcp.ErrConflict):
 			return web.Abort(http.StatusConflict)
 		case errors.Is(err, errUnavailable):
 			return web.Abort(http.StatusBadGateway)
@@ -291,15 +350,15 @@ func (c Config) handler(apply bool) web.Handler {
 	}
 }
 
-func (c Config) bind(ctx context.Context, t Tool) (*flint.AgentOperations, error) {
+func (c Config) bind(ctx context.Context, t Tool) (mcp.AgentOperations, error) {
 	if s, ok := c.Sections[t.Resource]; ok {
-		return flint.From(ctx).AgentSection(ctx, t.Resource, t.Field, s.Permission, s.Source)
+		return ext.MCP(flint.From(ctx)).AgentSection(ctx, t.Resource, t.Field, s.Permission, s.Source)
 	}
-	spec := flint.MCPResource{Key: t.Resource, Detail: []string{t.Field}}
+	spec := mcp.Resource{Key: t.Resource, Detail: []string{t.Field}}
 	if t.CanApply {
 		spec.ProposeUpdate = []string{t.Field}
 	}
-	return flint.From(ctx).AgentOperations(ctx, spec)
+	return ext.MCP(flint.From(ctx)).AgentOperations(ctx, spec)
 }
 
 func validRequest(t Tool, q request, apply bool) bool {
@@ -321,8 +380,8 @@ var errUnavailable = errors.New("no model produced a draft")
 type operations interface {
 	Read(ctx context.Context, key, id string) (map[string]any, error)
 	ReadForReview(ctx context.Context, key, id string) (map[string]any, error)
-	Prepare(ctx context.Context, key string, changes []flint.MCPChange) (flint.AgentCommand, error)
-	Apply(ctx context.Context, command flint.AgentCommand) error
+	Prepare(ctx context.Context, key string, changes []mcp.Change) (mcp.AgentCommand, error)
+	Apply(ctx context.Context, command mcp.AgentCommand) error
 }
 
 func (t Tool) read(ctx context.Context, ops operations, id string) (map[string]any, error) {
@@ -355,7 +414,7 @@ func (c Config) run(ctx context.Context, ops operations, t Tool, q request, appl
 			return reply{Text: q.Text}, nil
 		}
 	}
-	command, err := ops.Prepare(ctx, t.Resource, []flint.MCPChange{
+	command, err := ops.Prepare(ctx, t.Resource, []mcp.Change{
 		{ID: q.ID, Version: q.Version, Values: map[string]any{t.Field: q.Text}},
 	})
 	if err != nil {
@@ -406,8 +465,18 @@ func (c Config) generate(ctx context.Context, ops operations, t Tool, q request,
 		if err := recheck(); err != nil {
 			return "", ProviderConfig{}, err
 		}
-		//nolint:contextcheck // Only the deadline and cancellation may cross the model boundary.
-		output, err := p.generate(modelCtx, Input{Task: t.Task, Locale: q.Locale, Text: text})
+		var (
+			output string
+			err    error
+		)
+		in := Input{Task: t.Task, Locale: q.Locale, Text: text}
+		if p.laravelRun != nil {
+			laravelCtx := isolatedLaravelContext(modelCtx, ctx)
+			output, err = p.laravelRun(laravelCtx, in)
+		} else {
+			//nolint:contextcheck // Only the deadline and cancellation may cross the model boundary.
+			output, err = p.generate(modelCtx, in)
+		}
 		if modelCtx.Err() != nil || (p.policy != nil && !p.policy(ctx, t, q.ID)) {
 			return "", ProviderConfig{}, resource.ErrForbidden
 		}
@@ -433,7 +502,53 @@ func (c Config) recheck(ctx context.Context, ops operations, t Tool, q request, 
 	current, _ := row[t.Field].(string)
 	version, _ := row["_version"].(string)
 	if current != text || version != q.Version {
-		return flint.ErrMCPConflict
+		return mcp.ErrConflict
+	}
+	return nil
+}
+
+//nolint:containedctx // Custom context.Context wrapper isolating Laravel AI runtime values from HTTP request scope.
+type laravelRuntimeContext struct {
+	context.Context
+	appCtx context.Context
+}
+
+// isolatedLaravelContext carries modelCtx's deadline/cancellation and forwards
+// only core Laravel application/AI runtime scope values from reqCtx, stripping
+// HTTP request, session, authentication, Flint principal, and host values.
+func isolatedLaravelContext(modelCtx, reqCtx context.Context) context.Context {
+	return laravelRuntimeContext{Context: modelCtx, appCtx: reqCtx}
+}
+
+func (c laravelRuntimeContext) Value(key any) any {
+	if key == nil || c.appCtx == nil {
+		return nil
+	}
+	t := reflect.TypeOf(key)
+	if t == nil {
+		return nil
+	}
+	pkg := t.PkgPath()
+	// Explicitly allow only Laravel app-level runtime packages (config, ai, root,
+	// and internal container/scope bindings) and explicitly exclude web/auth/session
+	// packages (public and internal) so request identity and cookies never leak into LLM calls.
+	if strings.HasPrefix(pkg, "go.laravel.com/web") ||
+		strings.HasPrefix(pkg, "go.laravel.com/auth") ||
+		strings.HasPrefix(pkg, "go.laravel.com/session") ||
+		strings.HasPrefix(pkg, "go.laravel.com/inertia") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/web") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/auth") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/session") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/inertia") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/request") ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/cookie") {
+		return nil
+	}
+	if pkg == "go.laravel.com" ||
+		pkg == "go.laravel.com/ai" ||
+		pkg == "go.laravel.com/config" ||
+		strings.HasPrefix(pkg, "go.laravel.com/internal/") {
+		return c.appCtx.Value(key)
 	}
 	return nil
 }

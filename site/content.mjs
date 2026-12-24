@@ -7,6 +7,7 @@ import MarkdownIt from 'markdown-it'
 
 export const root = process.env.FLINT_MANUAL_SOURCE || fileURLToPath(new URL('../', import.meta.url))
 export const contents = 'docs/index.md'
+export const ruContents = 'docs/ru/index.md'
 export const packages = 'reference/packages.md'
 export const read = path => readFileSync(join(root, path), 'utf8')
 const parser = new MarkdownIt({ html: true })
@@ -54,25 +55,37 @@ export function target(from, href, sourceRoot = root) {
   return { file, fragment: decodeURIComponent(fragment), directory: directory && !file.endsWith('.md') }
 }
 
-export function catalog(index = read(contents)) {
+function parseNavigation(indexFile, indexText) {
   const groups = []
-  const pages = new Set([contents])
+  const pages = new Set([indexFile])
   const add = entry => {
     if (!entry || !entry.file.endsWith('.md') || entry.fragment) throw new Error('Use a local Markdown page')
     if (pages.has(entry.file)) throw new Error('Duplicate page in navigation: ' + entry.file)
     pages.add(entry.file)
     return entry.file
   }
-  for (const line of index.split('\n')) {
+  for (const line of indexText.split('\n')) {
     if (line.startsWith('## ')) groups.push({ title: line.slice(3), items: [] })
     if (!line.startsWith('- ')) continue
     const match = /^- \[([^\]]+)\]\(([^)]+)\)(?: — (.+))?$/.exec(line)
     if (!match || !groups.length) throw new Error('Invalid navigation entry: ' + line)
-    const file = add(target(contents, match[2]))
+    const file = add(target(indexFile, match[2]))
     groups.at(-1).items.push({ title: match[1], summary: match[3] || '', file })
   }
+  return { pages, groups, add }
+}
+
+export function catalog(index = read(contents)) {
+  const { pages, groups, add } = parseNavigation(contents, index)
   if (!pages.has(packages) || groups.some(group => !group.items.length)) throw new Error('Incomplete navigation')
   const go = markdown(read(packages)).links.filter(link => link.href.startsWith('go/'))
     .map(link => ({ title: link.text, file: add(target(packages, link.href)) }))
   return { pages, groups, go }
+}
+
+export function ruCatalog(index) {
+  if (index === undefined && !existsSync(join(root, ruContents))) return { pages: new Set(), groups: [] }
+  const { pages, groups } = parseNavigation(ruContents, index ?? read(ruContents))
+  if (!groups.length || groups.some(group => !group.items.length)) throw new Error('Incomplete Russian navigation')
+  return { pages, groups }
 }

@@ -7,8 +7,8 @@ import { checkBundleSizes } from './bundleSizes.mjs'
 
 const distRoot = fileURLToPath(new URL('../dist/', import.meta.url))
 const maxInitialBundleBytes = 250 * 1024
-const requiredChunks = ['richtext-tiptap', 'tus-upload', 'access-security', 'mcp', 'monitors', 'gallery', 'flint-core', 'vendor']
-const expectedLayerHeader = /^@layer\s+datagrid\s*,\s*flint\.tokens\s*,\s*flint\.base\s*,\s*flint\.layout\s*,\s*flint\.components\s*,\s*flint\.utilities\s*;/
+const requiredChunks = ['locale-ru', 'richtext-tiptap', 'tus-upload', 'access-security', 'mcp', 'monitors', 'gallery', 'flint-core', 'vendor']
+const expectedLayerHeader = /^@layer\s+theme\s*,\s*base\s*,\s*datagrid\s*,\s*flint\.tokens\s*,\s*flint\.base\s*,\s*flint\.layout\s*,\s*flint\.components\s*,\s*flint\.utilities\s*,\s*components\s*,\s*utilities\s*;/
 
 function findTopLevelUnlayeredRules(css: string): string[] {
   const unlayered: string[] = []
@@ -110,9 +110,13 @@ for (const client of ['react', 'vue'] as const) {
     checkBundleSizes(dir)
   })
 
-  test(`${client} stylesheet declares flint @layer cascade order with zero unlayered top-level rules`, () => {
+  test(`${client} stylesheet declares Tailwind-safe flint @layer cascade order with zero unlayered top-level rules`, () => {
     const css = readFileSync(join(distRoot, client, 'style.css'), 'utf8').trimStart()
     assert.match(css, expectedLayerHeader, `${client} style.css must begin with @layer declaration`)
+    const header = css.slice(0, css.indexOf(';'))
+    const layers = header.replace(/^@layer\s+/, '').split(',').map(name => name.trim())
+    assert.ok(layers.indexOf('base') < layers.indexOf('flint.components'), 'Tailwind base/Preflight must precede flint.components')
+    assert.ok(layers.indexOf('flint.components') < layers.indexOf('utilities'), 'Tailwind utilities must follow flint.components')
     const unlayered = findTopLevelUnlayeredRules(css)
     assert.deepEqual(unlayered, [], `${client} style.css has unlayered top-level rules: ${unlayered.slice(0, 5).join(' | ')}`)
   })

@@ -241,7 +241,7 @@ func demoSellers(editable, video bool) flint.Registration {
 		}
 	}
 	options.RelationManagers = []flint.RelationManager[models.DemoSeller]{products, orders}
-	return flint.Model(definition, options)
+	return flint.Model(definition.WithOptions(options))
 }
 
 func validateDemoMedia(photoUploads, messages bool, video DemoVideo, disks config.Filesystems) error {
@@ -399,7 +399,7 @@ func demoProducts(editable, photoUploads, video, audited bool,
 		}
 		definition.Presentation.EditLayout = productEditLayout(productFields[2:], definition.Presentation.Tabs[1])
 	}
-	return flint.Model(definition, options)
+	return flint.Model(definition.WithOptions(options))
 }
 
 func productEditLayout(media []string, relations resource.FormTab) *resource.FormLayout {
@@ -465,7 +465,7 @@ func demoCatalogPermission[T any](ctx context.Context, operation resource.Operat
 // Orders and collections both expose seller and product names.
 func checkCatalogChoices(ctx context.Context) error {
 	for _, key := range []string{productsResource, sellersResource} {
-		if err := flint.From(ctx).CheckAccess(ctx, flint.ResourcePermission(key, resource.List)); err != nil {
+		if err := flint.From(ctx).Access().Check(ctx, flint.ResourcePermission(key, resource.List)); err != nil {
 			return err
 		}
 	}

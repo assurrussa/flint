@@ -67,6 +67,9 @@ func TestProfileNamesMustBeUnique(t *testing.T) {
 }
 
 func TestManagedAdmissionRequiresResourceTransactionOnWorkerWriter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	processor, err := mediaresizer.New(imageConfig())
 	if err != nil {
 		t.Fatal(err)

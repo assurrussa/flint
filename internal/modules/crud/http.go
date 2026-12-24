@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -79,6 +80,31 @@ func (h resourceHandler) media() (laravelmodel.MediaResource, bool) {
 	return v, ok
 }
 
+func (h resourceHandler) fieldScoped() (laravelmodel.FieldScoped, bool) {
+	if target, ok := h.resource.(relatedUploadTarget); ok {
+		v, ok := target.Compiled.(laravelmodel.FieldScoped)
+		return v, ok
+	}
+	v, ok := h.resource.(laravelmodel.FieldScoped)
+	return v, ok
+}
+
+func (h resourceHandler) descriptorFor(ctx context.Context, id string, op resource.Operation) (resource.Descriptor, error) {
+	var (
+		desc resource.Descriptor
+		err  error
+	)
+	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+		desc, err = scoped.DescriptorFor(ctx, id, op)
+		if err != nil {
+			return resource.Descriptor{}, err
+		}
+	} else {
+		desc = h.resource.Definition()
+	}
+	return panelweb.LocalizeDescriptor(ctx, desc), nil
+}
+
 func (h resourceHandler) index(r *web.Request) *web.Response {
 	query, err := listQuery(r)
 	if err != nil {
@@ -100,9 +126,17 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
-	definition := h.resource.Definition()
+	definition, err := h.descriptorFor(r, "", resource.List)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
 	var bulkUpdates []resource.BulkUpdate
-	if actions, ok := h.actions(); ok {
+	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+		bulkUpdates, err = scoped.BulkUpdatesFor(r)
+		if err != nil {
+			return h.resourceError(r, err)
+		}
+	} else if actions, ok := h.actions(); ok {
 		bulkUpdates = actions.BulkUpdates()
 	}
 	withBatchEdit := false
@@ -110,7 +144,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		withBatchEdit = true
 	}
 	needUpdateFlag := len(bulkUpdates) != 0 || withBatchEdit
-	rows, hasRestore, hasUpdate, hasDelete := h.indexRows(r, page.Records, definition, query.Filters, needUpdateFlag)
+	rows, caps := h.indexRows(r, page.Records, definition, query.Filters, needUpdateFlag)
 	h.putRelationLinks(r, rows, query.Filters)
 
 	props := panelweb.ResourceListProps(
@@ -118,6 +152,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
 		listFilterProps(definition.Fields, query.Filters),
 	)
+	if len(page.Summaries) > 0 {
+		props["summaries"] = page.Summaries
+	}
 	if err := h.putTitleAction(r, props, query, page.CanCreate); err != nil {
 		return h.resourceError(r, err)
 	}
@@ -126,12 +163,14 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		props["inlineChoices"] = options
 	}
 	if h.focused != nil {
-		items, _, _, _ := h.indexRows(r, []resource.Record{*h.focused}, definition, nil, false)
+		items, _ := h.indexRows(r, []resource.Record{*h.focused}, definition, nil, false)
 		h.putRelationLinks(r, items, nil)
 		props["openRecord"] = items[0]
 	}
 	h.putRecordActions(r, props, rows)
-	h.putBatchEdit(r, props, page.Records, query)
+	if err := h.putBatchEdit(r, props, page.Records, query); err != nil {
+		return h.resourceError(r, err)
+	}
 	if err := h.putExport(r, props, query, rows); err != nil {
 		return h.resourceError(r, err)
 	}
@@ -149,8 +188,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 	pager := listPager(collection, query, page.Navigation, paging)
 	props["gridPager"] = pager
-	putIndexBulkProps(r, props, collection, definition, paging.Style != datagrid.LoadMore, bulkUpdates,
-		indexBulkCaps{hasDelete: hasDelete, hasRestore: hasRestore, hasUpdate: hasUpdate})
+	putIndexBulkProps(r, props, collection, definition, paging.Style != datagrid.LoadMore, bulkUpdates, caps)
 	if paging.Style == datagrid.LoadMore {
 		delete(props, "rows")
 		if paging.AutoLoad {
@@ -185,9 +223,10 @@ func putIndexDuplicateLinks(
 }
 
 type indexBulkCaps struct {
-	hasDelete  bool
-	hasRestore bool
-	hasUpdate  bool
+	hasDelete      bool
+	hasRestore     bool
+	hasForceDelete bool
+	hasUpdate      bool
 }
 
 func putIndexBulkProps(
@@ -204,6 +243,9 @@ func putIndexBulkProps(
 	}
 	if definition.BulkRestore && allowBulk && caps.hasRestore {
 		props["bulkRestoreUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-restore")
+	}
+	if definition.BulkForceDelete && allowBulk && caps.hasForceDelete {
+		props["bulkForceDeleteUrl"] = panelweb.MutationURL(r.Context(), collection+"/bulk-force-delete")
 	}
 	if caps.hasUpdate {
 		if actions := bulkUpdateActions(r, collection, bulkUpdates); len(actions) != 0 {
@@ -288,57 +330,63 @@ func appendMissingFilters(link string, empty url.Values) string {
 
 func (h resourceHandler) indexRows(
 	r *web.Request, records []resource.Record, def resource.Descriptor, filters map[string]string, withBulkUpdate bool,
-) (rows []panelweb.ResourceListRow, hasRestore, hasUpdate, hasDelete bool) {
+) (rows []panelweb.ResourceListRow, caps indexBulkCaps) {
 	lazy := lazyDetailEnabled(def, filters)
 	rows = make([]panelweb.ResourceListRow, 0, len(records))
 	for _, record := range records {
 		fileInfo := h.fileLinks(r, &record, true)
 		row := panelweb.ResourceListRow{
 			ID: record.ID, Values: record.Values, FieldLinks: record.FieldLinks,
-			FieldTooltips: record.FieldTooltips, FileInfo: fileInfo,
+			FieldTooltips: record.FieldTooltips, FileInfo: fileInfo, Trashed: record.Trashed,
 		}
 		h.putActionLinks(r, &row, record)
 		h.putHistoryLinks(r, &row, record)
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 			h.inlineAction(r, &row, record)
-			for _, action := range record.Actions {
-				target := panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/actions/"+action.Key)
-				if target != "" {
-					row.Actions = append(row.Actions, panelweb.BulkUpdateAction{
-						URL: target, Label: action.Label, Labels: action.Labels, Tooltip: action.Tooltip,
-					})
-					row.Revision = record.Revision
-				}
-			}
 			if withBulkUpdate && record.Revision != "" {
 				row.Revision = record.Revision
-				hasUpdate = true
+				caps.hasUpdate = true
 			}
 		}
-		if record.CanDelete && (!def.Versioned || record.Revision != "") {
-			row.DeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
-			if row.DeleteURL != "" {
-				hasDelete = true
-				row.Revision = record.Revision
-			}
-		}
+		h.putTrashActionLinks(r, &row, &caps, def, record)
 
-		if record.CanRestore && record.Revision != "" {
-			row.RestoreURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/restore")
-			if row.RestoreURL != "" {
-				hasRestore = true
-				row.Revision = record.Revision
-			}
-		}
-
-		if lazy {
+		if lazy && !record.Trashed {
 			h.deferDetail(r, &row, def, record)
 		}
 		rows = append(rows, row)
 	}
 
-	return rows, hasRestore, hasUpdate, hasDelete
+	return rows, caps
+}
+
+func (h resourceHandler) putTrashActionLinks(
+	r *web.Request, row *panelweb.ResourceListRow, caps *indexBulkCaps, def resource.Descriptor, record resource.Record,
+) {
+	if (def.Versioned && record.Revision == "") || (def.Snapshot && record.Snapshot == "") {
+		return
+	}
+	if record.CanDelete {
+		row.DeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID))
+		if row.DeleteURL != "" {
+			caps.hasDelete = true
+			row.Revision, row.Snapshot = record.Revision, record.Snapshot
+		}
+	}
+	if record.CanRestore {
+		row.RestoreURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/restore")
+		if row.RestoreURL != "" {
+			caps.hasRestore = true
+			row.Revision, row.Snapshot = record.Revision, record.Snapshot
+		}
+	}
+	if record.CanForceDelete {
+		row.ForceDeleteURL = panelweb.MutationURL(r.Context(), h.recordURL(r, record.ID)+"/force")
+		if row.ForceDeleteURL != "" {
+			caps.hasForceDelete = true
+			row.Revision, row.Snapshot = record.Revision, record.Snapshot
+		}
+	}
 }
 
 func (h resourceHandler) inlineAction(r *web.Request, row *panelweb.ResourceListRow, record resource.Record) {
@@ -431,9 +479,16 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 
-	props := h.createProps(r, record, h.formDescriptor(), h.collectionURL(r))
-	h.putWizard(r, props)
+	definition, err := h.formDescriptorFor(r, "", resource.Create)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	props := h.createProps(r, record, definition, h.collectionURL(r))
+	h.putWizard(r, props, definition)
 	if err := h.putReactive(r, props, record, nil); err != nil {
+		return h.resourceError(r, err)
+	}
+	if err := h.putQuickCreate(r, props, definition, resource.Create, ""); err != nil {
 		return h.resourceError(r, err)
 	}
 	if managers, ok := h.managers(); ok && managers.HasManagers() && props["submitUrl"] != nil {
@@ -476,11 +531,18 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 	target := h.recordURL(r, record.ID)
-	props, err := h.editProps(r, record, h.formDescriptor(), target)
+	definition, err := h.formDescriptorFor(db.Writer(r), record.ID, resource.Update)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	props, err := h.editProps(r, record, definition, target)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
 	if err := h.putReactive(r, props, record, nil); err != nil {
+		return h.resourceError(r, err)
+	}
+	if err := h.putQuickCreate(r, props, definition, resource.Update, record.ID); err != nil {
 		return h.resourceError(r, err)
 	}
 	if sections != nil && props["submitUrl"] != nil {
@@ -520,7 +582,7 @@ func (h resourceHandler) editProps(
 		if err := h.putRichTextUploads(r, props, record); err != nil {
 			return nil, err
 		}
-		if err := h.putTusProps(r, props, record.ID); err != nil {
+		if err := h.putTusProps(r, props, record.ID, definition); err != nil {
 			return nil, err
 		}
 	}
@@ -604,6 +666,13 @@ func (h resourceHandler) writeLocation(r *web.Request, record resource.Record) s
 	return h.listLocation(r)
 }
 
+func (h resourceHandler) mutationPrecondition(mutation resource.Mutation) string {
+	if h.resource.Definition().Snapshot && mutation.Revision == "" {
+		return mutation.Snapshot
+	}
+	return mutation.Revision
+}
+
 func (h resourceHandler) delete(r *web.Request) *web.Response {
 	mutation, err := panelweb.ReadJSON[resource.Mutation](r)
 	if err != nil {
@@ -614,7 +683,7 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 		return panelweb.CodedResponseError(r, http.StatusBadRequest, "delete_values", "A delete request cannot contain field values.")
 	}
 
-	if err := h.resource.Delete(r, r.PathValue("id"), mutation.Revision); err != nil {
+	if err := h.resource.Delete(r, r.PathValue("id"), h.mutationPrecondition(mutation)); err != nil {
 		return h.resourceError(r, err)
 	}
 
@@ -632,7 +701,7 @@ func (h resourceHandler) restore(r *web.Request) *web.Response {
 	if len(mutation.Values) != 0 {
 		return panelweb.CodedResponseError(r, http.StatusBadRequest, "restore_values", "A restore request cannot contain field values.")
 	}
-	if err := h.resource.Restore(r, r.PathValue("id"), mutation.Revision); err != nil {
+	if err := h.resource.Restore(r, r.PathValue("id"), h.mutationPrecondition(mutation)); err != nil {
 		return h.resourceError(r, err)
 	}
 	return mutationSuccess(r, h.collectionURL(r), "Record restored.")
@@ -651,25 +720,39 @@ func (h resourceHandler) runAction(r *web.Request) *web.Response {
 	if _, ok := actions.RecordActionInfo(r.PathValue("action")); ok {
 		return h.runRecordAction(r)
 	}
-	command, invalid := panelweb.ReadJSON[struct {
-		Revision string `json:"revision"`
-	}](r)
-	if invalid != nil {
-		return invalid
-	}
-	changed, err := actions.RunAction(r, r.PathValue("id"), r.PathValue("action"), command.Revision)
-	if err != nil {
-		return h.resourceError(r, err)
-	}
-	if !changed {
-		return mutationSuccess(r, h.collectionURL(r), "")
-	}
-	return mutationSuccess(r, h.collectionURL(r), "Record updated.")
+	return h.resourceError(r, resource.ErrNotFound)
 }
 
 func (h resourceHandler) trashMany(r *web.Request) *web.Response {
 	return h.transitionTrashMany(r, h.resource.TrashMany,
 		"The selection changed. No records were moved to trash.", "Moved to trash: {count}.")
+}
+
+func (h resourceHandler) forceDelete(r *web.Request) *web.Response {
+	fd, ok := h.resource.(laravelmodel.ForceDeletable)
+	if !ok {
+		return h.resourceError(r, resource.ErrForbidden)
+	}
+	mutation, invalid := panelweb.ReadJSON[resource.Mutation](r)
+	if invalid != nil {
+		return invalid
+	}
+	if len(mutation.Values) != 0 {
+		return panelweb.CodedResponseError(r, http.StatusBadRequest, "delete_values", "A delete request cannot contain field values.")
+	}
+	if err := fd.ForceDelete(r, r.PathValue("id"), h.mutationPrecondition(mutation)); err != nil {
+		return h.resourceError(r, err)
+	}
+	return mutationSuccess(r, h.collectionURL(r), "Record deleted permanently.")
+}
+
+func (h resourceHandler) forceDeleteMany(r *web.Request) *web.Response {
+	fd, ok := h.resource.(laravelmodel.ForceDeletable)
+	if !ok {
+		return h.resourceError(r, resource.ErrForbidden)
+	}
+	return h.transitionTrashMany(r, fd.ForceDeleteMany,
+		"The selection changed. No records were permanently deleted.", "Permanently deleted: {count}.")
 }
 
 func (h resourceHandler) transitionTrashMany(

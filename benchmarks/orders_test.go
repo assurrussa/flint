@@ -62,7 +62,7 @@ func orderList(strategy string) flint.Registration {
 			fields.Text("seller.name", "Seller", fields.Filterable()),
 			fields.Text("note", "Note", fields.Searchable()),
 		},
-	}, flint.ModelOptions[profileOrder]{
+
 		Scope: func(_ context.Context, q *model.Builder[profileOrder]) *model.Builder[profileOrder] {
 			return q.WhereEq("organization_id", 1)
 		},
@@ -72,7 +72,8 @@ func orderList(strategy string) flint.Registration {
 			}
 			return nil
 		},
-	})
+	},
+	)
 }
 
 func orderApp(t *testing.T, dsn string, listen db.Listener) *laraveltest.Client {

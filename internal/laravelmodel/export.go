@@ -40,6 +40,7 @@ type exportProjection struct {
 	columns   []binding
 	remaining map[string]bool
 	observe   func(string, excel.Row)
+	schemaFP  resolvedFieldPolicy
 }
 
 // ExportOptions declares the allowed projection for one resource's list operation.
@@ -152,6 +153,38 @@ func (s *store[T]) ExportFields() []string {
 	return slices.Clone(s.options.Export.keys)
 }
 
+// ExportFieldsFor returns the readable export columns available to the caller.
+func (s *store[T]) ExportFieldsFor(ctx context.Context) ([]string, error) {
+	if s.options.Export == nil {
+		return nil, nil
+	}
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keys, _ := s.exportColumnsFor(fp)
+	return slices.Clone(keys), nil
+}
+
+func (s *store[T]) exportColumnsFor(fp resolvedFieldPolicy) ([]string, []binding) {
+	o := s.options.Export
+	if o == nil {
+		return nil, nil
+	}
+	if !fp.restricted {
+		return o.keys, o.columns
+	}
+	keys := make([]string, 0, len(o.keys))
+	cols := make([]binding, 0, len(o.columns))
+	for i, b := range o.columns {
+		if fp.canRead(b.field) {
+			keys = append(keys, o.keys[i])
+			cols = append(cols, b)
+		}
+	}
+	return keys, cols
+}
+
 func (s *store[T]) ExportMaxSelected() int {
 	maxRows, _ := s.ExportLimits()
 	return min(500, maxRows)
@@ -211,26 +244,42 @@ func (s *store[T]) AuthorizeExport(ctx context.Context) (string, error) {
 		return scope, err
 	}
 	if o.policy != nil {
-		return scope, o.policy(ctx)
+		if err := o.policy(ctx); err != nil {
+			return scope, err
+		}
+	}
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return scope, err
+	}
+	if keys, _ := s.exportColumnsFor(fp); len(keys) == 0 {
+		return scope, resource.ErrForbidden
 	}
 	return scope, nil
 }
 
-func (s *store[T]) exportProjection(selection ExportSelection) (exportProjection, error) {
-	o := s.options.Export
-	p := exportProjection{keys: o.keys, columns: o.columns, observe: selection.Observe}
+func (s *store[T]) exportProjectionFor(ctx context.Context, selection ExportSelection) (exportProjection, error) {
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return exportProjection{}, err
+	}
+	allowedKeys, allowedCols := s.exportColumnsFor(fp)
+	if len(allowedKeys) == 0 {
+		return exportProjection{}, resource.ErrForbidden
+	}
+	p := exportProjection{keys: allowedKeys, columns: allowedCols, observe: selection.Observe, schemaFP: fp}
 	if keys := selection.Fields; keys != nil {
-		if len(keys) == 0 || len(keys) > len(o.keys) {
+		if len(keys) == 0 || len(keys) > len(allowedKeys) {
 			return exportProjection{}, resource.ErrInvalidQuery
 		}
 		p.keys = slices.Clone(keys)
 		p.columns = make([]binding, len(keys))
 		for i, key := range keys {
-			n := slices.Index(o.keys, key)
+			n := slices.Index(allowedKeys, key)
 			if n < 0 || slices.Contains(keys[:i], key) {
 				return exportProjection{}, resource.ErrInvalidQuery
 			}
-			p.columns[i] = o.columns[n]
+			p.columns[i] = allowedCols[n]
 		}
 	}
 	ids := selection.RecordIDs
@@ -268,12 +317,12 @@ func (s *store[T]) prepareExport(
 	if o == nil || !slices.Contains(o.formats, format) {
 		return nil, exportProjection{}, resource.ErrInvalidQuery
 	}
-	projection, err := s.exportProjection(selection)
+	projection, err := s.exportProjectionFor(ctx, selection)
 	if err != nil {
 		return nil, exportProjection{}, err
 	}
-	builder, err := s.ordered(q.Sort, func() (*model.Builder[T], error) {
-		return s.exportQuery(ctx, q.Filters, scope)
+	builder, err := s.orderedFor(q.Sort, projection.schemaFP, func() (*model.Builder[T], error) {
+		return s.exportQueryFor(ctx, q.Filters, scope, projection.schemaFP)
 	})
 	if err != nil {
 		return nil, exportProjection{}, err
@@ -384,12 +433,14 @@ func matchingExportRows(rows iter.Seq2[excel.Row, error]) iter.Seq2[excel.Row, e
 	}
 }
 
-func (s *store[T]) exportQuery(ctx context.Context, filters map[string]string, scope string) (*model.Builder[T], error) {
-	filtered, trashed, err := s.trashFilter(filters)
+func (s *store[T]) exportQueryFor(
+	ctx context.Context, filters map[string]string, scope string, fp resolvedFieldPolicy,
+) (*model.Builder[T], error) {
+	filtered, trashedMode, err := s.trashFilter(filters)
 	if err != nil {
 		return nil, err
 	}
-	query, err := s.listQuery(ctx, filtered, trashed)
+	query, err := s.listQueryForMode(ctx, filtered, trashedMode, fp)
 	if err != nil {
 		return nil, err
 	}
@@ -425,10 +476,13 @@ func (s *store[T]) exportRow(ctx context.Context, row T, scope string, p exportP
 			return nil, resource.ErrForbidden
 		}
 	}
+	rowFP, err := s.recordFieldPolicy(ctx, p.schemaFP, row)
+	if err != nil {
+		return nil, err
+	}
 	value := reflect.ValueOf(row)
 	var id string
 	if p.remaining != nil || p.observe != nil {
-		var err error
 		id, err = s.id(value)
 		if err != nil {
 			return nil, err
@@ -442,16 +496,19 @@ func (s *store[T]) exportRow(ctx context.Context, row T, scope string, p exportP
 		}
 		delete(p.remaining, id)
 	}
-	cells, err := s.exportCells(value, p.columns)
+	cells, err := s.exportCellsFor(value, p.columns, rowFP)
 	if err == nil && p.observe != nil {
 		p.observe(id, cells)
 	}
 	return cells, err
 }
 
-func (s *store[T]) exportCells(value reflect.Value, columns []binding) (excel.Row, error) {
+func (s *store[T]) exportCellsFor(value reflect.Value, columns []binding, fp resolvedFieldPolicy) (excel.Row, error) {
 	cells := make(excel.Row, len(columns))
 	for i, b := range columns {
+		if !fp.canRead(b.field) {
+			continue
+		}
 		if b.field.Column == s.key.field.Column {
 			id, err := s.id(value)
 			if err != nil {

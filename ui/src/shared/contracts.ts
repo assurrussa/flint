@@ -1,13 +1,12 @@
 import type { TextOptions } from '../form/length.ts'
-import type { Page } from '@inertiajs/core'
 
 import type { Appearance } from './appearance.ts'
 import type { Language, LocaleSpec, Parameters } from './locale.ts'
 import type { Notification } from './feedback.ts'
 
-import type { GridImageDisplay, GridPagerData, GridSort } from '../datagrid/contract.ts'
+import type { GridImageDisplay, GridPagerData, GridSort, GridSummaryItem } from '../datagrid/contract.ts'
 
-export type RowAction = 'view' | 'edit' | 'restore' | 'delete'
+export type RowAction = 'view' | 'edit' | 'restore' | 'delete' | 'forceDelete'
 
 export type JSONPrimitive = string | number | boolean | null
 export type JSONValue = JSONPrimitive | { [key: string]: JSONValue } | JSONValue[]
@@ -28,7 +27,13 @@ export interface Field extends TextOptions {
   label: string
   labels?: Localized
   kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer'
-    | 'date' | 'datetime' | 'decimal' | 'float' | 'json' | 'select' | 'multiselect' | string
+    | 'date' | 'datetime' | 'decimal' | 'float' | 'json' | 'keyvalue' | 'color'
+    | 'markdown' | 'code' | 'json_repeater' | 'tags' | 'select' | 'multiselect'
+    | 'action_file' | 'morph_to' | string
+  colSpan?: number
+  summaries?: string[]
+  actionFile?: { maxBytes?: number; mediaTypes?: string[] }
+  morphTargets?: { type: string; label: string; labels?: Localized }[]
   read: boolean
   hideOnIndex?: boolean
   hideOnDetail?: boolean
@@ -39,18 +44,43 @@ export interface Field extends TextOptions {
   required: boolean
   filter: boolean
   relationMany?: boolean
+  pivotFields?: Field[]
+  quickCreate?: QuickCreateConfig
   choiceMode?: 'local' | 'list'
   minItems?: number
   maxItems?: number
   sortable?: boolean
   component?: string
+  displayComponent?: string
+  indexComponent?: string
   tree?: { leafOnly?: boolean }
   gallery?: { minItems?: number, maxItems?: number, allowCover?: boolean }
+  keyValue?: { keyLabel?: string, valueLabel?: string, keyPlaceholder?: string, valuePlaceholder?: string, maxPairs?: number, maxKeyLength?: number, maxValueLength?: number }
+  code?: { language?: string, lineNumbers?: boolean, rows?: number }
+  jsonRepeater?: { fields: Field[], choices?: Record<string, FieldChoice[]>, minItems?: number, maxItems?: number, reorderable?: boolean, addLabel?: string }
+  tags?: { maxItems?: number, maxTagLength?: number, suggestions?: string[] }
   richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
   upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number,
     processingMode?: 'manual' | 'automatic' }
 }
+
+export interface QuickCreateConfig {
+  resource: string
+  fields?: string[]
+}
+
+export interface QuickCreateForm {
+  resource: string
+  title: string
+  titles?: Localized
+  submitUrl: string
+  fields: Field[]
+  choices?: Record<string, FieldChoice[]>
+  initialValues?: Values
+}
+
+export type PivotMap = Record<string, Record<string, Record<string, FieldValue>>>
 
 export interface Filter {
   tooltip?: string
@@ -83,7 +113,9 @@ export interface FormLayout {
 
 export interface When {
   field?: string
+  op?: 'eq' | 'neq' | 'in' | 'not_in' | 'empty' | 'not_empty'
   equals?: string
+  values?: string[]
   all?: When[]
   any?: When[]
 }
@@ -145,6 +177,8 @@ export interface Resource {
   compactActions?: boolean
   overflowActions?: RowAction[]
   softDelete?: boolean
+  forceDelete?: boolean
+  versioned?: boolean
 }
 
 export interface NavigationLink {
@@ -175,7 +209,8 @@ export interface NavigationBadge {
 }
 
 export interface Breadcrumb {
-  onSuccess?: (page: Page) => void
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onSuccess?: (page: any) => void
   title: string
   titles?: Localized
   url?: string
@@ -296,6 +331,7 @@ export interface ShellProps {
   breadcrumbs?: Breadcrumb[]
   homeUrl?: string
   appearance?: Appearance
+  icons?: Record<string, import('./icons.ts').IconDefinition>
   rolePreviewUrl?: string
   dashboardUrl?: string
   layoutNotice?: { text: string, linkUrl: string, linkLabel: string }
@@ -343,6 +379,8 @@ export interface RecordData {
   revision?: string
   snapshot?: string
   values: Values
+  pivot?: Record<string, FieldValue>
+  pivotValues?: PivotMap
   repeaterUrl?: string
   repeaters?: Record<string, RepeaterRow[]>
 }
@@ -354,6 +392,7 @@ export interface ListRecord extends RecordData {
   historyUrl?: string
   historyViewUrl?: string
   detachUrl?: string
+  pivotUrl?: string
   canAttach?: boolean
   inlineValues?: Record<string, FieldValue>
   inlineUrl?: string
@@ -367,6 +406,23 @@ export interface ListRecord extends RecordData {
   editUrl?: string
   deleteUrl?: string
   restoreUrl?: string
+  forceDeleteUrl?: string
+  trashed?: boolean
+}
+
+export interface ActionDownload {
+  filename: string
+  contentType?: string
+  url?: string
+  dataBase64?: string
+}
+
+export interface ActionEffect {
+  notice?: string
+  tone?: 'success' | 'info' | 'warning' | 'error'
+  redirectUrl?: string
+  operationId?: string
+  download?: ActionDownload
 }
 
 export interface BulkUpdateAction {
@@ -386,6 +442,7 @@ export interface RecordAction {
   danger?: boolean
   confirm?: string
   confirmLabels?: Localized
+  sideEffectOnly?: boolean
   bulk?: boolean
   bulkUrl?: string
   form?: {
@@ -393,6 +450,8 @@ export interface RecordAction {
     rules?: Record<string, FieldRules>
     initialValues?: Values
     choices?: Record<string, FieldChoice[]>
+    choiceSearch?: string[]
+    choicesUrl?: string
   }
 }
 
@@ -477,8 +536,10 @@ export interface ListProps extends ShellProps {
   importMaxBytes?: number
   bulkTrashUrl?: string
   bulkRestoreUrl?: string
+  bulkForceDeleteUrl?: string
   bulkUpdates?: BulkUpdateAction[]
   recordActions?: RecordAction[]
+  summaries?: Record<string, GridSummaryItem[]>
   gridAutoLoad?: boolean
   gridScroll?: { data: ListRecord[] }
 }
@@ -690,6 +751,7 @@ export interface FormProps extends ShellProps {
   choiceSearchUrls?: Record<string, string>
   tagCreation?: Record<string, import('./choiceSearch.ts').TagCreation>
   treeChoiceUrls?: Record<string, string>
+  quickCreateForms?: Record<string, QuickCreateForm>
   record?: RecordData
   submitUrl?: string
   deleteUrl?: string
@@ -718,6 +780,8 @@ export interface FieldProps {
   id: string
   field: Field
   choices?: readonly FieldChoice[]
+  record?: Values
+  mode?: 'form'
   disabled: boolean
   invalid?: boolean
   errorId?: string

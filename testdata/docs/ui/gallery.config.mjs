@@ -5,16 +5,16 @@ import { defineConfig } from 'vite'
 export default defineConfig(async ({ mode }) => {
   if (!['react', 'vue'].includes(mode)) throw new Error('Expected React or Vue')
   const { flintBuild } = await import('@assurrussa/flint-' + mode + '/build')
-  const config = await flintBuild(mode, { entry: './gallery.ts' })
+  const config = await flintBuild(mode, { entry: './gallery.ts', gallery: true })
   // The docs have one route. Keep shared dependencies in the first render,
   // then fetch the remaining examples and their sources in one background chunk.
   const split = config.build.rolldownOptions.output.codeSplitting
-  split.groups = split.groups.filter(group => !['datagrid', 'flint-document'].includes(group.name))
+  split.groups = split.groups.filter(group => !['datagrid', 'flint-document', 'markdown-editor', 'code-editor'].includes(group.name))
   const gallery = split.groups.find(group => group.name === 'gallery')
   gallery.includeDependenciesRecursively = true
   gallery.priority = 2
   split.groups.push({
-    name: 'exampleCatalog', test: /\/exampleCatalog\.ts$/, priority: 1, includeDependenciesRecursively: true,
+    name: 'exampleCatalog', test: /\/exampleCatalog\.(?:ts|js)$/, priority: 1, includeDependenciesRecursively: true,
   })
   config.plugins.push({
     name: 'gallery-html',

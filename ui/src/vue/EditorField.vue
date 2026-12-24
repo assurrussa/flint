@@ -10,7 +10,7 @@ import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
 import { customFieldValue } from '../shared/customField.ts'
 import type { ChoiceSource, TagCreation } from '../shared/choiceSearch.ts'
 import type { TreeSource } from '../shared/treePicker.ts'
-import type { EditorValue, Field, FieldChoice, GalleryState, PendingUpload, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
+import type { EditorValue, Field, FieldChoice, FieldValue, GalleryState, PendingUpload, QuickCreateForm, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import type { SlugControl } from '../shared/slug.ts'
 import { currencyInputHint, display, entryValue } from '../shared/list.ts'
@@ -20,17 +20,27 @@ import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import ChoicePicker from './ChoicePicker.vue'
 import TreePicker from './TreePicker.vue'
-const TranslationDraft = defineAsyncComponent(() => import('./TranslationDraft.vue'))
-const GalleryEditor = defineAsyncComponent(() => import('./GalleryEditor.vue'))
+import Skeleton from './Skeleton.vue'
+const TranslationDraft = defineAsyncComponent({ loader: () => import('./TranslationDraft.vue'), loadingComponent: Skeleton, delay: 100 })
+const GalleryEditor = defineAsyncComponent({ loader: () => import('./GalleryEditor.vue'), loadingComponent: Skeleton, delay: 100 })
 import ResourceFileField from './ResourceFileField.vue'
 import HtmlEditor from './HtmlEditor.vue'
 import RichTextField from './RichTextField.vue'
-const Rating = defineAsyncComponent(() => import('./Rating.vue'))
+import ColorField from './ColorField.vue'
+import KeyValueField from './KeyValueField.vue'
+import JSONRepeaterField from './JSONRepeaterField.vue'
+import TagsField from './TagsField.vue'
+import PivotFieldsEditor from './PivotFieldsEditor.vue'
+import QuickCreateModal from './QuickCreateModal.vue'
+const MarkdownEditor = defineAsyncComponent({ loader: () => import('./MarkdownEditor.vue'), loadingComponent: Skeleton, delay: 100 })
+const CodeEditor = defineAsyncComponent({ loader: () => import('./CodeEditor.vue'), loadingComponent: Skeleton, delay: 100 })
+const Rating = defineAsyncComponent({ loader: () => import('./Rating.vue'), loadingComponent: Skeleton, delay: 100 })
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
   prefix?: string
   field: Field
+  record?: import('../shared/contracts.ts').Values
   slug?: SlugControl
   previewAside?: boolean
   choices?: FieldChoice[]
@@ -56,8 +66,95 @@ const props = defineProps<{
   canProcess?: boolean
   processingRequired?: boolean
   retryProcessing?: () => void
+  pivotValues?: Record<string, Record<string, FieldValue>>
+  pivotChoices?: Record<string, FieldChoice[]>
+  pivotErrors?: Record<string, string>
+  quickCreate?: QuickCreateForm
 }>()
-const emit = defineEmits<{ 'update:modelValue': [value: EditorValue], 'file': [value?: File, processing?: boolean], 'retry': [], 'adopt': [], 'toggle-removal': [], 'gallery-saved': [gallery: GalleryState] }>()
+const emit = defineEmits<{
+  'update:modelValue': [value: EditorValue]
+  'file': [value?: File, processing?: boolean]
+  'retry': []
+  'adopt': []
+  'toggle-removal': []
+  'gallery-saved': [gallery: GalleryState]
+  'pivot-change': [itemId: string, pivotKey: string, value: FieldValue]
+  'quick-created': [created: { id: string; label: string }]
+}>()
+const quickCreateOpen = ref(false)
+const quickCreateBtn = ref<HTMLButtonElement | null>(null)
+const morphTypeDraft = ref('')
+const actionFileError = ref('')
+const actionFileInput = ref<HTMLInputElement | null>(null)
+let actionFileSeq = 0
+const morphValue = computed(() => props.field.kind === 'morph_to' && typeof props.modelValue === 'string' ? props.modelValue : '')
+const morphDerivedType = computed(() => {
+  const idx = morphValue.value.indexOf(':')
+  return idx > 0 ? morphValue.value.slice(0, idx) : ''
+})
+watch(morphDerivedType, next => {
+  if (next) morphTypeDraft.value = next
+}, { immediate: true })
+watch(() => props.field.key, () => {
+  morphTypeDraft.value = ''
+  actionFileError.value = ''
+})
+const morphType = computed(() => morphDerivedType.value || morphTypeDraft.value)
+const morphTargets = computed(() => props.field.morphTargets ?? [])
+const morphOptions = computed(() => props.field.kind === 'morph_to' && props.choices && morphType.value
+  ? props.choices.filter(choice => choice.value.startsWith(morphType.value + ':'))
+  : [])
+const actionFileName = computed(() => {
+  const val = props.modelValue
+  return val && typeof val === 'object' && !Array.isArray(val) && typeof val.name === 'string' ? val.name : ''
+})
+function onMorphTypeChange(event: Event) {
+  morphTypeDraft.value = (event.currentTarget as HTMLSelectElement).value
+  emit('update:modelValue', null)
+}
+function onActionFileChange(event: Event) {
+  actionFileSeq += 1
+  const seq = actionFileSeq
+  actionFileError.value = ''
+  const file = (event.currentTarget as HTMLInputElement).files?.[0]
+  if (!file) {
+    emit('update:modelValue', null)
+    return
+  }
+  const maxBytes = props.field.actionFile?.maxBytes
+  if (maxBytes && file.size > maxBytes) {
+    actionFileError.value = t('File exceeds the maximum allowed size.')
+    if (actionFileInput.value) actionFileInput.value.value = ''
+    emit('update:modelValue', null)
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    if (seq !== actionFileSeq) return
+    const result = typeof reader.result === 'string' ? reader.result : ''
+    const comma = result.indexOf(',')
+    const dataBase64 = comma >= 0 ? result.slice(comma + 1) : result
+    emit('update:modelValue', { name: file.name, contentType: file.type || 'application/octet-stream', dataBase64 })
+  }
+  reader.onerror = () => {
+    if (seq !== actionFileSeq) return
+    actionFileError.value = t('Could not read the selected file.')
+    if (actionFileInput.value) actionFileInput.value.value = ''
+    emit('update:modelValue', null)
+  }
+  reader.readAsDataURL(file)
+}
+function clearActionFile() {
+  actionFileSeq += 1
+  actionFileError.value = ''
+  if (actionFileInput.value) actionFileInput.value.value = ''
+  emit('update:modelValue', null)
+}
+function onQuickCreated(created: { id: string; label: string }) {
+  quickCreateOpen.value = false
+  emit('quick-created', created)
+  emit('update:modelValue', created.id)
+}
 const { locale, t } = useLocale()
 const customFields = registeredFields as Record<string, Component>
 const options = computed(() => props.choices)
@@ -136,7 +233,7 @@ function update(event: Event) {
                        :processing-required="processingRequired" :retry-processing="retryProcessing"
                        @select="(file, processing) => emit('file', file, processing)" @retry="emit('retry')"
                        @toggle-removal="emit('toggle-removal')" />
-    <component v-else-if="custom" :is="custom" :id="id" :field="field" :choices="choices" :disabled="disabled"
+    <component v-else-if="custom" :is="custom" :id="id" :field="field" :choices="choices" :record="record" mode="form" :disabled="disabled"
                :invalid="!!error" :error-id="errorID" :model-value="customValue"
                @update:model-value="emit('update:modelValue', $event)" />
     <Rating v-else-if="field.rating" v-bind="field.rating" :id="id" :label="localized(locale.language, field.label, field.labels)"
@@ -152,6 +249,27 @@ function update(event: Event) {
                      :gallery="gallery" @saved="emit('gallery-saved', $event)" />
       <p v-else class="flint-field-hint">{{ t('Save this record first to manage gallery items.') }}</p>
     </template>
+    <div v-else-if="field.kind === 'morph_to'" class="flint-morph-field">
+      <select :id="id + '-type'" :aria-label="`${localized(locale.language, field.label, field.labels)} — ${t('Select type')}`"
+              :aria-invalid="!!error || undefined" :aria-describedby="errorID"
+              :disabled="disabled" :value="morphType" @change="onMorphTypeChange">
+        <option value="">{{ t('Select type') }}</option>
+        <option v-for="target in morphTargets" :key="target.type" :value="target.type">{{ localized(locale.language, target.label, target.labels) }}</option>
+      </select>
+      <ChoicePicker :id="id" :label="localized(locale.language, field.label, field.labels)"
+                    :choices="morphOptions" :model-value="morphValue || null"
+                    :placeholder="t('Choose an option')" :list-only="false" :multiple="false"
+                    :required="field.required" :nullable="!field.required" :disabled="disabled || !morphType"
+                    :error-id="errorID" @update:model-value="emit('update:modelValue', typeof $event === 'string' && $event ? $event : null)" />
+    </div>
+    <div v-else-if="field.kind === 'action_file'" class="flint-action-file">
+      <input ref="actionFileInput" v-bind="attributes" type="file" :accept="field.actionFile?.mediaTypes?.join(',')" @change="onActionFileChange">
+      <p v-if="actionFileError" class="flint-field-error">{{ actionFileError }}</p>
+      <div v-if="actionFileName" class="flint-action-file-meta">
+        <span>{{ actionFileName }}</span>
+        <button type="button" class="flint-clear" :disabled="disabled" @click="clearActionFile">{{ t('Clear value') }}</button>
+      </div>
+    </div>
     <TreePicker v-else-if="field.tree" :id="id" :source="treeUrl" :choices="choices"
                 :label="localized(locale.language, field.label, field.labels)"
                 :model-value="choiceValue(modelValue)" :multiple="field.relationMany" :leaf-only="field.tree.leafOnly"
@@ -180,6 +298,23 @@ function update(event: Event) {
            :value="rfc3339ToLocalInput(modelValue)" @input="update">
     <textarea v-else-if="field.kind === 'json'" v-bind="attributes" class="flint-json-input" spellcheck="false"
               :value="jsonText" @input="updateJSON" />
+    <KeyValueField v-else-if="field.kind === 'keyvalue'" :id="id" :field="field" :model-value="modelValue"
+                   :disabled="disabled" :error-id="errorID" @update:model-value="emit('update:modelValue', $event)" />
+    <ColorField v-else-if="field.kind === 'color'" :id="id" :model-value="modelValue" :disabled="disabled"
+                :required="field.required" :error-id="errorID" :placeholder="attributes.placeholder"
+                @update:model-value="emit('update:modelValue', $event)" />
+    <MarkdownEditor v-else-if="field.kind === 'markdown'" :id="id" :model-value="typeof scalarValue === 'string' ? scalarValue : ''"
+                    :disabled="disabled" :required="field.required" :error-id="errorID" :placeholder="attributes.placeholder"
+                    @update:model-value="emit('update:modelValue', $event)" />
+    <CodeEditor v-else-if="field.kind === 'code'" :id="id" :model-value="typeof scalarValue === 'string' ? scalarValue : ''"
+                :language="field.code?.language" :line-numbers="field.code?.lineNumbers ?? true" :rows="field.code?.rows ?? 8"
+                :disabled="disabled" :required="field.required" :error-id="errorID" :placeholder="attributes.placeholder"
+                @update:model-value="emit('update:modelValue', $event)" />
+    <JSONRepeaterField v-else-if="field.kind === 'json_repeater'" :id="id" :field="field" :model-value="modelValue"
+                       :disabled="disabled" :error-id="errorID" @update:model-value="emit('update:modelValue', $event)" />
+    <TagsField v-else-if="field.kind === 'tags'" :id="id" :field="field" :model-value="modelValue"
+               :disabled="disabled" :error-id="errorID" :placeholder="attributes.placeholder"
+               @update:model-value="emit('update:modelValue', $event)" />
     <textarea v-else-if="field.kind === 'textarea'" v-bind="attributes" :value="String(modelValue ?? '')"
               @input="update" />
     <input v-else v-bind="attributes" type="text" :value="modelValue == null ? '' : String(modelValue)"
@@ -194,10 +329,41 @@ function update(event: Event) {
       <span>{{ hint }}</span>
       <span v-if="/^-?\d+$/.test(String(modelValue))" class="flint-money-preview">{{ display(modelValue, locale.language, field.currency) }}</span>
     </p>
-    <button v-if="!field.rating && !field.upload && !field.gallery && !field.tree && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
+    <button v-if="!field.rating && !field.upload && !field.gallery && !field.tree && field.kind !== 'action_file' && field.kind !== 'morph_to' && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>
     <TranslationDraft v-if="translation && !disabled" :key="translation.key" :target="translation"
                       :max-length="field.maxLength" @accept="emit('update:modelValue', $event)" />
+    <div v-if="quickCreate && !disabled" class="flint-quick-create-row">
+      <button
+        ref="quickCreateBtn"
+        type="button"
+        class="flint-button flint-button-secondary flint-quick-create-btn"
+        :data-quick-create-trigger="field.key"
+        @click="quickCreateOpen = true"
+      >
+        + {{ t('Create') }}
+      </button>
+      <QuickCreateModal
+        v-if="quickCreateOpen"
+        :form="quickCreate"
+        :trigger="quickCreateBtn"
+        @close="quickCreateOpen = false"
+        @created="onQuickCreated"
+      />
+    </div>
+    <PivotFieldsEditor
+      v-if="field.relationMany && field.pivotFields?.length && Array.isArray(modelValue) && modelValue.length > 0"
+      :id="id"
+      :field-key="field.key"
+      :pivot-fields="field.pivotFields"
+      :selected-ids="modelValue.map(String)"
+      :choices="choices"
+      :pivot-choices="pivotChoices"
+      :values="pivotValues"
+      :errors="pivotErrors"
+      :disabled="disabled"
+      @change="(itemId, pivotKey, val) => emit('pivot-change', itemId, pivotKey, val)"
+    />
     <p v-if="error" :id="errorID" class="flint-field-error">{{ error }}</p>
   </div>
 </template>

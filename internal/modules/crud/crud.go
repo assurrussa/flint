@@ -154,6 +154,9 @@ func bindCompiledResources(
 	if err := laravelmodel.BindImports(resources); err != nil {
 		return err
 	}
+	if err := validateQuickCreates(resources); err != nil {
+		return err
+	}
 	if providerModule == nil {
 		return nil
 	}
@@ -343,6 +346,10 @@ func installResource(
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodGet, Path: path + "/{id}/edit/tree", Handler: h.editTree})
 	}
+	if hasQuickCreateFields(definition.Fields) {
+		module.Routes = append(module.Routes,
+			panelweb.Route{Method: http.MethodPost, Path: path + "/quick-create/{field}", Handler: h.quickCreate})
+	}
 	h.installListActions(module, definition)
 	h.installFormRoutes(module)
 	if mgrs, ok := compiled.(laravelmodel.ManagerHost); ok && mgrs.HasManagers() {
@@ -378,6 +385,11 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 				Method: http.MethodPost, Path: path + "/bulk-actions/{action}", Handler: h.runBulkAction,
 			})
 		}
+		if actions.HasActionChoiceLoaders() {
+			module.Routes = append(module.Routes, panelweb.Route{
+				Method: http.MethodGet, Path: path + "/actions/{action}/choices", Handler: h.actionChoices,
+			})
+		}
 	}
 	if batch, ok := h.batchEditable(); ok && batch.HasBatchEdit() {
 		module.Routes = append(module.Routes,
@@ -388,6 +400,14 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 	if definition.SoftDelete {
 		module.Routes = append(module.Routes,
 			panelweb.Route{Method: http.MethodPatch, Path: path + "/{id}/restore", Handler: h.restore})
+		if definition.ForceDelete {
+			module.Routes = append(module.Routes,
+				panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}/force", Handler: h.forceDelete})
+		}
+		if definition.BulkForceDelete && h.resource.Pagination().Style != datagrid.LoadMore {
+			module.Routes = append(module.Routes,
+				panelweb.Route{Method: http.MethodPost, Path: path + "/bulk-force-delete", Handler: h.forceDeleteMany})
+		}
 	}
 }
 

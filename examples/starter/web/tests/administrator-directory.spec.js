@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInDirectory as signIn } from './support.js';
+import { fulfillModified, signInDirectory as signIn } from './support.js';
 
 const base = '/panel';
 const access = base + '/access';
@@ -309,7 +309,7 @@ test('edits and restores a demo product using the full starter', async ({page}) 
     await relations.click();
     const failedTab = page.getByRole('tab', {name: /Product.*Upload failed/});
     await expect(failedTab).toHaveAttribute('aria-selected', 'false');
-    const save = page.getByRole('button', {name: 'Save', exact: true});
+    const save = page.getByRole('button', {name: 'Save all changes', exact: true});
     await expect(save).toBeDisabled();
     await failedTab.click();
     await page.getByRole('button', {name: 'Clear selection', exact: true}).click();
@@ -323,7 +323,7 @@ test('edits and restores a demo product using the full starter', async ({page}) 
   await expect(editSeller).toHaveValue('Northwind Works');
   await productTab.click();
   await expect(product).toHaveValue(renamed);
-  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await page.getByRole('button', {name: 'Save all changes', exact: true}).click();
   const updated = page.getByRole('row').filter({has: page.getByRole('cell', {name: renamed, exact: true})});
   await expect(updated.getByRole('cell', {name: 'Northwind Works', exact: true}).first()).toBeVisible();
   await updated.getByRole('button', {name: 'Move to trash', exact: true}).click();
@@ -334,7 +334,7 @@ test('edits and restores a demo product using the full starter', async ({page}) 
 
   await page.goto(products);
   await page.getByRole('button', {name: 'Filters', exact: true}).click();
-  await page.getByRole('checkbox', {name: 'Deleted only', exact: true}).check();
+  await page.getByLabel('Deleted', {exact: true}).selectOption('only');
   await page.getByRole('button', {name: 'Apply filters', exact: true}).click();
   await updated.getByRole('button', {name: 'Restore', exact: true}).click();
   await expect(updated).toHaveCount(0);
@@ -410,7 +410,7 @@ async function checkInlineLayout(page, listing) {
     const json = await response.json();
     json.props.resource.presentation.grid.summaryFields = ['name'];
     delete json.props.workspace;
-    await route.fulfill({response, json});
+    await fulfillModified(route, response, { json });
   }, {times: 1});
   await page.setViewportSize({width: 390, height: 844});
   await page.getByRole('button', {name: 'Refresh', exact: true}).click();

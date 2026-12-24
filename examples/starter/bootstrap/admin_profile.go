@@ -17,12 +17,13 @@ func adminProfileResource() flint.Registration {
 			fields.Text("title", "Job title", fields.Editable(), fields.Required()),
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: starterRevisionColumn},
-	}, flint.ModelOptions[models.AdminProfile]{
+
 		Authorize: policies.AdminProfile,
 		Scope:     demoCatalogScope[models.AdminProfile],
 		Relations: []flint.Relation[models.AdminProfile]{
 			flint.BelongsTo[models.AdminProfile]("store", "Assigned store", "store", crud.ModelScope((models.DemoStore{}).Active),
 				func(store models.DemoStore) string { return store.Name }, fields.Editable(), fields.Required()),
 		},
-	})
+	},
+	)
 }

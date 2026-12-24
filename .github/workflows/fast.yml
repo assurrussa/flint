@@ -1,23 +1,34 @@
-name: Fast checks
+name: CI checks
 
-on: pull_request
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: fast-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  go:
-    name: Go smoke tests
+  checks:
+    name: Flint checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Select checks for the merge tree or push
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 -B scripts/ci_scope.py >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -26,20 +37,46 @@ jobs:
             integrations/*/go.sum
             examples/starter/go.sum
             examples/health/go.sum
-      - run: make check-fast-go
-
-  ui:
-    name: React and Vue types and smoke tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: ui/package-lock.json
-      - run: npm --prefix ui ci
-      - run: make check-fast-ui
+          cache-dependency-path: |
+            ui/package-lock.json
+            site/package-lock.json
+      - name: Restore golangci-lint binary
+        if: steps.scope.outputs.code != 'false'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .cache/tools/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ hashFiles('Makefile') }}
+      - name: Fast Go and UI suites
+        if: steps.scope.outputs.code != 'false'
+        run: |
+          npm --prefix ui ci
+          FLINT_INNER_WORKERS=1 make check-fast
+      - name: Check formatting and vet all Go modules
+        if: steps.scope.outputs.code != 'false'
+        run: |
+          make lint-install
+          FLINT_TEST_SERIAL=1 make fmt-check vet
+      - name: Prepare Go export data for the root module and its tests
+        if: steps.scope.outputs.code != 'false'
+        run: go list -mod=readonly -deps -test -export ./... > /dev/null
+      - name: Lint all Go modules
+        if: steps.scope.outputs.code != 'false'
+        run: FLINT_TEST_SERIAL=1 make lint
+      - name: Check the Analytics dependency boundary
+        if: steps.scope.outputs.code != 'false'
+        run: python3 -B scripts/test-fast.py --boundary-only
+      - name: Build both clients and SDKs and test packaged assets
+        if: steps.scope.outputs.assets != 'false'
+        run: |
+          make ui-build test-ui
+          python3 -B scripts/test_flint_assets.py
+      - name: Exercise test and release tooling offline
+        if: steps.scope.outputs.scripts != 'false'
+        run: make check-scripts
+      - name: Check documentation sources and links
+        if: steps.scope.outputs.docs != 'false'
+        run: make docs-deps docs-check-links

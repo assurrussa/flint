@@ -4,6 +4,8 @@ package adminauth
 import (
 	"net/url"
 	"testing"
+
+	"github.com/assurrussa/flint/internal/locale"
 )
 
 func TestGuestHistoryURLUsesOnlyValidatedNavigationState(t *testing.T) {
@@ -46,7 +48,7 @@ func TestGuestHistoryURLUsesOnlyValidatedNavigationState(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := guestHistoryURL(target, tt.data, tt.loginPage); got != tt.want {
+			if got := guestHistoryURL(target, tt.data, tt.loginPage, locale.Options{}); got != tt.want {
 				t.Errorf("page URL = %q, want %q", got, tt.want)
 			}
 		})

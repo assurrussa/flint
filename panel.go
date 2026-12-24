@@ -3,6 +3,7 @@ package flint
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/featuregate"
+	"github.com/assurrussa/flint/internal/locale"
 	accessmodule "github.com/assurrussa/flint/internal/modules/access"
 	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	"github.com/assurrussa/flint/internal/modules/dashboard"
@@ -80,6 +82,14 @@ func (h *panelHandler) panelSessions(r *web.Request, next web.Next) *web.Respons
 func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next) *web.Response {
 	if h.operations.serverUnavailable.Load() {
 		return web.Abort(http.StatusServiceUnavailable).WithHeader("Cache-Control", "private, no-store").WithHeader("Retry-After", "1")
+	}
+	if h.operations.needsServerRuntime && !h.operations.serverRuntimeStarted.Load() &&
+		!h.panel.allowsAutonomousColdStart() && h.operations.runtimeMissingLogged.CompareAndSwap(false, true) {
+		slog.ErrorContext(r.Context(),
+			"flint: Access, IndependentAuth or module background runtime was not started; "+
+				"start HTTP servers with panel.Run(options) or panel.RunServerRuntime instead of bare laravel.Run",
+			"base_path", h.config.BasePath,
+		)
 	}
 	if h.config.access == nil || h.panel.accessRuntime().Initialized() || h.panel.allowsAutonomousColdStart() {
 		return next(r)
@@ -368,6 +378,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	}
 	r = panelweb.WithPageNavigation(r, state)
 	r = panelweb.WithNoticeLocale(r, state.Locale)
+	r = panelweb.WithSupportedLocales(r, panelLocaleCodes(state))
 	r = panelweb.WithNoticeMessages(r, panelweb.StateData(state).LocaleMessages)
 	if authorized && accesscheck.AllowsMutation(r.Context()) && h.config.independentAuth &&
 		r.Method == http.MethodGet && r.Session().Exists(modadminauth.GuestAuthNoticeKey) {
@@ -400,6 +411,9 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	)
 	state.Props["nativeForms"] = accesscheck.AllowsMutation(r.Context()) && panelweb.SupportsInertiaForms(r)
 	state.Props["appearance"] = runtime.Appearance
+	if len(h.config.Icons) > 0 {
+		state.Props["icons"] = h.config.Icons
+	}
 	viteTags, err := h.viteDevTags(r.Context())
 	if err != nil {
 		return nil, err
@@ -425,13 +439,14 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 			}
 		}
 	}
+	localizedReq := panelweb.WithSupportedLocales(panelweb.WithNoticeLocale(r, state.Locale), panelLocaleCodes(state))
 	if presentation.Module == nil {
-		if err := sidebar.ShareHeaderLinks(r, state, h.registry.HeaderLinks); err != nil {
+		if err := sidebar.ShareHeaderLinks(localizedReq, state, h.registry.HeaderLinks); err != nil {
 			return err
 		}
-		dashboard.ShareWidgets(r, state, h.registry.Widgets, h.operations.resources)
+		dashboard.ShareWidgets(localizedReq, state, h.registry.Widgets, h.operations.resources)
 		if len(h.registry.BadgeProviders) > 0 {
-			sidebar.ShareBadges(r, state, h.registry.BadgeProviders)
+			sidebar.ShareBadges(localizedReq, state, h.registry.BadgeProviders)
 		}
 		if len(h.registry.SearchProviders) > 0 && h.registry.Modules["flint.search"] && !h.registry.Modules["flint.record-navigation"] {
 			state.Props["recordNavigation"] = map[string]any{
@@ -441,6 +456,7 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 			}
 		}
 	}
+	state.Navigation = panelweb.LocalizeNavigation(localizedReq.Context(), state.Navigation)
 	state.Props["navigation"] = state.Navigation
 	state.Props["activeUrl"] = state.ActiveURL
 	slots, allowedSlots := panelregistry.FilterRequestSlots(r, h.registry.Slots, presentation.Slot, state.Destination)
@@ -458,4 +474,22 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	}
 
 	return nil
+}
+
+func panelLocaleCodes(state *PanelState) []string {
+	raw, ok := state.Props["locales"]
+	if !ok {
+		return nil
+	}
+	options, ok := raw.([]locale.Spec)
+	if !ok || len(options) == 0 {
+		return nil
+	}
+	codes := make([]string, 0, len(options))
+	for _, option := range options {
+		if option.Code != "" {
+			codes = append(codes, option.Code)
+		}
+	}
+	return codes
 }

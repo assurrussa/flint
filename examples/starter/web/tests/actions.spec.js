@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { fulfillModified, signInDirectory } from './support.js';
 
 const orders = '/panel/demo-orders';
 
@@ -84,11 +84,18 @@ test('handles row, detail and bulk order actions with conflicts and cancellation
   const all = page.getByRole('checkbox', { name: 'Select all on this page' });
   const bulk = page.locator('.flint-list-bulk');
   const statuses = page.getByRole('navigation', { name: 'Status', exact: true });
+  const records = page.getByRole('checkbox', { name: /^Select record / });
   await statuses.getByRole('link', { name: 'Confirmed' }).click();
+  // The unfiltered page already has two Confirmed badges. Wait for the
+  // filtered rows before selecting everything on the page.
+  await expect(page).toHaveURL(orders + '?filter.status=confirmed');
+  await expect(records).toHaveCount(2);
   await expect(page.locator('.flint-record-badge[data-tone="info"]')).toHaveCount(2);
   await all.check();
   await expect(bulk).toContainText('Selected: 2');
   await statuses.getByRole('link', { name: 'All', exact: true }).click();
+  await expect(page).toHaveURL(orders);
+  await expect(records).toHaveCount(10);
   await expect(first).toBeVisible();
   await expect(bulk).toHaveCount(0);
   await expect(all).not.toBeChecked();
@@ -194,7 +201,7 @@ test('refreshes both the order and its visible items when confirmation conflicts
   await other.goto(edit);
   await other.locator('tr.flint-repeat-row').getByLabel('Quantity').fill('19');
   await expect(other.getByLabel('Total', { exact: true })).toHaveText('RUB 3,800.00');
-  await button(other, 'Save').click();
+  await button(other, 'Save all changes').click();
   await expect(other).toHaveURL(new RegExp(orders + '$'));
   await other.close();
 
@@ -338,7 +345,7 @@ async function checkEmptyProducts(owner, reader) {
       const response = await route.fetch();
       const json = await response.json();
       json.props.resource.presentation.grid.emptyState = { text: literal };
-      await route.fulfill({ response, json });
+      await fulfillModified(route, response, { json });
     }, { times: 1 });
     await reader.setViewportSize({ width: 320, height: 740 });
     await button(reader, 'Refresh').click();

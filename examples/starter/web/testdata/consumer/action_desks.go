@@ -105,7 +105,7 @@ func tickets() flint.Registration {
 			fields.Text("queue", "Queue", fields.Filterable()),
 			fields.Boolean("closed", "Closed"),
 		},
-	}, flint.ModelOptions[Ticket]{
+
 		Scope: func(_ context.Context, q *model.Builder[Ticket]) *model.Builder[Ticket] { return q },
 		Authorize: func(ctx context.Context, op resource.Operation, _ *Ticket) error {
 			if _, ok := flint.PrincipalFrom(ctx); ok && (op == resource.List || op == resource.Update) {
@@ -113,8 +113,9 @@ func tickets() flint.Registration {
 			}
 			return resource.ErrForbidden
 		},
-		RecordActions: []flint.RecordAction[Ticket]{move},
-	})
+		Actions: []flint.RecordAction[Ticket]{move},
+	},
+	)
 }
 
 type actionDesk struct {
@@ -126,7 +127,7 @@ func (desk actionDesk) page() flint.Module {
 		ID: desk.resource + ".desk", Path: desk.path, Title: desk.title, Titles: map[string]string{"ru": desk.russian},
 		Component: desk.component,
 		Authorize: func(r *web.Request) error {
-			return flint.From(r).CheckAccess(r, flint.ResourcePermission(desk.resource, resource.List))
+			return flint.From(r).Access().Check(r, flint.ResourcePermission(desk.resource, resource.List))
 		},
 		Load: desk.load,
 		API:  []flint.Route{{Method: http.MethodGet, Path: desk.path + "/rows", Handler: desk.refresh}},
@@ -147,7 +148,7 @@ func (desk actionDesk) load(r *web.Request) (any, error) {
 	if value := params.Get("filter"); value != "" {
 		query.Filters = map[string]string{desk.filter: value}
 	}
-	page, err := flint.From(r).ListRecords(r, desk.resource, query)
+	page, err := flint.From(r).Records().List(r, desk.resource, query)
 	if err != nil {
 		return nil, err
 	}

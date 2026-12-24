@@ -19,6 +19,7 @@ import (
 )
 
 func TestManySelectionClearsEagerLoadedLinksForValidation(t *testing.T) {
+	t.Parallel()
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite::memory:", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
 	}))
@@ -64,6 +65,7 @@ type teamSession struct {
 }
 
 func TestManySelectionInvalidPostgresUUIDPreservesTransaction(t *testing.T) {
+	t.Parallel()
 	ctx, id := postgresTeamFixture(t)
 	teams := laravelmodel.BelongsToMany[teamSession]("teams", "Teams", "teams",
 		func(_ context.Context, q *model.Builder[initialTeam]) *model.Builder[initialTeam] {

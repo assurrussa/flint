@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { normalizePath } from 'vite'
 import { sdkPackage } from './sdk.mjs'
@@ -59,6 +59,10 @@ const packageFile = new URL('./package.json', import.meta.url)
 const installed = existsSync(packageFile)
 const source = new URL(installed ? './' : '../src/', import.meta.url)
 
+function compiledFile(file) {
+  return installed ? file.replace(/\.(?:tsx?|vue)$/, '.js') : file
+}
+
 function sdkMetadata(client) {
   if (!installed) return sdkPackage(fileURLToPath(new URL('../', import.meta.url)), client).packageJSON.flint
   const sdk = JSON.parse(readFileSync(packageFile, 'utf8'))
@@ -66,16 +70,19 @@ function sdkMetadata(client) {
   return sdk.flint
 }
 
-function builtinPages(client) {
-  return Object.fromEntries(Object.entries(pages).map(([key, targets]) => {
+function builtinPages(client, options = {}) {
+  const entries = Object.entries(pages).filter(([key]) =>
+    key !== 'Flint/UIGallery' || !installed || options.gallery === true,
+  )
+  return Object.fromEntries(entries.map(([key, targets]) => {
     const [file, name] = targets[client]
-    const path = normalizePath(fileURLToPath(new URL(`${client}/${file}`, source)))
+    const path = normalizePath(fileURLToPath(new URL(`${client}/${compiledFile(file)}`, source)))
     return [key, { path, name }]
   }))
 }
 
 function builtins(client, kind, names) {
-  const path = normalizePath(fileURLToPath(new URL(client + '/' + kind + '.ts', source)))
+  const path = normalizePath(fileURLToPath(new URL(`${client}/${compiledFile(kind + '.ts')}`, source)))
   return Object.fromEntries(Object.entries(names).map(([key, name]) => [key, { path, name }]))
 }
 
@@ -83,6 +90,16 @@ function registry(defaults, overrides) {
   return Object.entries({ ...defaults, ...overrides })
     .filter(([, component]) => component !== false)
     .sort(([left], [right]) => left.localeCompare(right))
+}
+
+function toKebabSegment(raw) {
+  return raw
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
+    .replace(/[_\s]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .toLowerCase()
 }
 
 function discoverPages(directory, extension, overrides) {
@@ -99,6 +116,32 @@ function discoverPages(directory, extension, overrides) {
     }
   }
   if (existsSync(directory)) visit(directory, '')
+  return files
+}
+
+function discoverNamed(directory, extension, namespace, suffix, overrides) {
+  const files = Object.create(null)
+  function visit(folder, segments) {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue
+      const path = join(folder, entry.name)
+      if (entry.isDirectory()) {
+        const seg = toKebabSegment(entry.name)
+        if (seg) visit(path, [...segments, seg])
+        continue
+      }
+      if (!entry.isFile() || !entry.name.endsWith(extension)) continue
+      let stem = entry.name.slice(0, -extension.length)
+      if (suffix && stem.length > suffix.length && stem.endsWith(suffix)) {
+        stem = stem.slice(0, -suffix.length)
+      }
+      const key = toKebabSegment(stem)
+      if (!key) continue
+      const id = [namespace, ...segments, key].join('.')
+      if (!Object.hasOwn(overrides, id)) files[id] = path
+    }
+  }
+  if (existsSync(directory)) visit(directory, [])
   return files
 }
 
@@ -134,39 +177,56 @@ function resolveMessages(extensions, overrides, owners) {
 }
 
 function resolveRegistries(client, options, root) {
+  const extension = client === 'react' ? '.tsx' : '.vue'
   const defaults = {
     fields: {},
-    pages: builtinPages(client),
+    pages: builtinPages(client, options),
     slots: builtins(client, 'slots', slots),
   }
-  const discovered = options.pagesDir
-    ? discoverPages(resolve(root, options.pagesDir), client === 'react' ? '.tsx' : '.vue', options.pages ?? {})
+  const discoveredPages = options.pagesDir
+    ? discoverPages(resolve(root, options.pagesDir), extension, options.pages ?? {})
     : {}
-  const automatic = Object.keys(discovered)
+  const discoveredFields = options.fieldsDir
+    ? discoverNamed(resolve(root, options.fieldsDir), extension, 'app.field', 'Field', { ...options.cells, ...options.fields })
+    : {}
+  const discoveredCells = options.cellsDir
+    ? discoverNamed(resolve(root, options.cellsDir), extension, 'app.cell', 'Cell', { ...options.fields, ...options.cells })
+    : {}
+  const discoveredWidgets = options.widgetsDir
+    ? discoverNamed(resolve(root, options.widgetsDir), extension, 'app.widget', 'Widget', options.slots ?? {})
+    : {}
+  const discoveredByKind = {
+    fields: { ...discoveredFields, ...discoveredCells },
+    pages: discoveredPages,
+    slots: discoveredWidgets,
+  }
+  const automatic = Object.keys(discoveredPages)
   const ids = new Set()
-  for (const extension of options.extensions ?? []) {
-    if (typeof extension?.id !== 'string' || !extension.id.trim() || extension.id !== extension.id.trim()) {
+  for (const ext of options.extensions ?? []) {
+    if (typeof ext?.id !== 'string' || !ext.id.trim() || ext.id !== ext.id.trim()) {
       throw new Error('Flint extension requires a non-empty id without surrounding whitespace')
     }
-    if (['Flint', 'application'].includes(extension.id)) throw new Error('Reserved Flint extension id: ' + extension.id)
-    if (ids.has(extension.id)) throw new Error('Duplicate Flint extension: ' + extension.id)
-    ids.add(extension.id)
+    if (['Flint', 'application'].includes(ext.id)) throw new Error('Reserved Flint extension id: ' + ext.id)
+    if (ids.has(ext.id)) throw new Error('Duplicate Flint extension: ' + ext.id)
+    ids.add(ext.id)
   }
   const registries = Object.create(null)
   const sources = Object.create(null)
   for (const [kind, builtin] of Object.entries(defaults)) {
     // Preserve explicit app overrides, including false, for built-in and local components.
-    const local = { ...(kind === 'pages' ? discovered : {}), ...options[kind] }
+    const local = kind === 'fields'
+      ? { ...discoveredByKind[kind], ...options.cells, ...options.fields }
+      : { ...discoveredByKind[kind], ...options[kind] }
     const owners = new Map(Object.keys(builtin).map(name => [name, 'Flint']))
     for (const name of Object.keys(local)) owners.set(name, 'application')
-    for (const extension of options.extensions ?? []) {
-      for (const [name, path] of Object.entries(extension[kind] ?? {})) {
+    for (const ext of options.extensions ?? []) {
+      for (const [name, path] of Object.entries(ext[kind] ?? {})) {
         const owner = kind === 'pages' && name.startsWith('Flint/') ? 'Flint' : owners.get(name)
-        if (owner) throw new Error(`Flint ${kind} "${name}" conflict: ${owner} and ${extension.id}`)
+        if (owner) throw new Error(`Flint ${kind} "${name}" conflict: ${owner} and ${ext.id}`)
         if (!name.trim() || name === '__proto__' || typeof path !== 'string' || !path.trim() || path.startsWith('.')) {
-          throw new Error(`Invalid ${kind} "${name}" in ${extension.id}. Use a package import or absolute path.`)
+          throw new Error(`Invalid ${kind} "${name}" in ${ext.id}. Use a package import or absolute path.`)
         }
-        owners.set(name, extension.id)
+        owners.set(name, ext.id)
         local[name] = path
         if (kind === 'pages') automatic.push(name)
       }
@@ -196,6 +256,14 @@ function flintRegistry(client, options) {
   const prefix = '\0virtual:flint-'
   let root, automatic, registries, provenance, messages
 
+  function refresh() {
+    const resolved = resolveRegistries(client, options, root)
+    registries = resolved.registries
+    automatic = resolved.automatic
+    provenance = resolved.provenance
+    messages = resolved.messages
+  }
+
   return {
     name: 'flint-registry',
     // The type checker cannot see imports generated by the virtual modules.
@@ -215,13 +283,56 @@ function flintRegistry(client, options) {
         return [...imports].sort()
       },
     },
+    config(_, { command }) {
+      if (command === 'serve') return { base: '/' }
+    },
     configResolved(config) {
       root = config.root
-      const resolved = resolveRegistries(client, options, root)
-      registries = resolved.registries
-      automatic = resolved.automatic
-      provenance = resolved.provenance
-      messages = resolved.messages
+      refresh()
+    },
+    configureServer(server) {
+      const watchedDirs = [options.pagesDir, options.fieldsDir, options.cellsDir, options.widgetsDir]
+        .filter(Boolean)
+        .map(dir => normalizePath(resolve(root, dir)))
+      if (watchedDirs.length) {
+        const onFileTopologyChange = file => {
+          const normalized = normalizePath(file)
+          if (!watchedDirs.some(dir => normalized === dir || normalized.startsWith(dir + '/'))) return
+          refresh()
+          for (const kind of ['pages', 'fields', 'slots', 'guest-slots']) {
+            const mod = server.moduleGraph.getModuleById(prefix + kind)
+            if (mod) server.moduleGraph.invalidateModule(mod)
+          }
+          server.ws.send({ type: 'full-reload' })
+        }
+        server.watcher.on('add', onFileTopologyChange)
+        server.watcher.on('unlink', onFileTopologyChange)
+      }
+
+      if (options.hotFile === false) return
+      const hotPath = resolve(root, typeof options.hotFile === 'string' && options.hotFile ? options.hotFile : 'hot')
+      let wrote = false
+      const cleanup = () => {
+        if (!wrote) return
+        wrote = false
+        try { rmSync(hotPath, { force: true }) } catch {}
+      }
+      server.httpServer?.once('listening', () => {
+        const address = server.httpServer?.address()
+        if (!address || typeof address === 'string') return
+        const protocol = server.config.server.https ? 'https' : 'http'
+        const rawHost = typeof server.config.server.host === 'string' && server.config.server.host !== '0.0.0.0' && server.config.server.host !== '::'
+          ? server.config.server.host
+          : (address.address === '::' || address.address === '0.0.0.0' || address.address === '::1' ? '127.0.0.1' : address.address)
+        const host = rawHost.includes(':') ? `[${rawHost}]` : rawHost
+        mkdirSync(dirname(hotPath), { recursive: true })
+        writeFileSync(hotPath, `${protocol}://${host}:${address.port}\n`, 'utf8')
+        wrote = true
+      })
+      server.httpServer?.once('close', cleanup)
+      process.once('exit', cleanup)
+      process.once('SIGINT', () => { cleanup(); process.exit(130) })
+      process.once('SIGTERM', () => { cleanup(); process.exit(143) })
     },
     resolveId(id) {
       const key = id.replace(/^virtual:flint-/, '')
@@ -276,11 +387,11 @@ function flintRegistry(client, options) {
 
 // Only load the appearance and brand editors when their page or slot
 // is displayed. Lists and forms need just the shared shell and theme.
-const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|boot|contracts|display|feedback|feedbackView|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|Badge|Brand|Breadcrumbs|Button|CustomPage|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|Tabs|ThemeControl|ThemeSetting|Version|locale|slots))\.(?:tsx?|vue)(?:\?|$)|^\0virtual:flint-slots$)/
+const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|boot|contracts|display|feedback|feedbackView|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|Badge|Brand|Breadcrumbs|Button|CustomPage|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|Tabs|ThemeControl|ThemeSetting|Version|locale|slots|uiPrimitives))\.(?:tsx?|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|^\0virtual:flint-slots$)/
 
 function flintOutput() {
-  const layerHeader = '@layer datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities;'
-  const existing = /@layer\s+datagrid\s*,\s*flint\.tokens\s*,\s*flint\.base\s*,\s*flint\.layout\s*,\s*flint\.components\s*,\s*flint\.utilities\s*;/g
+  const layerHeader = '@layer theme,base,datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities,components,utilities;'
+  const existing = /@layer\s+(?:theme\s*,\s*base\s*,\s*)?datagrid\s*,\s*flint\.tokens\s*,\s*flint\.base\s*,\s*flint\.layout\s*,\s*flint\.components\s*,\s*flint\.utilities(?:\s*,\s*components\s*,\s*utilities)?\s*;/g
   return {
     name: 'flint-output',
     enforce: 'post',
@@ -364,35 +475,50 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
             includeDependenciesRecursively: false,
             groups: [
               {
+                name: 'locale-ru',
+                test: /\/shared\/(?:locales\/ru|(?:gallery|review|history|account|form|grid)Locale)\.(?:ts|js)$/,
+                priority: 40,
+              },
+              {
                 name: 'richtext-tiptap',
                 // The React/Vue shells, upload adapter and labels are used by
                 // ordinary forms. Only group the dynamically mounted engines here.
-                test: /@tiptap|prosemirror|\/shared\/(?:richText(?!(?:Upload|FormattingLabels)\.ts$)[^/]*|htmlEditor|editHistory)\.ts$/,
+                test: /@tiptap|prosemirror|\/shared\/(?:richText(?!(?:Upload|FormattingLabels)\.(?:ts|js)$)[^/]*|htmlEditor|editHistory)\.(?:ts|js)$/,
                 priority: 40,
               },
               {
                 name: 'tus-upload',
-                test: /tus-js-client|\/shared\/tusUpload\.ts$/,
+                test: /tus-js-client|\/shared\/tusUpload\.(?:ts|js)$/,
+                priority: 40,
+              },
+              {
+                name: 'markdown-editor',
+                test: /\/(?:MarkdownEditor|MarkdownInlineNodes)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/markdown\.(?:ts|js)$/,
+                priority: 40,
+              },
+              {
+                name: 'code-editor',
+                test: /\/CodeEditor\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/code\.(?:ts|js)$/,
                 priority: 40,
               },
               {
                 name: 'access-security',
-                test: /\/(?:AccessPage|AdministratorsPage|InvitationSettingsPage|RolePermissions|SecurityPage|StaffProfilesPage)\.(?:tsx|vue)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|invitationSettings|staffProfiles)\.ts$/,
+                test: /\/(?:AccessPage|AdministratorsPage|InvitationSettingsPage|RolePermissions|SecurityPage|StaffProfilesPage)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|invitationSettings|staffProfiles)\.(?:ts|js)$/,
                 priority: 30,
               },
               {
                 name: 'mcp',
-                test: /\/(?:MCPClientsPage|MCPKeysPage|MCPProposalsPage|MCPResources)\.(?:tsx|vue)(?:\?|$)|\/shared\/mcp(?:Clients|Keys|Proposals|Settings)\.ts$/,
+                test: /\/(?:MCPClientsPage|MCPKeysPage|MCPProposalsPage|MCPResources)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/mcp(?:Clients|Keys|Proposals|Settings)\.(?:ts|js)$/,
                 priority: 30,
               },
               {
                 name: 'monitors',
-                test: /\/(?:MonitorPage|MonitorCell|OperationsPage|AuditLogPage|NotificationsPage|NotificationPreferencesPage)\.(?:tsx|vue)(?:\?|$)|\/shared\/notificationPreferences\.ts$/,
+                test: /\/(?:MonitorPage|MonitorCell|OperationsPage|AuditLogPage|NotificationsPage|NotificationPreferencesPage)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/notificationPreferences\.(?:ts|js)$/,
                 priority: 30,
               },
               {
                 name: 'gallery',
-                test: /\/GalleryPage\.(?:tsx|vue)(?:\?|$)|\/shared\/gallery\.ts$/,
+                test: /\/GalleryPage\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/gallery\.(?:ts|js)$/,
                 priority: 30,
               },
               {
@@ -404,7 +530,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
                 name: 'flint-document',
                 // Shared by app.js and lazy guest pages. Keep this edge
                 // versioned even when the host supplies its own guest layout.
-                test: /\/shared\/(?:guest|csrf|panelPath)\.ts$|vite\/preload-helper/,
+                test: /\/shared\/(?:guest|csrf|panelPath)\.(?:ts|js)$|vite\/preload-helper/,
                 priority: 22,
               },
               {

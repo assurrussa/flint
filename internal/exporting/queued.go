@@ -44,7 +44,11 @@ func Normalize(ctx context.Context, model laravelmodel.Exportable, req Request, 
 		return Request{}, err
 	}
 	if req.Fields == nil {
-		req.Fields = model.ExportFields()
+		fields, err := exportFieldsFor(ctx, model)
+		if err != nil {
+			return Request{}, err
+		}
+		req.Fields = fields
 	} else {
 		req.Fields = slices.Clone(req.Fields)
 	}
@@ -67,7 +71,10 @@ func Generate(
 	if !model.CanQueueExport() {
 		return nil, "", resource.ErrForbidden
 	}
-	digest := newDigest(model, req, scope, progress)
+	digest, err := newDigest(ctx, model, req, scope, progress)
+	if err != nil {
+		return nil, "", err
+	}
 	result := &File{}
 	complete := false
 	defer func() {
@@ -91,7 +98,10 @@ func Fingerprint(ctx context.Context, model laravelmodel.Exportable, req Request
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	digest := newDigest(model, req, scope, nil)
+	digest, err := newDigest(ctx, model, req, scope, nil)
+	if err != nil {
+		return "", err
+	}
 	limit, _ := model.ExportLimits()
 	n, err := model.Export(ctx, req.query(), req.selection(digest.observe), req.Format, scope, nil, limit)
 	if err != nil {
@@ -109,14 +119,20 @@ type rowDigest struct {
 	progress func(int)
 }
 
-func newDigest(model laravelmodel.Exportable, req Request, scope string, progress func(int)) *rowDigest {
+func newDigest(
+	ctx context.Context, model laravelmodel.Exportable, req Request, scope string, progress func(int),
+) (*rowDigest, error) {
 	d := &rowDigest{h: sha256.New(), progress: progress}
 	fields := req.Fields
 	if fields == nil {
-		fields = model.ExportFields()
+		var err error
+		fields, err = exportFieldsFor(ctx, model)
+		if err != nil {
+			return nil, err
+		}
 	}
 	_, _ = fmt.Fprintf(d.h, "flint.export.v1:%q:%q:%q:%q", model.Definition().Key, scope, req.Format, fields)
-	return d
+	return d, nil
 }
 
 // Include the key independently of the selected columns, so two rows with

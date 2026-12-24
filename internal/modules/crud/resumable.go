@@ -77,7 +77,13 @@ func AuthorizeResumableUpload(
 			if !ok {
 				return resource.Upload{}, resource.ErrNotFound
 			}
-			err = media.AuthorizeEditRow(db.From(ctx).Writer().Context(ctx), target.RecordID)
+			writeCtx := db.From(ctx).Writer().Context(ctx)
+			err = media.AuthorizeEditRow(writeCtx, target.RecordID)
+			if err == nil {
+				if scoped, ok := store.(laravelmodel.FieldScoped); ok && scoped.HasFieldPolicy() {
+					err = scoped.AuthorizeFieldAccess(writeCtx, target.RecordID, field.Key, resource.Update)
+				}
+			}
 		}
 		if err != nil {
 			return resource.Upload{}, err

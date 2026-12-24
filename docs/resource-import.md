@@ -51,15 +51,6 @@ Closing the dialog discards the selection and confirmation.
 Run `make test-browser-imports` from the repository root to try both
 clients with disposable starter databases.
 
-<details lang="ru">
-<summary>Как проверить импорт до записи в базу</summary>
-
-Для ресурса с `flint.Import` откройте предварительный просмотр CSV или XLSX. Исправьте
-ошибки строк и подтвердите импорт. При сбое между записью в бизнес-базу и выдачей
-результата повторный запуск штатной задачи сверяется с квитанцией операции.
-
-</details>
-
 ## Upgrade the starter catalogue
 
 Pause catalogue writes from all processes and back up the database. The
@@ -86,12 +77,12 @@ the product model.
 
 ## Enable a model resource
 
-Set `Import` on the existing `flint.ModelOptions` before registration.
+Set `Import` on the existing `flint.Resource[models.DemoProduct]` before registration.
 The [starter declaration](../examples/starter/bootstrap/catalog.go) uses
 the default formats and limits.
 
 ```go
-options.Import = flint.Import[models.DemoProduct]().
+res.Import = flint.Import[models.DemoProduct]().
     Fields("name", "sku", "price", "seller").
     MatchField("sku", "detail.sku").
     ResolveBy("seller", "demo-sellers", "name").
@@ -101,7 +92,7 @@ options.Import = flint.Import[models.DemoProduct]().
     AllowCreate().AllowUpdate()
 
 // Add these only when the resource and journal are ready for writes.
-options.Import.CreateMatchField("sku", "sku").AllowApply()
+res.Import.CreateMatchField("sku", "sku").AllowApply()
 ```
 
 - `Fields` declares required inputs in display order. Use text, textarea,
@@ -147,7 +138,7 @@ starter with preview only.
 
 With [Access](access.md), the actor needs list and import grants on the
 resource and list access to each lookup resource. The host's
-`ModelOptions.Authorize` must allow `resource.List` and `resource.Import`
+`flint.Resource[T].Authorize` must allow `resource.List` and `resource.Import`
 with a nil record. Use `.Authorize(func(context.Context) error)` on the
 import builder for an additional policy. This policy is required without
 Access. Each row must pass the configured create or update policy, scope
@@ -217,7 +208,7 @@ tables, repairs data or prints the identity. For a previously initialized
 database with a lost identity, recover it from the corresponding backup.
 Preview-only resources are excluded.
 
-See the [two-database tests](../resource_connection_import_test.go) for a
+See the [two-database tests](../e2etest/resource_connection_import_test.go) for a
 working example with isolated staff access, rollback and replay.
 
 ## Preview and apply from Go
@@ -233,7 +224,7 @@ unchanged across both calls.
 func previewProducts(
     ctx context.Context, panel *flint.Panel, src io.ReaderAt, size int64,
 ) (flint.ImportPreview, error) {
-    return panel.PreviewImport(ctx, "demo-products", flint.ImportRequest{
+    return panel.Records().PreviewImport(ctx, "demo-products", flint.ImportRequest{
         Reader: src, Size: size, Format: excel.CSV,
     })
 }
@@ -242,7 +233,7 @@ func previewProducts(
 func applyProducts(
     ctx context.Context, panel *flint.Panel, src io.ReaderAt, size int64, approved flint.ImportPreview,
 ) (flint.ImportReport, error) {
-    return panel.ApplyImport(ctx, "demo-products", flint.ImportApplyRequest{
+    return panel.Records().ApplyImport(ctx, "demo-products", flint.ImportApplyRequest{
         Request: flint.ImportRequest{
             Reader: src, Size: size, Format: excel.CSV, Mapping: approved.Mapping,
         },

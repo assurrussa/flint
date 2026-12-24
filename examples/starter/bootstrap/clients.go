@@ -86,7 +86,7 @@ func demoClients() flint.Module {
 	}
 	return flint.Module{
 		ID: "starter.clients", Permissions: []string{reviewClient},
-		Resources: []flint.Registration{flint.Model(def, opts)},
+		Resources: []flint.Registration{flint.Model(def.WithOptions(opts))},
 	}
 }
 

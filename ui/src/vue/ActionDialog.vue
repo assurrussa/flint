@@ -54,8 +54,8 @@ watch([() => props.draft.validation, () => props.busy], ([validation, busy]) => 
           </details>
         </div>
         <p v-if="draft.message" role="alert" data-validation-summary tabindex="-1" class="flint-field-error">{{ t(draft.message) }}</p>
-        <EditorField v-for="{ field, value, error, choices } in actionFields(draft, locale.language)" :key="field.key"
-          :prefix="id + '-'" :field="field" :choices="choices" allow-empty-selection :model-value="value" :error="error"
+        <EditorField v-for="{ field, value, error, choices, searchUrl } in actionFields(draft, locale.language)" :key="field.key"
+          :prefix="id + '-'" :field="field" :choices="choices" :search-url="searchUrl" allow-empty-selection :model-value="value" :error="error"
           :disabled="busy || !!field.inactive" :read-only-file="false" @update:model-value="emit('change', field.key, $event)" />
         <footer class="flint-actions flint-editor-actions">
           <button class="flint-button flint-button-secondary" type="button" :disabled="busy" @click="emit('cancel')">{{ t('Close') }}</button>

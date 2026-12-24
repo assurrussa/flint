@@ -21,6 +21,7 @@ import (
 )
 
 func TestStarterTrashedPostRevokesManagedSource(t *testing.T) {
+	t.Parallel()
 	processor := newManagedTestProcessor(t)
 	defer processor.releaseDisplay()
 	engine := httptest.NewServer(http.HandlerFunc(processor.handler))

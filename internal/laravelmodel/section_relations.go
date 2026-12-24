@@ -3,7 +3,6 @@ package laravelmodel
 import (
 	"context"
 	"errors"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -141,16 +140,27 @@ func (s *store[T]) sectionSteps(group editSection) []formStep[T] {
 
 // Do not return a foreign key or its label if the relation scope has changed.
 // Refresh the selected labels on successful saves and conflicts as well.
-func (s *store[T]) presentSection(ctx context.Context, row T, group editSection, d *resource.SectionDescriptor) error {
-	d.LockedRatings = lockedRatings(ctx, row, group.fields)
+func (s *store[T]) presentSectionFor(
+	ctx context.Context, row T, group editSection, d *resource.SectionDescriptor, fp resolvedFieldPolicy,
+) error {
+	d.LockedRatings = lockedRatingsFor(ctx, row, group.fields, fp)
 	if len(group.relations) == 0 {
 		return nil
 	}
+	allowed := make(map[string][]string, len(group.relations))
+	for key, deps := range group.relations {
+		if _, ok := d.Values[key]; ok {
+			allowed[key] = slices.Clone(deps)
+		}
+	}
+	if len(allowed) == 0 {
+		return nil
+	}
 	d.RelationChoices = make(map[string][]resource.Choice)
-	d.Relations = maps.Clone(group.relations)
+	d.Relations = allowed
 	for _, rel := range s.relations {
 		key := rel.field.field.Key
-		if _, ok := group.relations[key]; !ok || rel.dependent {
+		if _, ok := allowed[key]; !ok || rel.dependent {
 			continue
 		}
 		current := reflect.ValueOf(row).FieldByIndex(rel.field.index)
@@ -165,6 +175,9 @@ func (s *store[T]) presentSection(ctx context.Context, row T, group editSection,
 	}
 	draft := Draft[T]{Current: row, Original: &row}
 	for _, step := range s.sectionSteps(group) {
+		if _, ok := allowed[step.key]; !ok {
+			continue
+		}
 		missing := slices.ContainsFunc(step.deps, func(dep string) bool { return d.Values[dep] == nil })
 		if missing {
 			d.Values[step.key] = nil
@@ -205,7 +218,14 @@ func (s *store[T]) SectionChoices(ctx context.Context, id, key string, input Sec
 		if err := s.authorize(tx, resource.Update, &row); err != nil {
 			return err
 		}
-		if err := s.checkSection(tx, row, key, group, input.Snapshot); err != nil {
+		fp, err := s.effectiveFieldPolicy(tx, &row)
+		if err != nil {
+			return err
+		}
+		if f, exists := s.fieldByKey(input.Field); !exists || !fp.canRead(f) || !fp.canUpdate(f) {
+			return resource.ErrForbidden
+		}
+		if err := s.checkSectionFor(tx, row, key, group, input.Snapshot, fp); err != nil {
 			return err
 		}
 		step := s.relationStep(input.Field)
@@ -219,7 +239,7 @@ func (s *store[T]) SectionChoices(ctx context.Context, id, key string, input Sec
 				return resource.ErrInvalidQuery
 			}
 		}
-		changes, err := validateValues(group.fields, resource.Update, input.Values, binding.decode)
+		changes, err := validateValuesFor(group.fields, resource.Update, input.Values, binding.decode, fp)
 		if err != nil {
 			return err
 		}

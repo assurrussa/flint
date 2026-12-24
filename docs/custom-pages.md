@@ -1,12 +1,12 @@
 # Add an admin page
 
-Use `flint.Page` for a screen whose data and markup belong to your application.
-You can build a panel entirely from these pages. No resource registration,
-CRUD module or DataGrid is required. A page can contain your own chart,
-table, editor or a few lines of text.
+Use `flint.Page` whenever a screen needs custom markup, visualizations or
+interactive workflows owned directly by your application. You can build an
+entire panel from custom pages without registering CRUD or DataGrid, or mix
+them alongside model resources in the same navigation shell.
 
-For a standard list and a form, follow [My posts](standalone-forms.md).
-The embedded clients already include those screens.
+For standard lists and forms that require no frontend build, follow
+[My posts](standalone-forms.md) to use the prebuilt React and Vue screens.
 
 ![Analytics in the React consumer with a period selector, chart and source list](custom-analytics-react.png)
 
@@ -14,7 +14,19 @@ The embedded clients already include those screens.
 
 Use the [embedded report](first-panel.md#add-a-reports-page-with-the-embedded-inertia-client)
 for a short message. When you need a custom layout, pair one server
-registration with one client component.
+registration (`flint.Page` or strongly typed `flint.PageWith[T]`) with one
+client component.
+
+```go
+func analyticsTyped(canView func(*web.Request) error) flint.Module {
+    return flint.PageWith(flint.PageOptions{
+        ID: "analytics", Path: "/analytics",
+        Title: "Analytics", Component: "Analytics", Authorize: canView,
+    }, func(r *web.Request) (map[string]any, error) {
+        return map[string]any{"daily": visits(r)}, nil
+    })
+}
+```
 
 ### Register a custom Vue Inertia page
 
@@ -75,11 +87,13 @@ For React, use `flint.React` and `os.DirFS("flint-ui/react/dist")`.
 [Prepare the matching SDK](sdk.md) and create the component below
 before starting the app with the new page.
 
-New scaffolds set `pagesDir: './pages'` in
-`flintBuild`. The SDK discovers components when you build, wraps each in
-`Shell` and includes its name in the client manifest. A nested file such as
-`pages/Reviews/Show.vue` maps to `Reviews/Show`. Keep reusable components
-outside this directory. The `Flint/` namespace is reserved for built-in pages.
+New scaffolds configure `pagesDir: './pages'`, `fieldsDir: './fields'`,
+`widgetsDir: './widgets'` and `cellsDir: './cells'` in `flintBuild`. The SDK
+discovers components automatically during `npm run dev` (Vite HMR) and
+`npm run build`, wraps discovered pages in `Shell` and records their names in
+`flint-manifest.json`. A nested file such as `pages/Reviews/Show.vue` maps to
+`Reviews/Show`. Keep shared helper components outside these directories; the
+`Flint/` namespace is reserved for built-in pages.
 
 For an existing client that boots, run `go run . flint:prepare-ui` from the application
 root, then [match the Vite peer and refresh the SDK lockfile](upgrading.md#refresh-an-existing-custom-client) in the client directory.
@@ -87,16 +101,6 @@ Preparation preserves the Vite configuration. Add `pagesDir` there to opt in.
 Explicit `pages` entries take precedence, including `false` to omit a page.
 Explicit components still control their own layout, as in the
 [Reports example](#register-the-list-and-detail-routes).
-
-<details lang="ru">
-<summary>Как зарегистрировать собственную страницу Inertia для Vue</summary>
-
-Добавьте `pages/Analytics.vue` в клиент Vue. В Go укажите
-`Component: "Analytics"` в `flint.PageOptions` и верните данные через `Load`.
-Подключите `analyticsPage(viewSales)` к имеющимся модулям. После сборки
-проверьте имя `Analytics` в манифесте клиента и откройте страницу.
-
-</details>
 
 ## Load data and refresh it
 
@@ -207,13 +211,20 @@ async function approve(approveUrl: string) {
 ```
 
 Import these functions from `@assurrussa/flint-react` or `@assurrussa/flint-vue`.
-`notify` shows a temporary message. Send a persistent notification explicitly
-from Go with `panel.Notify` when the [notification center](notification-center.md)
-is installed. Use `await confirmAction(options)` to request confirmation.
-For custom asynchronous work, call `const finish = beginProgress()` before the
-operation and `finish()` in a `finally` block. Refresh
-helpers request current server state. For an application-wide control, use
-the [header slot](modules.md#share-a-header-control) and its own shared props.
+`notify` shows a temporary message and accepts an optional inline `action` for
+**Toast Undo** (`notify({ type: 'info', message: 'Archived.', action: { label: 'Undo', onSelect: restore } })`).
+Send a persistent notification explicitly from Go with `panel.Inbox().Notify`
+when the [notification center](notification-center.md) is installed. Use
+`await confirmAction(options)` to request confirmation, and call
+`registerSearchCommands([{ id, title, group?, onSelect }])` to register custom
+actions in the `Cmd/Ctrl+K` command palette. For custom layouts and rich inputs,
+compose `Columns`, `Stack`, `DescriptionList`, `Card`, `EmptyState` and
+`FieldRenderer` (alongside `MarkdownEditor`, `CodeEditor`, `ColorField`,
+`TagsField`, `KeyValueField` and `JSONRepeaterField`). For custom asynchronous
+work, call `const finish = beginProgress()` before the operation and `finish()`
+in a `finally` block. Refresh helpers request current server state. For an
+application-wide control, use the [header slot](modules.md#share-a-header-control)
+and its own shared props.
 
 Run `make test-consumer` to exercise an [independent panel](../examples/starter/web/testdata/consumer/custom_pages.go)
 under `/office` with both packaged clients. Its [React](../examples/starter/web/testdata/consumer/pages/Analytics.tsx)
@@ -407,10 +418,10 @@ detail handler before returning any data. Use the route's `Authorize` or
 ## Add the Inertia components
 
 From your application's Go module, generate the draft before enabling
-the routes. Choose `-client vue` for Vue.
+the routes. Choose `--client=vue` for Vue.
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint-ui -client react
+go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=react
 ```
 
 Choose one client below. Put the files beside the generated `vite.config.ts`.

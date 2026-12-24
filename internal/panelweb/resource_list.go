@@ -35,9 +35,10 @@ type ResourceListRow struct {
 	InlineValues   map[string]any              `json:"inlineValues,omitempty"`
 	InlineURL      string                      `json:"inlineUrl,omitempty"`
 	DuplicateURL   string                      `json:"duplicateUrl,omitempty"`
-	Actions        []BulkUpdateAction          `json:"rowActions,omitempty"`
 	ID             string                      `json:"id"`
 	Values         map[string]any              `json:"values"`
+	Pivot          map[string]any              `json:"pivot,omitempty"`
+	PivotURL       string                      `json:"pivotUrl,omitempty"`
 	FileInfo       map[string]ResourceFileInfo `json:"fileInfo,omitempty"`
 	HistoryViewURL string                      `json:"historyViewUrl,omitempty"`
 	HistoryURL     string                      `json:"historyUrl,omitempty"`
@@ -48,7 +49,10 @@ type ResourceListRow struct {
 	EditURL        string                      `json:"editUrl,omitempty"`
 	DeleteURL      string                      `json:"deleteUrl,omitempty"`
 	RestoreURL     string                      `json:"restoreUrl,omitempty"`
+	ForceDeleteURL string                      `json:"forceDeleteUrl,omitempty"`
+	Trashed        bool                        `json:"trashed,omitempty"`
 	Revision       string                      `json:"revision,omitempty"`
+	Snapshot       string                      `json:"snapshot,omitempty"`
 }
 
 // RecordActionLink references one authorized description on the current page.

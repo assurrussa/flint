@@ -5,15 +5,25 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestRolePreviewDependencyBoundary(t *testing.T) {
-	// Ordinary code may declare which contributors are safe, but only the
-	// preview module may interpret an opt-in or bind the restricted view.
-	files := []string{"access.go", "diagnostics.go", "module.go", "operations.go", "panel.go", "settings.go"}
+func collectRolePreviewBoundaryFiles(t *testing.T) []string {
+	t.Helper()
+	var files []string
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() && strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go") && name != "role_preview.go" {
+			files = append(files, name)
+		}
+	}
 	for _, root := range []string{"internal/modules", "internal/panelregistry"} {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
@@ -31,6 +41,13 @@ func TestRolePreviewDependencyBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return files
+}
+
+func TestRolePreviewDependencyBoundary(t *testing.T) {
+	// Ordinary code may declare which contributors are safe, but only the
+	// preview module may interpret an opt-in or bind the restricted view.
+	files := collectRolePreviewBoundaryFiles(t)
 	fset := token.NewFileSet()
 	for _, path := range files {
 		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)

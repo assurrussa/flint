@@ -17,6 +17,7 @@ import (
 )
 
 func TestResourceConnectionImportLookup(t *testing.T) {
+	t.Parallel()
 	panel, business := relationDB(t), relationDB(t)
 	for conn, category := range map[*db.DB]string{panel: "Panel only", business: "Stationery"} {
 		if err := model.Create(conn.Context(t.Context()), &relatedCategory{Name: category, Available: true}); err != nil {

@@ -22,7 +22,7 @@ func TestListSearchProps(t *testing.T) {
 		client := articleClient(t, flint.Model(flint.Resource[article]{
 			Key: "articles", Title: "Articles",
 			Fields: []flint.Field{fields.Text("name", "Name", fields.Searchable(), fields.Filterable())},
-		}, opts))
+		}.WithOptions(opts)))
 		client.Get(base+"?filter.search=++&filter.name=&page=4").AssertOK().
 			AssertPropMissing("filters.search").AssertProp("filters.name", "").
 			AssertProp("formQuery", "filter.name=&filter.search=++&page=4").
@@ -37,7 +37,7 @@ func TestListSearchProps(t *testing.T) {
 		)}
 		client := articleClient(t, flint.Model(flint.Resource[article]{
 			Key: "articles", Title: "Articles", Fields: []flint.Field{fields.Text("name", "Name")},
-		}, opts))
+		}.WithOptions(opts)))
 		for _, name := range []string{"  ", "other"} {
 			if err := model.Create(client.Context(), &article{Name: name}); err != nil {
 				t.Fatal(err)

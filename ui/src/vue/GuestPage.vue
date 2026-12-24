@@ -3,12 +3,15 @@ import { h, useTemplateRef, watch, type Component } from 'vue'
 import registry from 'virtual:flint-guest-slots'
 
 import { handleDisclosure } from '../shared/disclosure.ts'
-import { guestIcons, guestView } from '../shared/guest.ts'
+import { guestIcons, guestLocales, guestView } from '../shared/guest.ts'
 
 const layout = registry['flint.guest.layout'] as Component | undefined
 const { screen, doc, t, csrf, manual, buttonClass, fieldID, fieldLabelID } = guestView()
 const light = doc.logoLight || doc.logoDark
 const dark = doc.logoDark || doc.logoLight
+const locales = guestLocales(screen.utilities)
+const currentLocale = locales.find(item => item.code.toLowerCase() === doc.language.toLowerCase())
+const shortLang = currentLocale?.shortLabel || doc.language.toUpperCase()
 const locale = useTemplateRef<HTMLDetailsElement>('locale')
 watch(locale, (element, _, cleanup) => {
   if (element) cleanup(handleDisclosure(element))
@@ -24,14 +27,14 @@ const Icon = ({ name }: { name: string }) => h('svg', {
   <div class="flint-guest-outlet">
     <component :is="layout ?? 'div'" :class="layout ? undefined : 'auth-page'">
       <nav v-if="screen.utilities" class="auth-utilities" :aria-label="t('Interface')">
-        <details ref="locale" class="flint-header-control flint-locale">
-          <summary :title="t('Language')" :aria-label="t('Language') + ' ' + doc.language.toUpperCase()">
-            <Icon name="language" />{{ doc.language.toUpperCase() }}
+        <details v-if="locales.length > 1" ref="locale" class="flint-header-control flint-locale">
+          <summary :title="t('Language')" :aria-label="t('Language') + ' ' + shortLang">
+            <Icon name="language" />{{ shortLang }}
           </summary>
           <div class="flint-header-menu flint-locale-menu">
-            <a v-for="[lang, label] in [['en', 'English'], ['ru', 'Русский']] as const" :key="lang" :href="lang === 'en' ? screen.utilities.english : screen.utilities.russian"
-               :lang="lang" :aria-current="lang === doc.language ? true : undefined">{{ label }}
-              <Icon v-if="lang === doc.language" name="check" />
+            <a v-for="option in locales" :key="option.code" :href="option.url"
+               :lang="option.code" :aria-current="option.code.toLowerCase() === doc.language.toLowerCase() ? true : undefined">{{ option.label }}
+              <Icon v-if="option.code.toLowerCase() === doc.language.toLowerCase()" name="check" />
             </a>
           </div>
         </details>

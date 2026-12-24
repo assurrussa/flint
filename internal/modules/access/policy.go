@@ -17,8 +17,7 @@ type Policies struct {
 	// Admission replaces panel membership for ordinary operations. Without it,
 	// membership and any configured legacy host admission both apply.
 	Admission func(context.Context, AdmissionRequest, SnapshotView) (AdmissionDecision, error)
-	// ByPermission is tried before Default. A legacy Delegated entry and a
-	// ByPermission entry cannot own the same permission.
+	// ByPermission is tried before Default for matching business permissions.
 	ByPermission map[string]BusinessPolicy
 	// Default is used for business permissions with no specific policy.
 	Default BusinessPolicy
@@ -316,9 +315,6 @@ func (d Decision) businessPolicy(key string) BusinessPolicy {
 	if policy := d.policies.ByPermission[key]; policy != nil {
 		return policy
 	}
-	if d.delegated[key] != nil {
-		return nil
-	}
 	return d.policies.Default
 }
 
@@ -366,7 +362,7 @@ func (cfg *Config) validatePolicies(keys map[string]bool) error {
 		return errors.New("flint: autonomous cold start requires explicit admission and business policies")
 	}
 	for key, policy := range policies.ByPermission {
-		if key == Manage || !keys[key] || policy == nil || cfg.Delegated[key] != nil {
+		if key == Manage || !keys[key] || policy == nil {
 			return fmt.Errorf("flint: cannot override permission %q", key)
 		}
 	}

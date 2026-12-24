@@ -185,12 +185,13 @@ func galleryProductsResource() flint.Registration {
 				MaxItems:    5,
 			}, fields.Editable()),
 		},
-	}, flint.ModelOptions[GalleryProduct]{
+
 		Scope: func(_ context.Context, q *model.Builder[GalleryProduct]) *model.Builder[GalleryProduct] {
 			return q.WhereGt("id", int64(0))
 		},
 		Authorize: func(context.Context, resource.Operation, *GalleryProduct) error { return nil },
-	})
+	},
+	)
 }
 
 func galleryProductPhotosResource() flint.Registration {
@@ -212,7 +213,7 @@ func galleryProductPhotosResource() flint.Registration {
 				MaxBytes:      2 << 20,
 			}, fields.Column("file_key"), fields.Editable()),
 		},
-	}, flint.ModelOptions[GalleryProductPhoto]{
+
 		Scope: func(_ context.Context, q *model.Builder[GalleryProductPhoto]) *model.Builder[GalleryProductPhoto] {
 			return q.WhereGt("id", int64(0))
 		},
@@ -224,7 +225,8 @@ func galleryProductPhotosResource() flint.Registration {
 				fields.Editable(),
 			),
 		},
-	})
+	},
+	)
 }
 
 func galleryArticlesResource() flint.Registration {
@@ -242,12 +244,13 @@ func galleryArticlesResource() flint.Registration {
 				MaxItems:    2,
 			}, fields.Editable()),
 		},
-	}, flint.ModelOptions[GalleryArticle]{
+
 		Scope: func(_ context.Context, q *model.Builder[GalleryArticle]) *model.Builder[GalleryArticle] {
 			return q.WhereGt("id", int64(0))
 		},
 		Authorize: func(context.Context, resource.Operation, *GalleryArticle) error { return nil },
-	})
+	},
+	)
 }
 
 func galleryArticleAssetsResource() flint.Registration {
@@ -269,7 +272,7 @@ func galleryArticleAssetsResource() flint.Registration {
 				MaxBytes:      512 << 10,
 			}, fields.Column("file_key"), fields.Editable()),
 		},
-	}, flint.ModelOptions[GalleryArticleAsset]{
+
 		Scope: func(_ context.Context, q *model.Builder[GalleryArticleAsset]) *model.Builder[GalleryArticleAsset] {
 			return q.WhereGt("id", int64(0))
 		},
@@ -281,5 +284,6 @@ func galleryArticleAssetsResource() flint.Registration {
 				fields.Editable(),
 			),
 		},
-	})
+	},
+	)
 }

@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -24,6 +25,8 @@ const fields: ProfileField[] = [
   { key: 'start_date', kind: 'date', label: 'Start date' },
   { key: 'notes', kind: 'textarea', label: 'Notes' },
 ]
+
+await ensureLocale('ru')
 
 test('diffProfileValues distinguishes omit, explicit null for date, false for boolean, and empty string', () => {
   const fieldMap = new Map(fields.map(f => [f.key, f]))

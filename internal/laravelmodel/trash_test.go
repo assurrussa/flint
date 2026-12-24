@@ -30,6 +30,10 @@ type trashFixture struct {
 func (trashFixture) TableName() string { return "trash_fixtures" }
 
 func TestTrashIsScopedAndRestoreRequiresItsOwnGrant(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "trash.sqlite"),
 	}))
@@ -91,6 +95,10 @@ func TestTrashIsScopedAndRestoreRequiresItsOwnGrant(t *testing.T) {
 }
 
 func TestBulkRestoreUsesScopedVersionedTransitionsAtomically(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "bulk-trash.sqlite"),
 	}))

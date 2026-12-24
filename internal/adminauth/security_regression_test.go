@@ -51,6 +51,9 @@ func (m *securityTestMailer) Send(_ context.Context, delivery Delivery) error {
 
 func setupSecurityTest(t *testing.T, s Settings) (*laraveltest.Client, context.Context, Account) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	return setupSecurityDB(t, s, "sqlite:"+filepath.Join(t.TempDir(), "auth.sqlite"), sqlite.Driver)
 }
 
@@ -294,6 +297,9 @@ func TestConcurrentTOTPConsumeAndAtomicOwnerRecovery(t *testing.T) {
 
 func forEachSecurityDB(t *testing.T, check func(*testing.T, string, db.Driver)) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, tc := range []struct {
 		name   string
 		env    string

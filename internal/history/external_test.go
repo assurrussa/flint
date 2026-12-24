@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package history_test
 
 import (

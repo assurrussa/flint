@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -51,7 +52,7 @@ func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 		Resources: []flint.Registration{flint.Model(flint.Resource[contributedClip]{
 			Key: key, Title: "Partner clips", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 			Fields: []flint.Field{fields.FileFromProfile(field, "Media", "partner", fields.Column("stored_key"))},
-		}, flint.ModelOptions[contributedClip]{
+
 			Scope: func(_ context.Context, query *model.Builder[contributedClip]) *model.Builder[contributedClip] {
 				return query
 			},
@@ -62,7 +63,8 @@ func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 				}
 				return nil
 			},
-		})},
+		},
+		)},
 	}
 	video.externalWorker = true
 	transport := video.options()
@@ -97,7 +99,7 @@ func TestContributedResourceUsesSharedVideoIntent(t *testing.T) {
 			intent.ProcessingMetadata["context"] != processor.Strategy() {
 			t.Fatalf("contributed upload did not use shared original and processing intent: %+v, %v", intent, err)
 		}
-		settings, err := video.panel.AuthorizeResumableUpload(owner, want)
+		settings, err := ext.Media(video.panel).AuthorizeUpload(owner, want)
 		if err != nil || settings.Directory != "partner-media" || settings.MaxBytes != 2<<20 {
 			t.Fatalf("contributed field policy was not preserved: %+v, %v", settings, err)
 		}

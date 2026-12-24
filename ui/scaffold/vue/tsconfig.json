@@ -7,7 +7,6 @@
     "jsx": "preserve",
     "jsxImportSource": "vue",
     "strict": true,
-    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "noEmit": true,
     "skipLibCheck": true,

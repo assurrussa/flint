@@ -11,19 +11,25 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### All
 
-`func All(tests ...*When) *When` · [Source](../../resource/presentation.go#L126)
+`func All(tests ...*When) *When` · [Source](../../resource/presentation.go#L147)
 
 All matches when every condition in a nonempty group is satisfied.
 
+### AllFields
+
+`func AllFields() FieldPolicy` · [Source](../../resource/field_policy.go#L44)
+
+AllFields returns a policy that preserves every field's static Read, Create and Update flags. Chain Hide, ReadOnly, DenyCreate, DenyUpdate or Allow to narrow specific fields.
+
 ### Any
 
-`func Any(tests ...*When) *When` · [Source](../../resource/presentation.go#L129)
+`func Any(tests ...*When) *When` · [Source](../../resource/presentation.go#L150)
 
 Any matches when at least one condition in a nonempty group is satisfied.
 
 ### CloneBadges
 
-`func CloneBadges(in map[string]Badge) map[string]Badge` · [Source](../../resource/action_command.go#L49)
+`func CloneBadges(in map[string]Badge) map[string]Badge` · [Source](../../resource/action_command.go#L76)
 
 CloneBadges makes an independent copy, including translations.
 
@@ -39,11 +45,47 @@ CloneGalleryUpload returns a shallow copy of a gallery configuration or nil.
 
 CloneTree returns a shallow copy of a tree configuration or nil.
 
+### Empty
+
+`func Empty(field string) *When` · [Source](../../resource/presentation.go#L141)
+
+Empty matches when a field's value is nil, empty string, or whitespace.
+
 ### Equal
 
-`func Equal(field string, value string) *When` · [Source](../../resource/presentation.go#L123)
+`func Equal(field string, value string) *When` · [Source](../../resource/presentation.go#L125)
 
 Equal compares a field's public value to value.
+
+### In
+
+`func In(field string, values ...string) *When` · [Source](../../resource/presentation.go#L131)
+
+In matches when a field's public value equals any of the provided values.
+
+### NoFields
+
+`func NoFields() FieldPolicy` · [Source](../../resource/field_policy.go#L38)
+
+NoFields returns a closed policy that denies read, create and update on every field. Chain Read, Edit, Create, Update or Allow to grant access to specific fields.
+
+### NotEmpty
+
+`func NotEmpty(field string) *When` · [Source](../../resource/presentation.go#L144)
+
+NotEmpty matches when a field's value is present and non-blank.
+
+### NotEqual
+
+`func NotEqual(field string, value string) *When` · [Source](../../resource/presentation.go#L128)
+
+NotEqual matches when a field's public value differs from value.
+
+### NotIn
+
+`func NotIn(field string, values ...string) *When` · [Source](../../resource/presentation.go#L136)
+
+NotIn matches when a field's public value does not equal any of the provided values.
 
 ### RichTextMediaExtensions
 
@@ -71,32 +113,17 @@ ValidRichTextImageID checks the stable ID syntax used in documents and routes.
 
 ## Types
 
-### Action
-
-`type Action[T any] struct` · [Source](../../resource/resource.go#L295)
-
-Action describes a named update on a versioned row. Authorize runs when listing and again under the row lock, in addition to the normal update policy. Changes returns public editable field keys and values for the standard model writer. Both callbacks must be side-effect free. Use AfterWrite for transactional work.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Tooltip`](../../resource/resource.go#L296) | `string` |
-| [`Key`](../../resource/resource.go#L297) | `string` |
-| [`Label`](../../resource/resource.go#L298) | `string` |
-| [`Labels`](../../resource/resource.go#L299) | `map[string]string` |
-| [`Authorize`](../../resource/resource.go#L300) | `func(context.Context, T) error` |
-| [`Changes`](../../resource/resource.go#L301) | `func(context.Context, T) (map[string]any, error)` |
-
 ### ActionChoice
 
-`type ActionChoice struct` · [Source](../../resource/record_actions.go#L49)
+`type ActionChoice struct` · [Source](../../resource/record_actions.go#L54)
 
 ActionChoice adds optional translations to a static action form choice.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../resource/record_actions.go#L50) | `string` |
-| [`Label`](../../resource/record_actions.go#L51) | `string` |
-| [`Labels`](../../resource/record_actions.go#L52) | `map[string]string` |
+| [`Value`](../../resource/record_actions.go#L55) | `string` |
+| [`Label`](../../resource/record_actions.go#L56) | `string` |
+| [`Labels`](../../resource/record_actions.go#L57) | `map[string]string` |
 
 ### ActionCommand
 
@@ -123,29 +150,83 @@ ActionDescriptor describes one registered action for the visible rows of a custo
 | [`BulkURL`](../../resource/record_actions.go#L8) | `string` |
 | [`Rows`](../../resource/record_actions.go#L9) | `[]ActionTarget` |
 
+### ActionDownload
+
+`type ActionDownload struct` · [Source](../../resource/action_command.go#L27)
+
+ActionDownload describes a file download triggered by an Effect action.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Filename`](../../resource/action_command.go#L28) | `string` |
+| [`ContentType`](../../resource/action_command.go#L29) | `string` |
+| [`URL`](../../resource/action_command.go#L30) | `string` |
+| [`Data`](../../resource/action_command.go#L31) | `[]byte` |
+| [`DataBase64`](../../resource/action_command.go#L32) | `string` |
+
+### ActionEffect
+
+`type ActionEffect struct` · [Source](../../resource/action_command.go#L37)
+
+ActionEffect describes the side-effect outcome of a non-mutating record action (toast notice, local redirect, file download, or background operation ID).
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Notice`](../../resource/action_command.go#L38) | `string` |
+| [`Tone`](../../resource/action_command.go#L39) | `string` |
+| [`RedirectURL`](../../resource/action_command.go#L40) | `string` |
+| [`Download`](../../resource/action_command.go#L41) | `*ActionDownload` |
+| [`OperationID`](../../resource/action_command.go#L42) | `string` |
+
+### ActionFileConfig
+
+`type ActionFileConfig struct` · [Source](../../resource/resource.go#L203)
+
+ActionFileConfig limits an inline file uploaded into a FormAction modal.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`MaxBytes`](../../resource/resource.go#L204) | `int64` |
+| [`MediaTypes`](../../resource/resource.go#L205) | `[]string` |
+
+### ActionFileValue
+
+`type ActionFileValue struct` · [Source](../../resource/action_command.go#L46)
+
+ActionFileValue carries one validated inline file uploaded into a FormAction modal.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Name`](../../resource/action_command.go#L47) | `string` |
+| [`ContentType`](../../resource/action_command.go#L48) | `string` |
+| [`Data`](../../resource/action_command.go#L49) | `[]byte` |
+
 ### ActionForm
 
-`type ActionForm struct` · [Source](../../resource/record_actions.go#L41)
+`type ActionForm struct` · [Source](../../resource/record_actions.go#L44)
 
 ActionForm describes the input shared by every selected record. Neither model bindings nor the action's output columns are client input.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Fields`](../../resource/record_actions.go#L42) | `[]Field` |
-| [`Rules`](../../resource/record_actions.go#L43) | `map[string]FieldRules` |
-| [`InitialValues`](../../resource/record_actions.go#L44) | `map[string]any` |
-| [`Choices`](../../resource/record_actions.go#L45) | `map[string][]ActionChoice` |
+| [`Fields`](../../resource/record_actions.go#L45) | `[]Field` |
+| [`Rules`](../../resource/record_actions.go#L46) | `map[string]FieldRules` |
+| [`InitialValues`](../../resource/record_actions.go#L47) | `map[string]any` |
+| [`Choices`](../../resource/record_actions.go#L48) | `map[string][]ActionChoice` |
+| [`ChoiceSearch`](../../resource/record_actions.go#L49) | `[]string` |
+| [`ChoicesURL`](../../resource/record_actions.go#L50) | `string` |
 
 ### ActionOutcome
 
-`type ActionOutcome struct` · [Source](../../resource/action_command.go#L28)
+`type ActionOutcome struct` · [Source](../../resource/action_command.go#L54)
 
 ActionOutcome reports changes in the caller's transaction. An outer transaction still controls the commit. No-op rows retain their revision.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Changed`](../../resource/action_command.go#L29) | `int` |
-| [`Records`](../../resource/action_command.go#L30) | `[]RevisionedID` |
+| [`Changed`](../../resource/action_command.go#L55) | `int` |
+| [`Records`](../../resource/action_command.go#L56) | `[]RevisionedID` |
+| [`Effect`](../../resource/action_command.go#L57) | `*ActionEffect` |
 
 ### ActionTarget
 
@@ -161,31 +242,18 @@ ActionTarget retains the revision displayed by the page. Stale rows have no acti
 | [`DisabledLabels`](../../resource/record_actions.go#L18) | `map[string]string` |
 | [`Stale`](../../resource/record_actions.go#L19) | `bool` |
 
-### AvailableAction
-
-`type AvailableAction struct` · [Source](../../resource/resource.go#L305)
-
-AvailableAction contains the public metadata of an authorized action.
-
-| Field | Type and behavior |
-| --- | --- |
-| [`Tooltip`](../../resource/resource.go#L306) | `string` |
-| [`Key`](../../resource/resource.go#L307) | `string` |
-| [`Label`](../../resource/resource.go#L308) | `string` |
-| [`Labels`](../../resource/resource.go#L309) | `map[string]string` |
-
 ### Badge
 
-`type Badge struct` · [Source](../../resource/action_command.go#L41)
+`type Badge struct` · [Source](../../resource/action_command.go#L68)
 
 Badge formats a text or boolean value using the client's localized status palette.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/action_command.go#L42) | `string` |
-| [`Label`](../../resource/action_command.go#L43) | `string` |
-| [`Labels`](../../resource/action_command.go#L44) | `map[string]string` |
-| [`Tone`](../../resource/action_command.go#L45) | `string` |
+| [`Tooltip`](../../resource/action_command.go#L69) | `string` |
+| [`Label`](../../resource/action_command.go#L70) | `string` |
+| [`Labels`](../../resource/action_command.go#L71) | `map[string]string` |
+| [`Tone`](../../resource/action_command.go#L72) | `string` |
 
 ### BatchEditApplyResult
 
@@ -355,28 +423,40 @@ BulkActionCommand applies one shared form to an explicit versioned selection.
 
 ### BulkUpdate
 
-`type BulkUpdate struct` · [Source](../../resource/resource.go#L283)
+`type BulkUpdate struct` · [Source](../../resource/resource.go#L412)
 
 BulkUpdate applies fixed values through the ordinary Resource update policy and model lifecycle. Values are declared by the host, never supplied by clients.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/resource.go#L284) | `string` |
-| [`Key`](../../resource/resource.go#L285) | `string` |
-| [`Label`](../../resource/resource.go#L286) | `string` |
-| [`Labels`](../../resource/resource.go#L287) | `map[string]string` |
-| [`Values`](../../resource/resource.go#L288) | `map[string]any` |
+| [`Tooltip`](../../resource/resource.go#L413) | `string` |
+| [`Key`](../../resource/resource.go#L414) | `string` |
+| [`Label`](../../resource/resource.go#L415) | `string` |
+| [`Labels`](../../resource/resource.go#L416) | `map[string]string` |
+| [`Values`](../../resource/resource.go#L417) | `map[string]any` |
 
 ### Choice
 
-`type Choice struct` · [Source](../../resource/resource.go#L368)
+`type Choice struct` · [Source](../../resource/resource.go#L477)
 
 Choice is a permitted option returned for a resource form.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../resource/resource.go#L369) | `string` |
-| [`Label`](../../resource/resource.go#L370) | `string` |
+| [`Value`](../../resource/resource.go#L478) | `string` |
+| [`Label`](../../resource/resource.go#L479) | `string` |
+
+### CodeConfig
+
+`type CodeConfig struct` · [Source](../../resource/resource.go#L173)
+
+CodeConfig configures a lazy-loaded code editor field.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Language`](../../resource/resource.go#L174) | `string` |
+| [`LineNumbers`](../../resource/resource.go#L175) | `bool` |
+| [`Rows`](../../resource/resource.go#L176) | `int` |
 
 ### CommittedFile
 
@@ -394,19 +474,19 @@ CommittedFile contains the trusted disk reference installed by a resource write.
 
 ### Compiled
 
-`type Compiled interface` · [Source](../../resource/resource.go#L445)
+`type Compiled interface` · [Source](../../resource/resource.go#L558)
 
 Compiled is a validated resource ready to serve HTTP operations.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Authorize`](../../resource/resource.go#L447) | `Authorize(ctx context.Context, operation Operation) error` |
-| [`Create`](../../resource/resource.go#L450) | `Create(ctx context.Context, mutation Mutation) (Record, error)` |
-| [`Definition`](../../resource/resource.go#L446) | `Definition() Descriptor` |
-| [`Delete`](../../resource/resource.go#L452) | `Delete(ctx context.Context, id string, revision string) error` |
-| [`Form`](../../resource/resource.go#L449) | `Form(ctx context.Context, id string, operation Operation) (Record, error)` |
-| [`List`](../../resource/resource.go#L448) | `List(ctx context.Context, query Query) (Page, error)` |
-| [`Update`](../../resource/resource.go#L451) | `Update(ctx context.Context, id string, mutation Mutation) (Record, error)` |
+| [`Authorize`](../../resource/resource.go#L560) | `Authorize(ctx context.Context, operation Operation) error` |
+| [`Create`](../../resource/resource.go#L563) | `Create(ctx context.Context, mutation Mutation) (Record, error)` |
+| [`Definition`](../../resource/resource.go#L559) | `Definition() Descriptor` |
+| [`Delete`](../../resource/resource.go#L565) | `Delete(ctx context.Context, id string, revision string) error` |
+| [`Form`](../../resource/resource.go#L562) | `Form(ctx context.Context, id string, operation Operation) (Record, error)` |
+| [`List`](../../resource/resource.go#L561) | `List(ctx context.Context, query Query) (Page, error)` |
+| [`Update`](../../resource/resource.go#L564) | `Update(ctx context.Context, id string, mutation Mutation) (Record, error)` |
 
 ### CompletedUpload
 
@@ -423,29 +503,29 @@ CompletedUpload is the trusted storage reference of a finalized upload.
 
 ### Concurrency
 
-`type Concurrency struct` · [Source](../../resource/resource.go#L191)
+`type Concurrency struct` · [Source](../../resource/resource.go#L315)
 
 Concurrency selects a revision, a state snapshot or explicit last-write-wins updates.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Snapshot`](../../resource/resource.go#L193) | `bool` Snapshot compares editable columns and related IDs without a revision column. |
-| [`RevisionColumn`](../../resource/resource.go#L194) | `string` |
-| [`LastWriteWins`](../../resource/resource.go#L195) | `bool` |
+| [`Snapshot`](../../resource/resource.go#L317) | `bool` Snapshot compares editable columns and related IDs without a revision column. |
+| [`RevisionColumn`](../../resource/resource.go#L318) | `string` |
+| [`LastWriteWins`](../../resource/resource.go#L319) | `bool` |
 
 ### ConflictError
 
-`type ConflictError struct` · [Source](../../resource/resource.go#L472)
+`type ConflictError struct` · [Source](../../resource/resource.go#L585)
 
 ConflictError reports a stale revision and provides fresh authorized values.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Current`](../../resource/resource.go#L473) | `Record` |
+| [`Current`](../../resource/resource.go#L586) | `Record` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Error`](../../resource/resource.go#L476) | `Error() string` |
+| [`Error`](../../resource/resource.go#L589) | `Error() string` |
 
 ### Created
 
@@ -461,31 +541,32 @@ Created is dispatched after the database transaction creating a record commits.
 
 ### Definition
 
-`type Definition[T any] struct` · [Source](../../resource/resource.go#L223)
+`type Definition[T any] struct` · [Source](../../resource/resource.go#L348)
 
 Definition binds a resource declaration to its application model.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../resource/resource.go#L224) | `string` |
-| [`Title`](../../resource/resource.go#L225) | `string` |
-| [`Titles`](../../resource/resource.go#L226) | `map[string]string` |
-| [`PrimaryKeyColumn`](../../resource/resource.go#L230) | `string` PrimaryKeyColumn optionally overrides the column used for record identity, lookup and routing. Leave empty to use the model's ID field (including an ID promoted from an embedded value struct). |
-| [`Navigation`](../../resource/resource.go#L231) | `Navigation` |
-| [`Fields`](../../resource/resource.go#L232) | `[]Field` |
-| [`Concurrency`](../../resource/resource.go#L233) | `Concurrency` |
-| [`Pagination`](../../resource/resource.go#L234) | `datagrid.Pagination` |
-| [`UploadDirectory`](../../resource/resource.go#L237) | `string` UploadDirectory is the default disk-relative prefix for this resource’s file fields. An explicit field or profile directory takes precedence. |
-| [`SoftDelete`](../../resource/resource.go#L239) | `bool` SoftDelete opts a versioned resource with a nullable deleted&#95;at into the trash lifecycle. |
-| [`BulkRestore`](../../resource/resource.go#L241) | `bool` BulkRestore adds atomic, versioned recovery from a paginated trash list. |
-| [`BulkTrash`](../../resource/resource.go#L243) | `bool` BulkTrash adds atomic, versioned removal from a paginated live list. |
-| [`BulkUpdates`](../../resource/resource.go#L245) | `[]BulkUpdate` BulkUpdates opts a versioned resource into named, server-declared batch updates. |
-| [`BatchEdit`](../../resource/resource.go#L247) | `[]string` BatchEdit opts a versioned resource into per-row multi-cell batch editing of scalar columns. |
-| [`Actions`](../../resource/resource.go#L249) | `[]Action[T]` Actions offers scoped, versioned updates computed on the server for a single row. |
-| [`CompactActions`](../../resource/resource.go#L251) | `bool` CompactActions groups a resource's row actions in a popover. |
-| [`OverflowActions`](../../resource/resource.go#L254) | `[]RowAction` OverflowActions explicitly selects which allowed actions go into the row menu. Nil uses CompactActions; an empty slice keeps all actions inline. |
-| [`DirectView`](../../resource/resource.go#L256) | `bool` DirectView enables the read-only /{id}/view document for this resource. |
-| [`Presentation`](../../resource/resource.go#L258) | `Presentation` Presentation configures the built-in viewer and editor without changing permissions. |
+| [`Key`](../../resource/resource.go#L349) | `string` |
+| [`Title`](../../resource/resource.go#L350) | `string` |
+| [`Titles`](../../resource/resource.go#L351) | `map[string]string` |
+| [`PrimaryKeyColumn`](../../resource/resource.go#L355) | `string` PrimaryKeyColumn optionally overrides the column used for record identity, lookup and routing. Leave empty to use the model's ID field (including an ID promoted from an embedded value struct). |
+| [`Navigation`](../../resource/resource.go#L356) | `Navigation` |
+| [`Fields`](../../resource/resource.go#L357) | `[]Field` |
+| [`Concurrency`](../../resource/resource.go#L358) | `Concurrency` |
+| [`Pagination`](../../resource/resource.go#L359) | `datagrid.Pagination` |
+| [`UploadDirectory`](../../resource/resource.go#L362) | `string` UploadDirectory is the default disk-relative prefix for this resource’s file fields. An explicit field or profile directory takes precedence. |
+| [`SoftDelete`](../../resource/resource.go#L364) | `bool` SoftDelete opts a resource with a nullable deleted&#95;at into the trash lifecycle. |
+| [`BulkRestore`](../../resource/resource.go#L366) | `bool` BulkRestore adds atomic recovery from a paginated trash list. |
+| [`BulkTrash`](../../resource/resource.go#L368) | `bool` BulkTrash adds atomic removal from a paginated live list. |
+| [`ForceDelete`](../../resource/resource.go#L370) | `bool` ForceDelete enables permanent deletion of trashed records (checked with ForceDelete operation). |
+| [`BulkForceDelete`](../../resource/resource.go#L372) | `bool` BulkForceDelete enables atomic permanent deletion of selected trashed records. |
+| [`BulkUpdates`](../../resource/resource.go#L374) | `[]BulkUpdate` BulkUpdates opts a versioned resource into named, server-declared batch updates. |
+| [`BatchEdit`](../../resource/resource.go#L376) | `[]string` BatchEdit opts a versioned resource into per-row multi-cell batch editing of scalar columns. |
+| [`CompactActions`](../../resource/resource.go#L378) | `bool` CompactActions groups a resource's row actions in a popover. |
+| [`OverflowActions`](../../resource/resource.go#L381) | `[]RowAction` OverflowActions explicitly selects which allowed actions go into the row menu. Nil uses CompactActions; an empty slice keeps all actions inline. |
+| [`DirectView`](../../resource/resource.go#L383) | `bool` DirectView enables the read-only /{id}/view document for this resource. |
+| [`Presentation`](../../resource/resource.go#L385) | `Presentation` Presentation configures the built-in viewer and editor without changing permissions. |
 
 ### Deleted
 
@@ -502,102 +583,150 @@ Deleted is dispatched after the database transaction deleting or soft-deleting a
 
 ### Descriptor
 
-`type Descriptor struct` · [Source](../../resource/resource.go#L262)
+`type Descriptor struct` · [Source](../../resource/resource.go#L389)
 
 Descriptor is the renderer-independent metadata exposed by a resource.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Snapshot`](../../resource/resource.go#L263) | `bool` |
-| [`DirectView`](../../resource/resource.go#L264) | `bool` |
-| [`Navigation`](../../resource/resource.go#L265) | `Navigation` |
-| [`Key`](../../resource/resource.go#L266) | `string` |
-| [`Title`](../../resource/resource.go#L267) | `string` |
-| [`Fields`](../../resource/resource.go#L268) | `[]Field` |
-| [`Filters`](../../resource/resource.go#L269) | `[]Filter` |
-| [`SoftDelete`](../../resource/resource.go#L270) | `bool` |
-| [`BulkRestore`](../../resource/resource.go#L271) | `bool` |
-| [`BulkTrash`](../../resource/resource.go#L272) | `bool` |
-| [`BatchEdit`](../../resource/resource.go#L273) | `[]string` |
-| [`CompactActions`](../../resource/resource.go#L274) | `bool` |
-| [`OverflowActions`](../../resource/resource.go#L275) | `*[]RowAction` |
-| [`Presentation`](../../resource/resource.go#L276) | `*Presentation` |
-| [`Versioned`](../../resource/resource.go#L277) | `bool` |
-| [`Titles`](../../resource/resource.go#L278) | `map[string]string` |
+| [`Snapshot`](../../resource/resource.go#L390) | `bool` |
+| [`DirectView`](../../resource/resource.go#L391) | `bool` |
+| [`Navigation`](../../resource/resource.go#L392) | `Navigation` |
+| [`Key`](../../resource/resource.go#L393) | `string` |
+| [`Title`](../../resource/resource.go#L394) | `string` |
+| [`Fields`](../../resource/resource.go#L395) | `[]Field` |
+| [`Filters`](../../resource/resource.go#L396) | `[]Filter` |
+| [`SoftDelete`](../../resource/resource.go#L397) | `bool` |
+| [`ForceDelete`](../../resource/resource.go#L398) | `bool` |
+| [`BulkRestore`](../../resource/resource.go#L399) | `bool` |
+| [`BulkTrash`](../../resource/resource.go#L400) | `bool` |
+| [`BulkForceDelete`](../../resource/resource.go#L401) | `bool` |
+| [`BatchEdit`](../../resource/resource.go#L402) | `[]string` |
+| [`CompactActions`](../../resource/resource.go#L403) | `bool` |
+| [`OverflowActions`](../../resource/resource.go#L404) | `*[]RowAction` |
+| [`Presentation`](../../resource/resource.go#L405) | `*Presentation` |
+| [`Versioned`](../../resource/resource.go#L406) | `bool` |
+| [`Titles`](../../resource/resource.go#L407) | `map[string]string` |
 
 ### Field
 
-`type Field struct` · [Source](../../resource/resource.go#L114)
+`type Field struct` · [Source](../../resource/resource.go#L216)
 
 Field declares a public form, list, or filter field. Column defaults to Key.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Translation`](../../resource/resource.go#L115) | `*Translation` |
-| [`TranslationInput`](../../resource/resource.go#L116) | `*TranslationInput` |
-| [`Placeholder`](../../resource/resource.go#L117) | `string` |
-| [`MaxLength`](../../resource/resource.go#L118) | `int` |
-| [`StrictLimit`](../../resource/resource.go#L119) | `bool` |
-| [`Counter`](../../resource/resource.go#L120) | `bool` |
-| [`Tooltip`](../../resource/resource.go#L121) | `string` |
-| [`ListTooltip`](../../resource/resource.go#L122) | `any` |
-| [`Rating`](../../resource/resource.go#L123) | `*RatingOptions` |
-| [`Slug`](../../resource/resource.go#L124) | `*SlugOptions` |
-| [`ChoiceMode`](../../resource/resource.go#L125) | `string` |
-| [`RelationMany`](../../resource/resource.go#L127) | `bool` RelationMany is a form selection backed by native pivot rows, never a JSON column. |
-| [`MinItems`](../../resource/resource.go#L128) | `int` |
-| [`MaxItems`](../../resource/resource.go#L129) | `int` |
-| [`Initial`](../../resource/resource.go#L130) | `*InitialValue` |
-| [`RichTextImages`](../../resource/resource.go#L131) | `RichTextImageSource` |
-| [`RichTextMedia`](../../resource/resource.go#L132) | `RichTextMediaLookup` |
-| [`RichTextPreset`](../../resource/resource.go#L133) | `RichTextPreset` |
-| [`Upload`](../../resource/resource.go#L134) | `*Upload` |
-| [`Key`](../../resource/resource.go#L135) | `string` |
-| [`Label`](../../resource/resource.go#L136) | `string` |
-| [`Kind`](../../resource/resource.go#L137) | `string` |
-| [`Component`](../../resource/resource.go#L138) | `string` |
-| [`Display`](../../resource/resource.go#L139) | `string` |
-| [`Currency`](../../resource/resource.go#L140) | `string` |
-| [`Badges`](../../resource/resource.go#L141) | `map[string]Badge` |
-| [`Read`](../../resource/resource.go#L142) | `bool` |
-| [`HideOnIndex`](../../resource/resource.go#L144) | `bool` HideOnIndex and HideOnDetail change presentation only. Read controls disclosure. |
-| [`HideOnDetail`](../../resource/resource.go#L145) | `bool` |
-| [`Create`](../../resource/resource.go#L146) | `bool` |
-| [`Update`](../../resource/resource.go#L147) | `bool` |
-| [`Filter`](../../resource/resource.go#L148) | `bool` |
-| [`Sortable`](../../resource/resource.go#L149) | `bool` |
-| [`Required`](../../resource/resource.go#L150) | `bool` |
-| [`Nullable`](../../resource/resource.go#L151) | `bool` |
-| [`Column`](../../resource/resource.go#L152) | `string` |
-| [`Precognitive`](../../resource/resource.go#L155) | `bool` Precognitive fields share native validation rules between live checks and writes. |
-| [`LiveRules`](../../resource/resource.go#L156) | `[]validation.Rule` |
-| [`RichTextUpload`](../../resource/resource.go#L159) | `*RichTextAttachmentUpload` RichTextUpload reuses an attachment resource; only the authorized form receives its actions. |
-| [`UploadProfile`](../../resource/resource.go#L161) | `*string` UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup. |
-| [`ConfigureUpload`](../../resource/resource.go#L162) | `func(*Upload)` |
-| [`Searchable`](../../resource/resource.go#L164) | `bool` Searchable opts a mapped text value into server-side list search. |
-| [`ChoiceSearchColumn`](../../resource/resource.go#L166) | `string` ChoiceSearchColumn opts an editable relation's existing choices into search. |
-| [`Tree`](../../resource/resource.go#L168) | `*Tree` Tree configures an editable BelongsTo or BelongsToMany relation as a hierarchical picker. |
-| [`Gallery`](../../resource/resource.go#L170) | `*GalleryUpload` Gallery binds this virtual field to an ordered attachment resource. |
-| [`ListText`](../../resource/resource.go#L172) | `any` ListText is the typed server formatter set by fields.DisplayUsing. |
-| [`ListLink`](../../resource/resource.go#L175) | `any` ListLink is the typed, context-aware link configured by fields.LinkUsing or fields.ExternalLinkUsing. |
-| [`ExternalLink`](../../resource/resource.go#L177) | `bool` ExternalLink opts this field into absolute HTTPS links instead of panel paths. |
-| [`Options`](../../resource/resource.go#L179) | `[]Choice` Options are the static choices for Select and MultiSelect. |
-| [`Labels`](../../resource/resource.go#L180) | `map[string]string` |
-| [`ToggleFilter`](../../resource/resource.go#L183) | `Filter` ToggleFilter optionally projects this readable boolean field as a named checkbox. Only the compiled filter descriptor is sent to clients. |
-| [`MaxJSONBytes`](../../resource/resource.go#L185) | `int` MaxJSONBytes limits the encoded byte size of a JSON field (default 64 KiB). |
-| [`MaxJSONDepth`](../../resource/resource.go#L187) | `int` MaxJSONDepth limits the container nesting depth of a JSON field (default 16). |
+| [`Translation`](../../resource/resource.go#L217) | `*Translation` |
+| [`TranslationInput`](../../resource/resource.go#L218) | `*TranslationInput` |
+| [`Placeholder`](../../resource/resource.go#L219) | `string` |
+| [`MaxLength`](../../resource/resource.go#L220) | `int` |
+| [`StrictLimit`](../../resource/resource.go#L221) | `bool` |
+| [`Counter`](../../resource/resource.go#L222) | `bool` |
+| [`Tooltip`](../../resource/resource.go#L223) | `string` |
+| [`ListTooltip`](../../resource/resource.go#L224) | `any` |
+| [`Rating`](../../resource/resource.go#L225) | `*RatingOptions` |
+| [`Slug`](../../resource/resource.go#L226) | `*SlugOptions` |
+| [`ChoiceMode`](../../resource/resource.go#L227) | `string` |
+| [`RelationMany`](../../resource/resource.go#L229) | `bool` RelationMany is a form selection backed by native pivot rows, never a JSON column. |
+| [`PivotFields`](../../resource/resource.go#L231) | `[]Field` PivotFields declares editable attributes stored on a belongs&#95;to&#95;many join table. |
+| [`QuickCreate`](../../resource/resource.go#L233) | `*QuickCreateConfig` QuickCreate enables an inline "+ Create" modal on an editable BelongsTo selector. |
+| [`MinItems`](../../resource/resource.go#L234) | `int` |
+| [`MaxItems`](../../resource/resource.go#L235) | `int` |
+| [`Initial`](../../resource/resource.go#L236) | `*InitialValue` |
+| [`RichTextImages`](../../resource/resource.go#L237) | `RichTextImageSource` |
+| [`RichTextMedia`](../../resource/resource.go#L238) | `RichTextMediaLookup` |
+| [`RichTextPreset`](../../resource/resource.go#L239) | `RichTextPreset` |
+| [`Upload`](../../resource/resource.go#L240) | `*Upload` |
+| [`Key`](../../resource/resource.go#L241) | `string` |
+| [`Label`](../../resource/resource.go#L242) | `string` |
+| [`Kind`](../../resource/resource.go#L243) | `string` |
+| [`Component`](../../resource/resource.go#L244) | `string` |
+| [`DisplayComponent`](../../resource/resource.go#L245) | `string` |
+| [`IndexComponent`](../../resource/resource.go#L246) | `string` |
+| [`Display`](../../resource/resource.go#L247) | `string` |
+| [`Currency`](../../resource/resource.go#L248) | `string` |
+| [`Badges`](../../resource/resource.go#L249) | `map[string]Badge` |
+| [`Read`](../../resource/resource.go#L250) | `bool` |
+| [`HideOnIndex`](../../resource/resource.go#L252) | `bool` HideOnIndex and HideOnDetail change presentation only. Read controls disclosure. |
+| [`HideOnDetail`](../../resource/resource.go#L253) | `bool` |
+| [`ColSpan`](../../resource/resource.go#L254) | `int` |
+| [`Summaries`](../../resource/resource.go#L255) | `[]SummaryKind` |
+| [`Create`](../../resource/resource.go#L256) | `bool` |
+| [`Update`](../../resource/resource.go#L257) | `bool` |
+| [`Filter`](../../resource/resource.go#L258) | `bool` |
+| [`Sortable`](../../resource/resource.go#L259) | `bool` |
+| [`Required`](../../resource/resource.go#L260) | `bool` |
+| [`Nullable`](../../resource/resource.go#L261) | `bool` |
+| [`Column`](../../resource/resource.go#L262) | `string` |
+| [`Precognitive`](../../resource/resource.go#L265) | `bool` Precognitive fields share native validation rules between live checks and writes. |
+| [`LiveRules`](../../resource/resource.go#L266) | `[]validation.Rule` |
+| [`RichTextUpload`](../../resource/resource.go#L269) | `*RichTextAttachmentUpload` RichTextUpload reuses an attachment resource; only the authorized form receives its actions. |
+| [`UploadProfile`](../../resource/resource.go#L271) | `*string` UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup. |
+| [`ConfigureUpload`](../../resource/resource.go#L272) | `func(*Upload)` |
+| [`Searchable`](../../resource/resource.go#L274) | `bool` Searchable opts a mapped text value into server-side list search. |
+| [`ChoiceSearchColumn`](../../resource/resource.go#L276) | `string` ChoiceSearchColumn opts an editable relation's existing choices into search. |
+| [`Tree`](../../resource/resource.go#L278) | `*Tree` Tree configures an editable BelongsTo or BelongsToMany relation as a hierarchical picker. |
+| [`Gallery`](../../resource/resource.go#L280) | `*GalleryUpload` Gallery binds this virtual field to an ordered attachment resource. |
+| [`KeyValue`](../../resource/resource.go#L282) | `*KeyValueConfig` KeyValue configures a KeyValue field backed by db.JSON&#91;map&#91;string&#93;string&#93;. |
+| [`Code`](../../resource/resource.go#L284) | `*CodeConfig` Code configures a lazy-loaded Code editor field. |
+| [`JSONRepeater`](../../resource/resource.go#L286) | `*JSONRepeaterConfig` JSONRepeater configures a JSONRepeater field backed by db.JSON&#91;&#91;&#93;Item&#93;. |
+| [`Tags`](../../resource/resource.go#L288) | `*TagsConfig` Tags configures a free-form Tags field backed by db.JSON&#91;&#91;&#93;string&#93;. |
+| [`ActionFile`](../../resource/resource.go#L290) | `*ActionFileConfig` ActionFile configures an inline file upload inside a FormAction modal. |
+| [`MorphTargets`](../../resource/resource.go#L292) | `[]MorphTargetOption` MorphTargets lists allowed polymorphic target types for an editable MorphToSelect field. |
+| [`FilterMulti`](../../resource/resource.go#L294) | `bool` FilterMulti enables multi-value WHERE col IN (...) filtering for this field. |
+| [`ListText`](../../resource/resource.go#L296) | `any` ListText is the typed server formatter set by fields.DisplayUsing. |
+| [`ListLink`](../../resource/resource.go#L299) | `any` ListLink is the typed, context-aware link configured by fields.LinkUsing or fields.ExternalLinkUsing. |
+| [`ExternalLink`](../../resource/resource.go#L301) | `bool` ExternalLink opts this field into absolute HTTPS links instead of panel paths. |
+| [`Options`](../../resource/resource.go#L303) | `[]Choice` Options are the static choices for Select and MultiSelect. |
+| [`Labels`](../../resource/resource.go#L304) | `map[string]string` |
+| [`ToggleFilter`](../../resource/resource.go#L307) | `Filter` ToggleFilter optionally projects this readable boolean field as a named checkbox. Only the compiled filter descriptor is sent to clients. |
+| [`MaxJSONBytes`](../../resource/resource.go#L309) | `int` MaxJSONBytes limits the encoded byte size of a JSON field (default 64 KiB). |
+| [`MaxJSONDepth`](../../resource/resource.go#L311) | `int` MaxJSONDepth limits the container nesting depth of a JSON field (default 16). |
+
+### FieldAccess
+
+`type FieldAccess struct` · [Source](../../resource/field_policy.go#L11)
+
+FieldAccess describes the dynamic permissions granted for a single declared field. Dynamic policies can only narrow static Field.Read, Field.Create and Field.Update flags; a statically unreadable or non-editable field never becomes readable or writable.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Read`](../../resource/field_policy.go#L12) | `bool` |
+| [`Create`](../../resource/field_policy.go#L13) | `bool` |
+| [`Update`](../../resource/field_policy.go#L14) | `bool` |
+
+### FieldPolicy
+
+`type FieldPolicy struct` · [Source](../../resource/field_policy.go#L31)
+
+FieldPolicy narrows static field visibility and editability for a request or record. It is an immutable value type that can be safely shared across concurrent requests.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Access`](../../resource/field_policy.go#L50) | `Access(key string) FieldAccess` Access reports the policy's effective permissions for key before intersecting with the resource's static field declaration. |
+| [`Allow`](../../resource/field_policy.go#L114) | `Allow(key string, access FieldAccess) FieldPolicy` Allow sets explicit read, create and update flags for one field key. |
+| [`Create`](../../resource/field_policy.go#L90) | `Create(keys ...string) FieldPolicy` Create permits creating the named fields while preserving any existing read or update grants. |
+| [`DenyCreate`](../../resource/field_policy.go#L137) | `DenyCreate(keys ...string) FieldPolicy` DenyCreate denies creating the named fields while preserving their read and update flags. |
+| [`DenyUpdate`](../../resource/field_policy.go#L145) | `DenyUpdate(keys ...string) FieldPolicy` DenyUpdate denies updating the named fields while preserving their read and create flags. |
+| [`Edit`](../../resource/field_policy.go#L107) | `Edit(keys ...string) FieldPolicy` Edit permits reading, creating and updating the named fields, bounded by each field's static declaration. |
+| [`Hide`](../../resource/field_policy.go#L121) | `Hide(keys ...string) FieldPolicy` Hide denies reading, creating and updating the named fields. |
+| [`Intersect`](../../resource/field_policy.go#L153) | `Intersect(other FieldPolicy) FieldPolicy` Intersect returns a policy granting an operation on a field only when both p and other grant it. |
+| [`Keys`](../../resource/field_policy.go#L58) | `Keys() []string` Keys returns the sorted list of field keys explicitly referenced by this policy. |
+| [`Read`](../../resource/field_policy.go#L82) | `Read(keys ...string) FieldPolicy` Read permits reading the named fields while preserving any existing write grants on them. |
+| [`ReadOnly`](../../resource/field_policy.go#L128) | `ReadOnly(keys ...string) FieldPolicy` ReadOnly denies creating and updating the named fields without widening Read. |
+| [`Update`](../../resource/field_policy.go#L98) | `Update(keys ...string) FieldPolicy` Update permits updating the named fields while preserving any existing read or create grants. |
 
 ### FieldRules
 
-`type FieldRules struct` · [Source](../../resource/presentation.go#L132)
+`type FieldRules struct` · [Source](../../resource/presentation.go#L153)
 
 FieldRules restrict an otherwise writable field. Nil tests are omitted.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`VisibleWhen`](../../resource/presentation.go#L133) | `*When` |
-| [`EditableWhen`](../../resource/presentation.go#L134) | `*When` |
-| [`RequiredWhen`](../../resource/presentation.go#L135) | `*When` |
+| [`VisibleWhen`](../../resource/presentation.go#L154) | `*When` |
+| [`EditableWhen`](../../resource/presentation.go#L155) | `*When` |
+| [`RequiredWhen`](../../resource/presentation.go#L156) | `*When` |
 
 ### FileProcessingMode
 
@@ -632,19 +761,19 @@ FileProcessor is an optional profile attached to a file field. Admit runs in the
 
 ### Filter
 
-`type Filter struct` · [Source](../../resource/resource.go#L319)
+`type Filter struct` · [Source](../../resource/resource.go#L427)
 
 Filter describes an allowlisted list control.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/resource.go#L320) | `string` |
-| [`Key`](../../resource/resource.go#L321) | `string` |
-| [`Label`](../../resource/resource.go#L322) | `string` |
-| [`Kind`](../../resource/resource.go#L323) | `string` |
-| [`Labels`](../../resource/resource.go#L324) | `map[string]string` |
-| [`Choices`](../../resource/resource.go#L325) | `[]Choice` |
-| [`DefaultChecked`](../../resource/resource.go#L327) | `bool` DefaultChecked marks a scope checkbox whose unchecked state must submit false. |
+| [`Tooltip`](../../resource/resource.go#L428) | `string` |
+| [`Key`](../../resource/resource.go#L429) | `string` |
+| [`Label`](../../resource/resource.go#L430) | `string` |
+| [`Kind`](../../resource/resource.go#L431) | `string` |
+| [`Labels`](../../resource/resource.go#L432) | `map[string]string` |
+| [`Choices`](../../resource/resource.go#L433) | `[]Choice` |
+| [`DefaultChecked`](../../resource/resource.go#L435) | `bool` DefaultChecked marks a scope checkbox whose unchecked state must submit false. |
 
 ### FormLayout
 
@@ -909,14 +1038,45 @@ GridView defines a reusable query and optional alternative layout. Sort is a sor
 
 ### InitialValue
 
-`type InitialValue struct` · [Source](../../resource/resource.go#L93)
+`type InitialValue struct` · [Source](../../resource/resource.go#L141)
 
 InitialValue prepopulates a create form from a constant or a list filter. It never supplies omitted values to a write.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../resource/resource.go#L94) | `any` |
-| [`Filter`](../../resource/resource.go#L95) | `string` |
+| [`Value`](../../resource/resource.go#L142) | `any` |
+| [`Filter`](../../resource/resource.go#L143) | `string` |
+
+### JSONRepeaterConfig
+
+`type JSONRepeaterConfig struct` · [Source](../../resource/resource.go#L180)
+
+JSONRepeaterConfig configures an inline JSON array repeater backed by db.JSON&#91;&#91;&#93;Item&#93;.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Fields`](../../resource/resource.go#L181) | `[]Field` |
+| [`Choices`](../../resource/resource.go#L182) | `map[string][]Choice` |
+| [`MinItems`](../../resource/resource.go#L183) | `int` |
+| [`MaxItems`](../../resource/resource.go#L184) | `int` |
+| [`Reorderable`](../../resource/resource.go#L185) | `bool` |
+| [`AddLabel`](../../resource/resource.go#L186) | `string` |
+
+### KeyValueConfig
+
+`type KeyValueConfig struct` · [Source](../../resource/resource.go#L162)
+
+KeyValueConfig configures a KeyValue map editor field.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`KeyLabel`](../../resource/resource.go#L163) | `string` |
+| [`ValueLabel`](../../resource/resource.go#L164) | `string` |
+| [`KeyPlaceholder`](../../resource/resource.go#L165) | `string` |
+| [`ValuePlaceholder`](../../resource/resource.go#L166) | `string` |
+| [`MaxPairs`](../../resource/resource.go#L167) | `int` |
+| [`MaxKeyLength`](../../resource/resource.go#L168) | `int` |
+| [`MaxValueLength`](../../resource/resource.go#L169) | `int` |
 
 ### ListContext
 
@@ -928,54 +1088,68 @@ ListContext contains the effective filters, including server defaults. CreateURL
 | --- | --- |
 | [`Filters`](../../resource/list_action.go#L6) | `map[string]string` |
 | [`CreateURL`](../../resource/list_action.go#L7) | `string` |
-| [`Trashed`](../../resource/list_action.go#L9) | `bool` Trashed is true only for the trash view of a soft-deletable resource. |
+| [`Trashed`](../../resource/list_action.go#L9) | `bool` Trashed is true only for the trash-only view of a soft-deletable resource. |
+| [`TrashedMode`](../../resource/list_action.go#L11) | `TrashedMode` TrashedMode reports the exact soft-delete filter mode (without, with, or only). |
 
 ### ListTitleAction
 
-`type ListTitleAction struct` · [Source](../../resource/list_action.go#L14)
+`type ListTitleAction struct` · [Source](../../resource/list_action.go#L16)
 
 ListTitleAction is a server-authorized native link or an explanation when that action is unavailable. Empty URL means no interactive control.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/list_action.go#L15) | `string` |
-| [`URL`](../../resource/list_action.go#L16) | `string` |
-| [`Label`](../../resource/list_action.go#L17) | `string` |
-| [`Labels`](../../resource/list_action.go#L18) | `map[string]string` |
+| [`Tooltip`](../../resource/list_action.go#L17) | `string` |
+| [`URL`](../../resource/list_action.go#L18) | `string` |
+| [`Label`](../../resource/list_action.go#L19) | `string` |
+| [`Labels`](../../resource/list_action.go#L20) | `map[string]string` |
+
+### MorphTargetOption
+
+`type MorphTargetOption struct` · [Source](../../resource/resource.go#L209)
+
+MorphTargetOption describes one allowed polymorphic target type for MorphToSelect.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Type`](../../resource/resource.go#L210) | `string` |
+| [`Label`](../../resource/resource.go#L211) | `string` |
+| [`Labels`](../../resource/resource.go#L212) | `map[string]string` |
 
 ### Mutation
 
-`type Mutation struct` · [Source](../../resource/resource.go#L408)
+`type Mutation struct` · [Source](../../resource/resource.go#L520)
 
 Mutation retains presence, null, and zero-value distinctions. An explicit null detaches an optional file on a versioned model update, without deleting the stored bytes. Only StoredFiles may supply a disk key.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`WizardRevision`](../../resource/resource.go#L410) | `string` WizardRevision is the opaque precondition for a create with a saved draft. |
-| [`Snapshot`](../../resource/resource.go#L411) | `string` |
-| [`Repeaters`](../../resource/resource.go#L413) | `map[string][]RowInput` Repeaters contains complete edited groups. Omitting a group preserves it. |
-| [`Removed`](../../resource/resource.go#L414) | `map[string][]RevisionedID` |
-| [`Expected`](../../resource/resource.go#L415) | `map[string]json.RawMessage` |
-| [`StoredFiles`](../../resource/resource.go#L417) | `map[string]string` StoredFiles is server-owned and never decoded from a JSON request. |
-| [`ProcessFiles`](../../resource/resource.go#L419) | `map[string]bool` ProcessFiles records the choice verified by the resumable upload provider. |
-| [`ProcessMultipartFiles`](../../resource/resource.go#L421) | `map[string]bool` ProcessMultipartFiles records a validated choice for an actual multipart file. |
-| [`Uploads`](../../resource/resource.go#L422) | `map[string]string` |
-| [`Values`](../../resource/resource.go#L423) | `map[string]json.RawMessage` |
-| [`Revision`](../../resource/resource.go#L424) | `string` |
+| [`WizardRevision`](../../resource/resource.go#L522) | `string` WizardRevision is the opaque precondition for a create with a saved draft. |
+| [`Snapshot`](../../resource/resource.go#L523) | `string` |
+| [`Repeaters`](../../resource/resource.go#L525) | `map[string][]RowInput` Repeaters contains complete edited groups. Omitting a group preserves it. |
+| [`Removed`](../../resource/resource.go#L526) | `map[string][]RevisionedID` |
+| [`Expected`](../../resource/resource.go#L527) | `map[string]json.RawMessage` |
+| [`StoredFiles`](../../resource/resource.go#L529) | `map[string]string` StoredFiles is server-owned and never decoded from a JSON request. |
+| [`ProcessFiles`](../../resource/resource.go#L531) | `map[string]bool` ProcessFiles records the choice verified by the resumable upload provider. |
+| [`ProcessMultipartFiles`](../../resource/resource.go#L533) | `map[string]bool` ProcessMultipartFiles records a validated choice for an actual multipart file. |
+| [`Uploads`](../../resource/resource.go#L534) | `map[string]string` |
+| [`Values`](../../resource/resource.go#L535) | `map[string]json.RawMessage` |
+| [`PivotValues`](../../resource/resource.go#L536) | `map[string]map[string]map[string]json.RawMessage` |
+| [`Revision`](../../resource/resource.go#L537) | `string` |
 
 ### Navigation
 
-`type Navigation struct` · [Source](../../resource/resource.go#L210)
+`type Navigation struct` · [Source](../../resource/resource.go#L335)
 
 Navigation places the resource's list in the panel without changing its URL or access policy. The zero value keeps the default placement.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/resource.go#L211) | `string` |
-| [`Parent`](../../resource/resource.go#L213) | `string` Parent is a destination ID, including a group or another resource. Defaults to Home. |
-| [`Order`](../../resource/resource.go#L215) | `int` Order sorts destinations in ascending order. Zero keeps registration order. |
-| [`Hidden`](../../resource/resource.go#L217) | `bool` Hidden omits the link from the sidebar and page search, retaining breadcrumbs. |
-| [`Icon`](../../resource/resource.go#L219) | `string` Icon sets a built-in sidebar icon for the list. |
+| [`Tooltip`](../../resource/resource.go#L336) | `string` |
+| [`Parent`](../../resource/resource.go#L338) | `string` Parent is a destination ID, including a group or another resource. Defaults to Home. |
+| [`Order`](../../resource/resource.go#L340) | `int` Order sorts destinations in ascending order. Zero keeps registration order. |
+| [`Hidden`](../../resource/resource.go#L342) | `bool` Hidden omits the link from the sidebar and page search, retaining breadcrumbs. |
+| [`Icon`](../../resource/resource.go#L344) | `string` Icon sets a built-in sidebar icon for the list. |
 
 ### Operation
 
@@ -985,18 +1159,19 @@ Operation identifies a server-side resource permission.
 
 ### Page
 
-`type Page struct` · [Source](../../resource/resource.go#L358)
+`type Page struct` · [Source](../../resource/resource.go#L466)
 
 Page carries scoped rows and pagination metadata.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Records`](../../resource/resource.go#L359) | `[]Record` |
-| [`Page`](../../resource/resource.go#L360) | `int` |
-| [`Total`](../../resource/resource.go#L361) | `int` |
-| [`PageSize`](../../resource/resource.go#L362) | `int` |
-| [`CanCreate`](../../resource/resource.go#L363) | `bool` |
-| [`Navigation`](../../resource/resource.go#L364) | `datagrid.Navigation` |
+| [`Records`](../../resource/resource.go#L467) | `[]Record` |
+| [`Summaries`](../../resource/resource.go#L468) | `map[string][]SummaryItem` |
+| [`Page`](../../resource/resource.go#L469) | `int` |
+| [`Total`](../../resource/resource.go#L470) | `int` |
+| [`PageSize`](../../resource/resource.go#L471) | `int` |
+| [`CanCreate`](../../resource/resource.go#L472) | `bool` |
+| [`Navigation`](../../resource/resource.go#L473) | `datagrid.Navigation` |
 
 ### PendingAttachment
 
@@ -1065,19 +1240,30 @@ ProcessingResult may be empty when no processing is known for the original. Key 
 
 ### Query
 
-`type Query struct` · [Source](../../resource/resource.go#L344)
+`type Query struct` · [Source](../../resource/resource.go#L452)
 
 Query describes allowlisted filters, optional ordering, and a one-based page.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`View`](../../resource/resource.go#L347) | `string` View carries a presentation choice across pagination and form return links. It never supplies predicates, sorting, authorization or a redirect destination. |
-| [`PageURL`](../../resource/resource.go#L349) | `*url.URL` PageURL is the host-approved relative URL and query for pagination links. |
-| [`PageSize`](../../resource/resource.go#L350) | `int` |
-| [`Cursor`](../../resource/resource.go#L351) | `string` |
-| [`Filters`](../../resource/resource.go#L352) | `map[string]string` |
-| [`Page`](../../resource/resource.go#L353) | `int` |
-| [`Sort`](../../resource/resource.go#L354) | `Sort` |
+| [`View`](../../resource/resource.go#L455) | `string` View carries a presentation choice across pagination and form return links. It never supplies predicates, sorting, authorization or a redirect destination. |
+| [`PageURL`](../../resource/resource.go#L457) | `*url.URL` PageURL is the host-approved relative URL and query for pagination links. |
+| [`PageSize`](../../resource/resource.go#L458) | `int` |
+| [`Cursor`](../../resource/resource.go#L459) | `string` |
+| [`Filters`](../../resource/resource.go#L460) | `map[string]string` |
+| [`Page`](../../resource/resource.go#L461) | `int` |
+| [`Sort`](../../resource/resource.go#L462) | `Sort` |
+
+### QuickCreateConfig
+
+`type QuickCreateConfig struct` · [Source](../../resource/resource.go#L197)
+
+QuickCreateConfig declares an inline creation modal for a BelongsTo selector.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Resource`](../../resource/resource.go#L198) | `string` |
+| [`Fields`](../../resource/resource.go#L199) | `[]string` |
 
 ### RatingOptions
 
@@ -1120,32 +1306,35 @@ ReactiveForm is sent only to an authorized create or edit form.
 
 ### Record
 
-`type Record struct` · [Source](../../resource/resource.go#L382)
+`type Record struct` · [Source](../../resource/resource.go#L491)
 
 Record exposes only fields approved for a particular operation.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`LockedRatings`](../../resource/resource.go#L383) | `map[string]bool` |
-| [`Snapshot`](../../resource/resource.go#L384) | `string` |
-| [`FieldTooltips`](../../resource/resource.go#L385) | `map[string]string` |
-| [`FieldLinks`](../../resource/resource.go#L386) | `map[string]string` |
-| [`CanViewHistory`](../../resource/resource.go#L387) | `bool` |
-| [`RecordActions`](../../resource/resource.go#L388) | `[]RecordActionState` |
-| [`Repeaters`](../../resource/resource.go#L389) | `map[string][]FormRow` |
-| [`InlineValues`](../../resource/resource.go#L390) | `map[string]any` |
-| [`BatchEditValues`](../../resource/resource.go#L391) | `map[string]any` |
-| [`Actions`](../../resource/resource.go#L392) | `[]AvailableAction` |
-| [`RichTextImages`](../../resource/resource.go#L393) | `map[string][]RichTextImage` |
-| [`Choices`](../../resource/resource.go#L394) | `map[string][]Choice` |
-| [`SearchableChoices`](../../resource/resource.go#L395) | `[]string` |
-| [`TreeFields`](../../resource/resource.go#L396) | `[]string` |
-| [`ID`](../../resource/resource.go#L397) | `string` |
-| [`Revision`](../../resource/resource.go#L398) | `string` |
-| [`Values`](../../resource/resource.go#L399) | `map[string]any` |
-| [`CanUpdate`](../../resource/resource.go#L400) | `bool` |
-| [`CanDelete`](../../resource/resource.go#L401) | `bool` |
-| [`CanRestore`](../../resource/resource.go#L402) | `bool` |
+| [`LockedRatings`](../../resource/resource.go#L492) | `map[string]bool` |
+| [`Snapshot`](../../resource/resource.go#L493) | `string` |
+| [`FieldTooltips`](../../resource/resource.go#L494) | `map[string]string` |
+| [`FieldLinks`](../../resource/resource.go#L495) | `map[string]string` |
+| [`CanViewHistory`](../../resource/resource.go#L496) | `bool` |
+| [`RecordActions`](../../resource/resource.go#L497) | `[]RecordActionState` |
+| [`Repeaters`](../../resource/resource.go#L498) | `map[string][]FormRow` |
+| [`InlineValues`](../../resource/resource.go#L499) | `map[string]any` |
+| [`BatchEditValues`](../../resource/resource.go#L500) | `map[string]any` |
+| [`RichTextImages`](../../resource/resource.go#L501) | `map[string][]RichTextImage` |
+| [`Choices`](../../resource/resource.go#L502) | `map[string][]Choice` |
+| [`SearchableChoices`](../../resource/resource.go#L503) | `[]string` |
+| [`TreeFields`](../../resource/resource.go#L504) | `[]string` |
+| [`ID`](../../resource/resource.go#L505) | `string` |
+| [`Revision`](../../resource/resource.go#L506) | `string` |
+| [`Values`](../../resource/resource.go#L507) | `map[string]any` |
+| [`Pivot`](../../resource/resource.go#L508) | `map[string]any` |
+| [`PivotValues`](../../resource/resource.go#L509) | `map[string]map[string]map[string]any` |
+| [`CanUpdate`](../../resource/resource.go#L510) | `bool` |
+| [`CanDelete`](../../resource/resource.go#L511) | `bool` |
+| [`CanRestore`](../../resource/resource.go#L512) | `bool` |
+| [`CanForceDelete`](../../resource/resource.go#L513) | `bool` |
+| [`Trashed`](../../resource/resource.go#L514) | `bool` |
 
 ### RecordActionExecuted
 
@@ -1178,30 +1367,31 @@ RecordActionInfo is shared by the rows that grant the action. RecordActionState 
 | [`Danger`](../../resource/record_actions.go#L32) | `bool` |
 | [`Primary`](../../resource/record_actions.go#L34) | `bool` Primary shows this command beside the row when the server grants it. |
 | [`Bulk`](../../resource/record_actions.go#L35) | `bool` |
-| [`Form`](../../resource/record_actions.go#L36) | `*ActionForm` |
+| [`SideEffectOnly`](../../resource/record_actions.go#L38) | `bool` SideEffectOnly marks Effect actions that do not write scalar model columns and must never run during dry-run proposal previews. |
+| [`Form`](../../resource/record_actions.go#L39) | `*ActionForm` |
 
 ### RecordActionState
 
-`type RecordActionState struct` · [Source](../../resource/action_command.go#L34)
+`type RecordActionState struct` · [Source](../../resource/action_command.go#L61)
 
 RecordActionState describes an authorized action for this particular row.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../resource/action_command.go#L35) | `string` |
-| [`Disabled`](../../resource/action_command.go#L36) | `string` |
-| [`DisabledLabels`](../../resource/action_command.go#L37) | `map[string]string` |
+| [`Key`](../../resource/action_command.go#L62) | `string` |
+| [`Disabled`](../../resource/action_command.go#L63) | `string` |
+| [`DisabledLabels`](../../resource/action_command.go#L64) | `map[string]string` |
 
 ### RecordDetail
 
-`type RecordDetail struct` · [Source](../../resource/resource.go#L376)
+`type RecordDetail struct` · [Source](../../resource/resource.go#L485)
 
 RecordDetail contains the display values of one visible record. The Values map uses public field keys and omits uploads and fields hidden on detail. Nullable fields use nil for null. Use the edit form for update inputs.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../resource/resource.go#L377) | `string` |
-| [`Values`](../../resource/resource.go#L378) | `map[string]any` |
+| [`ID`](../../resource/resource.go#L486) | `string` |
+| [`Values`](../../resource/resource.go#L487) | `map[string]any` |
 
 ### RenditionLookup
 
@@ -1266,14 +1456,14 @@ ResumableUploadField describes an installed TUS field without binding it to a pa
 
 ### RevisionedID
 
-`type RevisionedID struct` · [Source](../../resource/resource.go#L313)
+`type RevisionedID struct` · [Source](../../resource/resource.go#L421)
 
 RevisionedID identifies an existing versioned row for an explicit batch action.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../resource/resource.go#L314) | `string` |
-| [`Revision`](../../resource/resource.go#L315) | `string` |
+| [`ID`](../../resource/resource.go#L422) | `string` |
+| [`Revision`](../../resource/resource.go#L423) | `string` |
 
 ### RichTextAttachmentUpload
 
@@ -1325,7 +1515,7 @@ RichTextMediaLookup resolves one permitted stable reference even if it is outsid
 
 ### RichTextPreset
 
-`type RichTextPreset string` · [Source](../../resource/resource.go#L82)
+`type RichTextPreset string` · [Source](../../resource/resource.go#L130)
 
 RichTextPreset controls the toolbar only; it does not restrict stored documents.
 
@@ -1344,7 +1534,7 @@ RichTextVideoUpload adds atomic attachment creation to a resumable provider. Com
 
 ### RowAction
 
-`type RowAction string` · [Source](../../resource/resource.go#L199)
+`type RowAction string` · [Source](../../resource/resource.go#L323)
 
 RowAction names a built-in resource list action.
 
@@ -1397,30 +1587,30 @@ SectionForm pairs an independent section's state with the ordered controls neede
 
 ### SlugOptions
 
-`type SlugOptions struct` · [Source](../../resource/resource.go#L99)
+`type SlugOptions struct` · [Source](../../resource/resource.go#L147)
 
 SlugOptions describes ordered source field keys and a display-only path prefix.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Sources`](../../resource/resource.go#L100) | `[]string` |
-| [`Unicode`](../../resource/resource.go#L101) | `bool` |
-| [`Prefix`](../../resource/resource.go#L102) | `string` |
+| [`Sources`](../../resource/resource.go#L148) | `[]string` |
+| [`Unicode`](../../resource/resource.go#L149) | `bool` |
+| [`Prefix`](../../resource/resource.go#L150) | `string` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Suggest`](../../resource/resource.go#L106) | `Suggest(text string) string` Suggest normalizes a single source value using Laravel's slug rules. |
+| [`Suggest`](../../resource/resource.go#L154) | `Suggest(text string) string` Suggest normalizes a single source value using Laravel's slug rules. |
 
 ### Sort
 
-`type Sort struct` · [Source](../../resource/resource.go#L331)
+`type Sort struct` · [Source](../../resource/resource.go#L439)
 
 Sort selects a readable, explicitly sortable field by public key.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../resource/resource.go#L332) | `string` |
-| [`Direction`](../../resource/resource.go#L333) | `string` |
+| [`Key`](../../resource/resource.go#L440) | `string` |
+| [`Direction`](../../resource/resource.go#L441) | `string` |
 
 ### StagedGalleryUpload
 
@@ -1435,6 +1625,36 @@ StagedGalleryUpload is returned after staging one uploaded file before versioned
 | [`MIME`](../../resource/gallery.go#L72) | `string` |
 | [`Kind`](../../resource/gallery.go#L73) | `string` |
 | [`Size`](../../resource/gallery.go#L74) | `int64` |
+
+### SummaryItem
+
+`type SummaryItem struct` · [Source](../../resource/resource.go#L50)
+
+SummaryItem is one computed aggregation displayed in a table footer cell.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Kind`](../../resource/resource.go#L51) | `SummaryKind` |
+| [`Label`](../../resource/resource.go#L52) | `string` |
+| [`Value`](../../resource/resource.go#L53) | `string` |
+
+### SummaryKind
+
+`type SummaryKind string` · [Source](../../resource/resource.go#L39)
+
+SummaryKind selects a table footer aggregation computed for a readable field.
+
+### TagsConfig
+
+`type TagsConfig struct` · [Source](../../resource/resource.go#L190)
+
+TagsConfig configures free-form string tags backed by db.JSON&#91;&#91;&#93;string&#93;.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`MaxItems`](../../resource/resource.go#L191) | `int` |
+| [`MaxTagLength`](../../resource/resource.go#L192) | `int` |
+| [`Suggestions`](../../resource/resource.go#L193) | `[]string` |
 
 ### Translation
 
@@ -1471,6 +1691,12 @@ TranslationInput describes a second language input. Fallback is a public form ke
 | [`FallbackLocale`](../../resource/translations.go#L22) | `string` |
 | [`Locale`](../../resource/translations.go#L23) | `string` |
 | [`Fallback`](../../resource/translations.go#L24) | `string` |
+
+### TrashedMode
+
+`type TrashedMode string` · [Source](../../resource/resource.go#L57)
+
+TrashedMode selects soft-delete visibility in a resource list query.
 
 ### Tree
 
@@ -1543,26 +1769,26 @@ TusLive configures an optional private invalidation channel. Channel omits the t
 
 ### UpdateCommand
 
-`type UpdateCommand struct` · [Source](../../resource/resource.go#L432)
+`type UpdateCommand struct` · [Source](../../resource/resource.go#L545)
 
 UpdateCommand changes the supplied public fields. Keys with nil values explicitly clear nullable fields. An omitted key leaves its field unchanged. Supported values are strings for text, bools, and signed integers. For a field with a custom JSON or text decoder, supply its exact model scalar type after decoding it in the caller's transport.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Snapshot`](../../resource/resource.go#L433) | `string` |
-| [`Values`](../../resource/resource.go#L434) | `map[string]any` |
-| [`Revision`](../../resource/resource.go#L435) | `string` |
+| [`Snapshot`](../../resource/resource.go#L546) | `string` |
+| [`Values`](../../resource/resource.go#L547) | `map[string]any` |
+| [`Revision`](../../resource/resource.go#L548) | `string` |
 
 ### UpdateOutcome
 
-`type UpdateOutcome struct` · [Source](../../resource/resource.go#L439)
+`type UpdateOutcome struct` · [Source](../../resource/resource.go#L552)
 
 UpdateOutcome reports the current record and whether the update wrote it.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Record`](../../resource/resource.go#L440) | `Record` |
-| [`Changed`](../../resource/resource.go#L441) | `bool` |
+| [`Record`](../../resource/resource.go#L553) | `Record` |
+| [`Changed`](../../resource/resource.go#L554) | `bool` |
 
 ### Updated
 
@@ -1654,17 +1880,17 @@ UploadTarget identifies exactly one field on an existing resource row.
 
 ### ValidationError
 
-`type ValidationError struct` · [Source](../../resource/resource.go#L465)
+`type ValidationError struct` · [Source](../../resource/resource.go#L578)
 
 ValidationError contains safe messages keyed by public field name.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Fields`](../../resource/resource.go#L466) | `map[string]string` |
+| [`Fields`](../../resource/resource.go#L579) | `map[string]string` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Error`](../../resource/resource.go#L469) | `Error() string` |
+| [`Error`](../../resource/resource.go#L582) | `Error() string` |
 
 ### VideoProcessingPolicy
 
@@ -1685,29 +1911,49 @@ When compares a scalar field against its public string representation, or groups
 | Field | Type and behavior |
 | --- | --- |
 | [`Field`](../../resource/presentation.go#L116) | `string` |
-| [`Equals`](../../resource/presentation.go#L117) | `string` |
-| [`All`](../../resource/presentation.go#L118) | `[]*When` |
-| [`Any`](../../resource/presentation.go#L119) | `[]*When` |
+| [`Operator`](../../resource/presentation.go#L117) | `string` |
+| [`Equals`](../../resource/presentation.go#L118) | `string` |
+| [`Values`](../../resource/presentation.go#L119) | `[]string` |
+| [`All`](../../resource/presentation.go#L120) | `[]*When` |
+| [`Any`](../../resource/presentation.go#L121) | `[]*When` |
 
 ## Constants
 
+### ActionFile
+
+`const ActionFile = "action_file"` · [Source](../../resource/resource.go#L104)
+
+ActionFile uploads a validated inline file into a FormAction modal.
+
 ### Ascending
 
-`const Ascending = "ascending"` · [Source](../../resource/resource.go#L338)
+`const Ascending = "ascending"` · [Source](../../resource/resource.go#L446)
 
 Ascending orders smaller values first.
 
 ### Avatar
 
-`const Avatar = "avatar"` · [Source](../../resource/resource.go#L76)
+`const Avatar = "avatar"` · [Source](../../resource/resource.go#L124)
 
 Avatar displays a text URL as a circular image.
 
 ### Boolean
 
-`const Boolean = "boolean"` · [Source](../../resource/resource.go#L46)
+`const Boolean = "boolean"` · [Source](../../resource/resource.go#L78)
 
 Boolean is a boolean field.
+
+### Code
+
+`const Code = "code"` · [Source](../../resource/resource.go#L98)
+
+Code stores source code text edited in a lazy-loaded code editor.
+
+### Color
+
+`const Color = "color"` · [Source](../../resource/resource.go#L94)
+
+Color stores a validated #RRGGBB hex color string.
 
 ### Create
 
@@ -1717,31 +1963,31 @@ Create permits creating a record.
 
 ### Date
 
-`const Date = "date"` · [Source](../../resource/resource.go#L50)
+`const Date = "date"` · [Source](../../resource/resource.go#L82)
 
 Date is a calendar date without a time of day (go.laravel.com/date.Date).
 
 ### DateRange
 
-`const DateRange = "date_range"` · [Source](../../resource/resource.go#L70)
+`const DateRange = "date_range"` · [Source](../../resource/resource.go#L118)
 
 DateRange filters a date or timestamp column by an inclusive "from..to" range.
 
 ### DateTime
 
-`const DateTime = "datetime"` · [Source](../../resource/resource.go#L52)
+`const DateTime = "datetime"` · [Source](../../resource/resource.go#L84)
 
 DateTime is a timestamp stored in time.Time and transmitted as UTC RFC3339.
 
 ### Decimal
 
-`const Decimal = "decimal"` · [Source](../../resource/resource.go#L54)
+`const Decimal = "decimal"` · [Source](../../resource/resource.go#L86)
 
 Decimal is an exact arbitrary-precision decimal (go.laravel.com/numeric.Decimal).
 
 ### DecimalRange
 
-`const DecimalRange = "decimal_range"` · [Source](../../resource/resource.go#L72)
+`const DecimalRange = "decimal_range"` · [Source](../../resource/resource.go#L120)
 
 DecimalRange filters a decimal column by an inclusive "min..max" range.
 
@@ -1753,7 +1999,7 @@ Delete permits removing a record.
 
 ### Descending
 
-`const Descending = "descending"` · [Source](../../resource/resource.go#L340)
+`const Descending = "descending"` · [Source](../../resource/resource.go#L448)
 
 Descending orders larger values first.
 
@@ -1771,9 +2017,15 @@ Export permits downloading the explicitly configured collection fields.
 
 ### Float
 
-`const Float = "float"` · [Source](../../resource/resource.go#L56)
+`const Float = "float"` · [Source](../../resource/resource.go#L88)
 
 Float is an opt-in IEEE 754 float64 field rejecting NaN and Inf.
+
+### ForceDelete
+
+`const ForceDelete Operation = "force_delete"` · [Source](../../resource/resource.go#L35)
+
+ForceDelete permits permanently deleting a soft-deleted record from trash.
 
 ### FullPage
 
@@ -1789,13 +2041,13 @@ Gallery is a virtual ordered media gallery field backed by a registered attachme
 
 ### HTML
 
-`const HTML = "html"` · [Source](../../resource/resource.go#L42)
+`const HTML = "html"` · [Source](../../resource/resource.go#L74)
 
 HTML stores HTML source as plain text. The host owns content validation.
 
 ### Image
 
-`const Image = "image"` · [Source](../../resource/resource.go#L78)
+`const Image = "image"` · [Source](../../resource/resource.go#L126)
 
 Image displays a text URL as a thumbnail.
 
@@ -1807,27 +2059,45 @@ Import permits previewing explicitly declared input fields.
 
 ### IntRange
 
-`const IntRange = "int_range"` · [Source](../../resource/resource.go#L68)
+`const IntRange = "int_range"` · [Source](../../resource/resource.go#L116)
 
 IntRange filters an integer column by an inclusive "min..max" range.
 
 ### Integer
 
-`const Integer = "integer"` · [Source](../../resource/resource.go#L48)
+`const Integer = "integer"` · [Source](../../resource/resource.go#L80)
 
 Integer is a signed integer field, represented as decimal text in clients.
 
 ### JSON
 
-`const JSON = "json"` · [Source](../../resource/resource.go#L58)
+`const JSON = "json"` · [Source](../../resource/resource.go#L90)
 
 JSON is a structured document backed by go.laravel.com/db.JSON&#91;T&#93;.
+
+### JSONRepeater
+
+`const JSONRepeater = "json_repeater"` · [Source](../../resource/resource.go#L100)
+
+JSONRepeater stores a structured slice of items in a single db.JSON&#91;&#91;&#93;Item&#93; column.
+
+### KeyValue
+
+`const KeyValue = "keyvalue"` · [Source](../../resource/resource.go#L92)
+
+KeyValue stores a string-to-string dictionary in a Laravel db.JSON&#91;map&#91;string&#93;string&#93; column.
 
 ### List
 
 `const List Operation = "list"` · [Source](../../resource/resource.go#L21)
 
 List permits viewing the scoped collection.
+
+### Markdown
+
+`const Markdown = "markdown"` · [Source](../../resource/resource.go#L96)
+
+Markdown stores Markdown text edited in a lazy-loaded split editor with safe preview.
 
 ### MaxRichTextImages
 
@@ -1839,9 +2109,15 @@ List permits viewing the scoped collection.
 
 Modal opens a centered dialog.
 
+### MorphToKind
+
+`const MorphToKind = "morph_to"` · [Source](../../resource/resource.go#L106)
+
+MorphToKind marks an editable polymorphic MorphToSelect relation field.
+
 ### MultiSelect
 
-`const MultiSelect = "multiselect"` · [Source](../../resource/resource.go#L62)
+`const MultiSelect = "multiselect"` · [Source](../../resource/resource.go#L110)
 
 MultiSelect stores configured string keys in a Laravel JSON column.
 
@@ -1853,7 +2129,7 @@ Multipart uses the ordinary Laravel form submission.
 
 ### NumberRange
 
-`const NumberRange = "number_range"` · [Source](../../resource/resource.go#L74)
+`const NumberRange = "number_range"` · [Source](../../resource/resource.go#L122)
 
 NumberRange filters a floating-point column by an inclusive "min..max" range.
 
@@ -1883,19 +2159,19 @@ Restore permits recovering a soft-deleted record.
 
 ### RichText
 
-`const RichText = "richtext"` · [Source](../../resource/resource.go#L44)
+`const RichText = "richtext"` · [Source](../../resource/resource.go#L76)
 
 RichText stores a restricted Tiptap JSON document as text.
 
 ### RichTextArticle
 
-`const RichTextArticle RichTextPreset = "article"` · [Source](../../resource/resource.go#L88)
+`const RichTextArticle RichTextPreset = "article"` · [Source](../../resource/resource.go#L136)
 
 RichTextArticle adds a smaller heading, block quotes, tables and code blocks.
 
 ### RichTextCompact
 
-`const RichTextCompact RichTextPreset = "compact"` · [Source](../../resource/resource.go#L86)
+`const RichTextCompact RichTextPreset = "compact"` · [Source](../../resource/resource.go#L134)
 
 RichTextCompact preserves the standard formatting controls.
 
@@ -1905,31 +2181,55 @@ RichTextCompact preserves the standard formatting controls.
 
 ### RowDelete
 
-`const RowDelete RowAction = "delete"` · [Source](../../resource/resource.go#L205)
+`const RowDelete RowAction = "delete"` · [Source](../../resource/resource.go#L329)
 
 ### RowEdit
 
-`const RowEdit RowAction = "edit"` · [Source](../../resource/resource.go#L203)
+`const RowEdit RowAction = "edit"` · [Source](../../resource/resource.go#L327)
+
+### RowForceDelete
+
+`const RowForceDelete RowAction = "force_delete"` · [Source](../../resource/resource.go#L330)
 
 ### RowRestore
 
-`const RowRestore RowAction = "restore"` · [Source](../../resource/resource.go#L204)
+`const RowRestore RowAction = "restore"` · [Source](../../resource/resource.go#L328)
 
 ### RowView
 
-`const RowView RowAction = "view"` · [Source](../../resource/resource.go#L202)
+`const RowView RowAction = "view"` · [Source](../../resource/resource.go#L326)
 
 ### Search
 
-`const Search = "search"` · [Source](../../resource/resource.go#L64)
+`const Search = "search"` · [Source](../../resource/resource.go#L112)
 
 Search is the resource-wide text search rendered above the list.
 
 ### Select
 
-`const Select = "select"` · [Source](../../resource/resource.go#L60)
+`const Select = "select"` · [Source](../../resource/resource.go#L108)
 
 Select stores one configured string key.
+
+### SummaryAvg
+
+`const SummaryAvg SummaryKind = "avg"` · [Source](../../resource/resource.go#L43)
+
+### SummaryCount
+
+`const SummaryCount SummaryKind = "count"` · [Source](../../resource/resource.go#L46)
+
+### SummaryMax
+
+`const SummaryMax SummaryKind = "max"` · [Source](../../resource/resource.go#L45)
+
+### SummaryMin
+
+`const SummaryMin SummaryKind = "min"` · [Source](../../resource/resource.go#L44)
+
+### SummarySum
+
+`const SummarySum SummaryKind = "sum"` · [Source](../../resource/resource.go#L42)
 
 ### TUS
 
@@ -1937,23 +2237,47 @@ Select stores one configured string key.
 
 TUS sends the bytes separately through a host-provided resumable upload.
 
+### Tags
+
+`const Tags = "tags"` · [Source](../../resource/resource.go#L102)
+
+Tags stores free-form string tag chips in a db.JSON&#91;&#91;&#93;string&#93; column.
+
 ### Text
 
-`const Text = "text"` · [Source](../../resource/resource.go#L38)
+`const Text = "text"` · [Source](../../resource/resource.go#L70)
 
 Text is a single-line string field.
 
 ### Textarea
 
-`const Textarea = "textarea"` · [Source](../../resource/resource.go#L40)
+`const Textarea = "textarea"` · [Source](../../resource/resource.go#L72)
 
 Textarea is a multiline string field.
 
 ### Toggle
 
-`const Toggle = "toggle"` · [Source](../../resource/resource.go#L66)
+`const Toggle = "toggle"` · [Source](../../resource/resource.go#L114)
 
 Toggle is a boolean filter rendered as an optional checkbox.
+
+### TrashedOnly
+
+`const TrashedOnly TrashedMode = "only"` · [Source](../../resource/resource.go#L65)
+
+TrashedOnly returns only soft-deleted records.
+
+### TrashedWith
+
+`const TrashedWith TrashedMode = "with"` · [Source](../../resource/resource.go#L63)
+
+TrashedWith returns both active and soft-deleted records.
+
+### TrashedWithout
+
+`const TrashedWithout TrashedMode = "without"` · [Source](../../resource/resource.go#L61)
+
+TrashedWithout returns only active (non-deleted) records (default).
 
 ### Update
 
@@ -1971,7 +2295,7 @@ ErrActionUnavailable means the record no longer allows a requested transition.
 
 ### ErrForbidden
 
-`var ErrForbidden error` · [Source](../../resource/resource.go#L457)
+`var ErrForbidden error` · [Source](../../resource/resource.go#L570)
 
 ErrForbidden describes a denied operation.
 
@@ -1983,13 +2307,13 @@ ErrInvalidConfirmation reports a malformed, expired, or tampered batch confirmat
 
 ### ErrInvalidQuery
 
-`var ErrInvalidQuery error` · [Source](../../resource/resource.go#L461)
+`var ErrInvalidQuery error` · [Source](../../resource/resource.go#L574)
 
 ErrInvalidQuery describes an invalid list filter, order or page.
 
 ### ErrNotFound
 
-`var ErrNotFound error` · [Source](../../resource/resource.go#L459)
+`var ErrNotFound error` · [Source](../../resource/resource.go#L572)
 
 ErrNotFound describes an absent or out-of-scope record.
 

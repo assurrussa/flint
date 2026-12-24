@@ -45,6 +45,38 @@ func (s *store[T]) BulkUpdates() []resource.BulkUpdate {
 	return s.bulkUpdates
 }
 
+// BulkUpdatesFor returns the declared bulk updates whose target fields are all writable by the caller.
+func (s *store[T]) BulkUpdatesFor(ctx context.Context) ([]resource.BulkUpdate, error) {
+	updates := s.BulkUpdates()
+	if len(updates) == 0 || !s.HasFieldPolicy() {
+		return updates, nil
+	}
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]resource.BulkUpdate, 0, len(updates))
+	for _, u := range updates {
+		if s.bulkUpdateAllowed(u, fp) {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
+func (s *store[T]) bulkUpdateAllowed(u resource.BulkUpdate, fp resolvedFieldPolicy) bool {
+	if !fp.restricted {
+		return true
+	}
+	for key := range u.Values {
+		f, ok := s.fieldByKey(key)
+		if !ok || !fp.canUpdate(f) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *store[T]) UpdateMany(ctx context.Context, action string, records []resource.RevisionedID) error {
 	updates := s.BulkUpdates()
 	index := slices.IndexFunc(updates, func(update resource.BulkUpdate) bool { return update.Key == action })
@@ -55,8 +87,22 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 	if err != nil {
 		return err
 	}
-	validate := func(T) (map[string]any, error) {
-		return validateValues(s.fields, resource.Update, updates[index].Values, binding.decodeValue)
+	schemaFP, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return err
+	}
+	if !s.bulkUpdateAllowed(updates[index], schemaFP) {
+		return resource.ErrForbidden
+	}
+	validate := func(row T) (map[string]any, error) {
+		fp, err := s.recordFieldPolicy(ctx, schemaFP, row)
+		if err != nil {
+			return nil, err
+		}
+		if !s.bulkUpdateAllowed(updates[index], fp) {
+			return nil, resource.ErrForbidden
+		}
+		return validateValuesFor(s.fields, resource.Update, updates[index].Values, binding.decodeValue, fp)
 	}
 	txCtx, err := s.writeContext(ctx)
 	if err != nil {
@@ -67,7 +113,7 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 		ops := s.operationsFor(resource.Mutation{}, plan)
 		ops.Lock = s.lockBulkUpdate
 		for _, item := range ordered {
-			if err := s.preflightBulkUpdate(tx, item); err != nil {
+			if err := s.preflightBulkUpdate(tx, item, updates[index], schemaFP); err != nil {
 				return err
 			}
 		}
@@ -82,13 +128,22 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 	})
 }
 
-func (s *store[T]) preflightBulkUpdate(ctx context.Context, item resource.RevisionedID) error {
+func (s *store[T]) preflightBulkUpdate(
+	ctx context.Context, item resource.RevisionedID, update resource.BulkUpdate, schemaFP resolvedFieldPolicy,
+) error {
 	row, err := s.lockBulkUpdate(ctx, item.ID)
 	if err != nil {
 		return err
 	}
 	if err := s.authorize(ctx, resource.Update, &row); err != nil {
 		return err
+	}
+	fp, err := s.recordFieldPolicy(ctx, schemaFP, row)
+	if err != nil {
+		return err
+	}
+	if !s.bulkUpdateAllowed(update, fp) {
+		return resource.ErrForbidden
 	}
 	return s.checkRevision(ctx, row, item.Revision)
 }

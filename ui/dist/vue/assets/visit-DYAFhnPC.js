@@ -1,1 +1,0 @@
-function e(e){let t=!1;return e(()=>{t=!0}),t}function t(t){return new Promise(n=>{let r=!1;e(e=>t({onStart:e,headers:{"Cache-Control":`no-cache`},onBeforeUpdate:()=>{r=!0},onSuccess:()=>n(r),onNetworkError:()=>!1,onHttpException:()=>!1,onCancel:()=>n(!1),onFinish:()=>n(!1)}))||n(!1)}).catch(()=>!1)}export{e as n,t};

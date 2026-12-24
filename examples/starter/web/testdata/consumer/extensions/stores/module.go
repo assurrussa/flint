@@ -18,7 +18,7 @@ func Module(options flint.ModelOptions[models.DemoStore]) flint.Module {
 				Translations: map[string]string{"ru": "Пока нет доступных магазинов"},
 			},
 		}},
-	}, options)
+	}.WithOptions(options))
 
 	return flint.Module{ID: "shop.stores", Resources: []flint.Registration{stores}}
 }

@@ -11,16 +11,6 @@ one editorial team. Only drafts can be published or moved to the trash.
 
 Both paths use the same table, model, forms and publish action.
 
-<details lang="ru">
-<summary>Как создать и опубликовать первый пост</summary>
-
-Сохраните вход через сайт или создайте отдельную учётную запись Flint.
-Добавьте таблицу и модель `Post`.
-В форме можно изменить только заголовок. Для публикации откройте меню строки и
-выберите **Publish**. Сервер проверит право на операцию и текущую версию записи.
-
-</details>
-
 ## Keep the site login
 
 [Mount Flint with your staff policy](installation.md#existing-site-with-a-staff-policy).
@@ -38,23 +28,30 @@ path differs from `app`, adjust the imports and the generator's model path.
 
 ## Install the panel
 
-Start with Go 1.27.5, Git and a fresh PostgreSQL database. In a new directory
+Start with Go 1.27.5, Git and SQLite (or PostgreSQL). In a new directory
 run the following commands. If you already followed [Installation](installation.md#new-project-without-a-site-login),
 keep your application, key and account and [add the table](#add-the-posts-table).
 
 ```sh
-git clone --branch v0.4.0 --depth 1 https://github.com/laravel/go.git newsroom
+git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git newsroom
 cd newsroom
 cp .env.example .env
 ```
 
-Set `DATABASE_URL` in `.env` to your empty database. Use
-`APP_URL=http://127.0.0.1:8000` and `SESSION_DRIVER=database`. Generate the
-application key once and install the first Flint release candidate.
+Point `.env` to your SQLite file (`DATABASE_URL=sqlite:./database/shop.sqlite`,
+with `sqlite.Driver` added in `bootstrap/app.go` as shown in
+[Installation](installation.md#new-project-without-a-site-login)) or an empty
+PostgreSQL database, set `APP_URL=http://127.0.0.1:8000` and
+`SESSION_DRIVER=database`, generate the application key once and install Flint
+and its prebuilt client assets (`v1.0.0-rc.3` targets this pre-release
+candidate on Laravel Go `v0.5.0`, distinct from the earlier published
+`v1.0.0-rc.1` release):
 
 ```sh
+go mod tidy
 go run . key:generate
-go get github.com/assurrussa/flint@v1.0.0-rc.1
+go get github.com/assurrussa/flint@v1.0.0-rc.3
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
 ```
 
 Replace `main.go` with this entry point.
@@ -70,11 +67,19 @@ import (
     "app/bootstrap"
 
     "github.com/assurrussa/flint"
+    flintreact "github.com/assurrussa/flint-assets/react"
+    flintvue "github.com/assurrussa/flint-assets/vue"
 )
 
 func main() {
+    client := flint.Client(os.Getenv("FLINT_CLIENT"))
+    assets := flintreact.FS()
+    if client == flint.Vue {
+        assets = flintvue.FS()
+    }
     panel := flint.New(flint.Config{
-        Client:   flint.Client(os.Getenv("FLINT_CLIENT")),
+        Client:   client,
+        ClientFS: assets,
         BasePath: os.Getenv("FLINT_BASE_PATH"),
     }, flint.IndependentAuth(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {
@@ -84,6 +89,7 @@ func main() {
 ```
 
 ```sh
+mkdir -p database
 go mod tidy
 go run . migrate
 go run . flint:admin:create owner@example.test
@@ -282,10 +288,9 @@ func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {
         },
         Concurrency: flint.Concurrency{RevisionColumn: "revision"},
         SoftDelete:  true,
-    }, flint.ModelOptions[models.Post]{
-        Scope:         crud.AllRows[models.Post],
-        Authorize:     managePosts,
-        RecordActions: actions,
+        Scope:       crud.AllRows[models.Post],
+        Authorize:   managePosts,
+        Actions:     actions,
     })
 }
 
@@ -426,10 +431,11 @@ import (
     "go.laravel.com/model"
 
     "github.com/assurrussa/flint"
+    flintreact "github.com/assurrussa/flint-assets/react"
 )
 
 func TestPublishPost(t *testing.T) {
-    panel := flint.New(flint.Config{Authorize: authorizeStaff}, flint.CRUD(posts(publishPost())))
+    panel := flint.New(flint.Config{ClientFS: flintreact.FS(), Authorize: authorizeStaff}, flint.CRUD(posts(publishPost())))
     app := laraveltest.New(t, laravel.Options{
         Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel},
     }, laraveltest.Env(map[string]string{

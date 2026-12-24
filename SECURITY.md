@@ -1,20 +1,25 @@
-# Reporting a vulnerability
+# Security Policy
 
-Please keep technical details private. On the [repository security page](https://github.com/assurrussa/flint/security),
-use **Report a vulnerability** when that option is available.
+## Supported versions
 
-If the form is unavailable, contact the maintainer through an existing
-private channel. If you have no private contact, [request a private contact](https://github.com/assurrussa/flint/issues/new)
-with a neutral message such as “Please provide a private security reporting
-channel.” Wait for a verified private channel before sending any details.
-Never put affected endpoints, reproduction steps, data or logs in a public
-issue or pull request.
+| Version | Supported |
+| --- | --- |
+| `v1.0.x` | Yes |
+| Earlier development snapshots and pre-releases | No |
 
-In private, include the affected commit or tag, enabled modules and versions,
-required permissions, expected and observed behavior and a minimal example
-using synthetic data. Omit real personal data, credentials, tokens and
-connection strings. Coordinate disclosure with the maintainer.
+## Reporting a vulnerability
 
-For the current pre-release, identify the exact revision you tested.
-See the [version matrix and support scope](docs/releasing.md) for the
-core and separately versioned adapters.
+Please keep technical details private until a fix is released.
+
+1. Preferred: open a private advisory on the [GitHub Security Advisories page](https://github.com/assurrussa/flint/security/advisories/new) using **Report a vulnerability**.
+2. Alternative: if GitHub Advisories are unavailable, open a minimal issue titled `Private security reporting channel request` with no vulnerability details and wait for a private email/channel from the maintainer.
+
+Never include affected endpoints, reproduction steps, credentials, tokens, connection strings or production data in a public issue or pull request.
+
+### What to include in your private report
+
+- Flint commit or version tag, Go version and client (`react` or `vue`).
+- Enabled modules, login mode (host login vs `IndependentAuth`), and optional adapters.
+- Required permissions/roles, expected vs observed behavior, and a minimal synthetic reproduction.
+
+We aim to acknowledge reports within 48 hours and coordinate disclosure once a patch is verified. See the [version matrix and release process](maintainers/releasing.md) for core and separately versioned integration modules.

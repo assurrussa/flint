@@ -1,58 +1,97 @@
 # Upgrading a host application
 
-These guides target the first Flint release candidate, `v1.0.0-rc.1`,
-with Laravel Go v0.4.0. Record the current versions before changing your app.
-For the earlier Laravel Go 0.3 integration, follow the
-[older host migration](upgrade-from-177.md) first.
+These steps target Flint `v1.0.0-rc.3` (pre-release candidate on Go 1.27.5 and
+Laravel Go `v0.5.0`). Record your running versions and take a verified database
+backup before modifying dependencies.
+
+> **Manual migration boundary from `v1.0.0-rc.1` (Laravel Go `v0.4.0`):**
+> RC.1 shipped separate analytics, gouploads, mcp and mediaresizer modules.
+> In RC.3 authhub, locks, notifyhub and oidc are separate modules too.
+> Back up the database, upgrade Laravel Go to `v0.5.0`, adopt `flint-assets`,
+> update Go and SDK imports, and verify `flint:doctor --strict --json`
+> before opening traffic.
 
 ## Record the running version
 
-Run these commands in the application module. Save the dependency files
-and the previous client build with the deployment record.
+Run these checks in your application module and store the output alongside your
+deployment record:
 
 ```sh
 go list -m github.com/assurrussa/flint go.laravel.com
 go run . flint:doctor --json
+go run . flint:upgrade --json
 ```
 
-Note the panel path, login mode, table prefix, optional adapters, database
-connections and enabled modules. Back up application data according to
-the host's recovery policy before applying migrations.
+Note your `BasePath`, login mode (`IndependentAuth` vs host login), table
+prefix, enabled optional adapters and custom UI workspace directory.
 
 ## Update Go callers before changing versions
 
-If your Go code supplies struct fields by position, name them before
-updating Flint. Otherwise a new optional field can break the build.
-Skip replacements that already use field names. Run your application's
-tests on the current version before changing dependencies.
+Always use keyed struct literals (`flint.Config{BasePath: ...}`) rather than
+positional literals so newly added optional fields never break compilation.
 
-### Panel, model and mutation literals
+### Panel, model, MCP and mutation literals
 
-Between `a9e49f4a` and `6faa44f4`, the panel gained `Config.Inspector`,
-model registration gained `ModelOptions.Wizard` and a resource write gained
-`Mutation.WizardRevision`. A positional caller built at the first revision
-and failed at the second. The [keyed caller](../testdata/upgrade/caller/keyed.go)
-builds at both revisions. The API check builds it against the comparison
-revision and the current source.
+Use keyed fields on `flint.Config`, unified `flint.Resource[T]` (or
+`flint.ModelOptions[T]` when kept separate), `flint.Grid`, `flint.GridAction`,
+`flint.IndependentAuthConfig`, and `resource.Mutation`. Notice the two MCP
+packages have distinct roles:
 
-Replace positional values in all three literals. For example, name the
-first two panel values `BasePath` and `Client`, the model callbacks
-`Scope` and `Authorize`, and the first mutation value `Snapshot`.
-Retain any other host settings and write inputs by name.
+- `github.com/assurrussa/flint/mcp` (part of the core module) holds the public
+  projection, proposal and developer-metadata types (`mcp.Developer*`).
+- `github.com/assurrussa/flint/integrations/mcp` (separate optional adapter at
+  `v0.1.0-rc.3`) provides the stdio and Remote OAuth 2.1 MCP server module
+  (`flintmcp.New`, `flintmcp.Remote`, `flint:mcp`).
+
+Call `*flint.Panel` operations through its seven sub-facades (`Records()`,
+`Access()`, `Auth()`, `Operations()`, `Appearance()`, `History()` and `Inbox()`),
+and pass `ClientFS: flintreact.FS()` or `flintvue.FS()` from
+`github.com/assurrussa/flint-assets/{react,vue}` (or `os.DirFS(...)` for a
+custom build):
 
 ```go
-panel := flint.Config{BasePath: "/office", Client: flint.React}
+panel := flint.Config{BasePath: "/office", Client: flint.React, ClientFS: flintreact.FS()}
 options := flint.ModelOptions[Invoice]{Scope: scope, Authorize: authorize}
 input := resource.Mutation{Snapshot: snapshot, Values: values}
 ```
 
-Leaving the new fields at their zero values preserves ordinary forms
-and keeps Inspector off. This source change requires no data migration.
+### Workflow monitor callers
+
+RC.3 removes `List`, `Detail` and `Summary` from `flint.WorkflowMonitorConfig`.
+Even `rows, err := cfg.Summary(ctx, conn, from, through)` needs migration.
+The internal functions are private to Flint.
+
+For operator screens, register [`flint.WorkflowMonitor(cfg)`](workflow-monitor.md)
+with Access. To show totals, enable `DefaultJournalSummary` only with the
+built-in, unprefixed SQL journal and no `AllowRun` callback.
+
+For programmatic access the host owns the query and the authorization check.
+Use the native workflow store's `List`, `Find` and `Entries` with the same
+scenario and per-run restrictions. Keep payloads and raw errors private.
+There is no drop-in summary method. If you used `rows[i].Total`, the following
+[host example](../testdata/docs/guides/workflow.go) counts one configured
+scenario in an inclusive window. Call it only after authorizing the operator
+for application-wide counts and pass the journal connection. Keep a per-run
+policy in place if required and omit the aggregate.
+
+<!-- source: testdata/docs/guides/workflow.go | func WorkflowTotal -->
+```go
+func WorkflowTotal(ctx context.Context, cfg flint.WorkflowMonitorConfig, journal *db.DB, name string, from, through time.Time) (int, error) {
+    if _, ok := cfg.Scenarios[name]; !ok || !cfg.DefaultJournalSummary || cfg.AllowRun != nil {
+        return 0, flint.ErrAccessDenied
+    }
+    q := db.Table("workflow_runs").On(journal.Writer()).
+        WhereEq("workflow", name).WhereGe("created_at", from).WhereLe("created_at", through)
+    if journal.Dialect() == db.MySQL || journal.Dialect() == db.MariaDB {
+        q = q.WhereRaw("cast(workflow as binary) = cast(? as binary)", name)
+    }
+    return q.Count(ctx)
+}
+```
 
 ### Resource lists
 
-In the resource definition, replace the two positional values
-`{key, values}` in `GridFilterLinks` with named fields.
+Use keyed fields for `resource.GridFilterLinks` and `resource.GridPresentation`:
 
 ```go
 resource.GridFilterLinks{
@@ -60,13 +99,6 @@ resource.GridFilterLinks{
     Values: values,
 }
 ```
-
-Leave `Labels` unset to reuse badge text. Set it only to
-[override shortcut labels](datagrid.md#filter-a-boolean-field).
-
-For `GridPresentation`, replace `{summary, layout, views, empty}` as
-shown below. Both list changes preserve existing URLs and need no
-database migration.
 
 ```go
 resource.GridPresentation{
@@ -79,152 +111,137 @@ resource.GridPresentation{
 
 ### Independent sign-in
 
-For `IndependentAuthConfig`, the old values
-`{security, adapter, false, "", nil}` become the following.
+Pass SSO providers through keyed `Providers` entries on `flint.IndependentAuthConfig`:
 
 ```go
 flint.IndependentAuthConfig{
-    Security: security,
-    SSO:      adapter,
+    Security:  security,
+    Providers: []flint.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}},
 }
 ```
 
-Keep any invitations, setup token or profile settings your app uses.
-If you already store SSO links, [migrate the links before switching traffic](#verify-before-switching-traffic).
+If you have existing single-provider SSO links from an earlier snapshot, follow
+[Upgrade existing SSO links](admin-auth.md#upgrade-existing-sso-links) before
+opening traffic.
 
 ### Generators
 
-Check the other [pre-release changes](../CHANGELOG.md#breaking-changes)
-that affect your app. In particular, scripts that generate a
-[page or widget](extensions.md#generate-a-page-or-dashboard-widget)
-now need an explicit `--auth` policy. Choose `--auth=panel` only if every
-staff member admitted to the panel should have access. Use `--auth=host`
-for an application policy or `--auth=rbac` for a registered permission.
+Generators for pages and widgets (`flint:make:page`, `flint:make:widget`)
+require an explicit `--auth` flag (`host`, `rbac` or `panel`). New installations
+can also run `go run github.com/assurrussa/flint/cmd/flint install` before
+wiring Flint into `main.go`, and scaffold cell renderers with `flint:make:cell`.
+`flint:make:action` now generates `flint.Resource[T].Actions` declarations.
+See [CLI commands](cli.md) and [CHANGELOG](../CHANGELOG.md#breaking-changes) for
+the full command list and breaking-change migration notes.
 
 ## Update the Go modules
 
-1. Use the exact [tested Go version and installation command](installation.md#install-the-go-module).
-2. Update the [separate adapters](integrations.md#install-matching-versions)
-   used by your application to `v0.1.0-rc.1`. Check `go list -m all`.
-3. Run `go mod tidy` and `go mod verify`. Check that no development
-   replacement or workspace overrides the intended module.
-4. Compile the host and run its tests. For a stock embedded client,
-   the updated assets already ship with the dependency.
+1. Upgrade `go.laravel.com` to `v0.5.0`, then update Flint and `flint-assets`
+   together (keep versions aligned on `v1.0.0-rc.3`):
+   ```sh
+   go get go.laravel.com@v0.5.0
+   go get github.com/assurrussa/flint@v1.0.0-rc.3
+   go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
+   ```
+   Until `v1.0.0-rc.3` is tagged and published, resolve it from a local checkout
+   or staged module proxy rather than `@v1.0.0`.
+2. Update any [optional adapters](integrations.md#install-matching-versions)
+   used by your application to `v0.1.0-rc.3` (including `authhub`, `notifyhub`,
+   `oidc` and `locks` if migrating from older root imports).
+3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
+   remain.
+4. Compile and run your application test suite.
 
 ## Keep existing handlers
 
-The shorter [route helpers](routing.md) accept the same Laravel handlers.
-You can use them alongside existing `flint.Route` declarations. Keep
-custom middleware, record authorization and request types. Register
-`flint.Shell` once if it covers the same dashboard, sidebar, breadcrumbs
-and navigation search you currently compose by hand.
+Route helpers (`flint.GetGrid`, `flint.GetForm`, `flint.Prefix`, `flint.Shell`)
+coexist with existing `flint.Route` declarations and `flint.CRUD(...)`. Note:
 
-If the panel already includes CRUD, retain it. `flint.StandardModules()`
-includes CRUD, while `flint.Shell()` supplies the common UI only.
-[Standalone grids](grids.md) and [forms](forms.md) can coexist with resource
-screens. Verify route names, active sidebar states, direct denials and
-return links when switching an existing section.
-
-Check [group and route permissions](routing.md#protect-writes-in-a-route-group).
-Repeated `.Can()` calls now require every listed permission. If a
-[standalone grid action](grids.md#offer-row-actions) needs a row revision,
-pass it in the action's `Body` and check it in the handler. `RenderGrid`
-now sends only declared columns from `GridRow.Values`.
+- Repeated `.Can(...)` calls are cumulative (every listed permission is required).
+- `RenderGrid` projects only declared `Columns` from `GridRow.Values`.
+- Put row action write metadata (such as revisions) in `GridAction.Body` and
+  validate it in your handler.
 
 ## Refresh an existing custom client
 
-Skip this step for the embedded client. For standalone Form or DataGrid
-packages, follow the [component archive update](components.md#update-a-standalone-package).
+Skip this section if you use prebuilt `flint-assets/{react,vue}`. For
+standalone components, see [React and Vue components](components.md#update-a-standalone-package).
 
-Run the standalone tool before booting a host whose current client is
-incompatible. Preserve your local Vite configuration and custom pages.
-The SDK declares an exact Vite peer. The current scaffold uses Vite
-`8.3.8` for both clients. When upgrading a client generated with `8.3.3`,
-update the development dependency before refreshing the lockfile or
-npm will report `ERESOLVE`. Check the version in the selected SDK if
-your application uses another revision.
+Flint publishes compiled ESM + `.d.ts` SDK packages to npm
+(`@assurrussa/flint-react` and `@assurrussa/flint-vue`, pre-release tag
+`1.0.0-rc.3` on the `next` dist-tag; `--tag latest` is reserved for stable
+`v1.0.0`) with relaxed SemVer peer ranges (`vite: ^8.0.0`) and local Vite HMR
+(`npm run dev`). Use `flint:upgrade` to detect legacy `file:flint-sdk.tgz`
+references and apply safe updates automatically, and move headless controller
+and write-engine imports to `/controllers`:
 
-For a React project, run the following from the host module.
+```tsx
+// Moved from '@assurrussa/flint-react' root to '/controllers'
+import { createWriteState, type WriteEngine } from '@assurrussa/flint-react/controllers'
+```
+
+If you used `computeChartGeometry`, `defaultChartValueFormat`, or
+`ChartGeometry` directly from `@assurrussa/flint-{react,vue}`, import them
+from `@assurrussa/flint-react-components/ui` (or `vue-components/ui`) instead.
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint-ui -client react
+go run . flint:upgrade --apply
 cd flint-ui/react
-npm pkg set devDependencies.vite=8.3.8
-npm install --package-lock-only ./flint-sdk.tgz
-npm ci
+npm install @assurrussa/flint-react@1.0.0-rc.3
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue use `-client vue` and `flint-ui/vue`. If an older app does not yet
-have the extension check, see [the migration steps](extensions.md#upgrade-an-existing-client).
-Stage the complete `dist` directory with the matching server, then return
-to the host root.
+For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.3`. Keep your
+`vite.config.ts` and custom pages/fields/widgets; you can enable
+`fieldsDir: './fields'`, `cellsDir: './cells'`, and `widgetsDir: './widgets'` in
+`flintBuild` for automatic discovery alongside `pagesDir`. Deploy the complete
+`dist` directory alongside the upgraded Go binary.
 
-<details lang="ru">
-<summary>Как обновить lock-файл при замене архива SDK</summary>
+## Automated upgrade matrix policy (`upgradeFrom`)
 
-Извлеките SDK из той же версии модуля Go, что использует сервер. В каталоге клиента
-сверьте версию Vite с требованиями SDK. Выполните
-`npm install --package-lock-only ./flint-sdk.tgz`, затем `npm ci`,
-`npm run typecheck:extensions` и `npm run build`. Сверьте контрольную сумму
-архива SDK с записью в `package-lock.json`.
+The `upgradeFrom` list in `testdata/release/versions.json` accepts stable tags
+of the same major release only. It stays empty until the first stable release.
+The default local matrix currently starts at commit `d8ec20ff`.
 
-</details>
+After RC.3 is published, fetch its tag and run the following from a later
+checkout of the same series. This separate rehearsal uses the local Git tag
+and builds the two SDK versions independently.
+
+```sh
+make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3
+```
+
+The source must be RC.3 or later and an ancestor of the target. The target
+must be a newer `v1.0.0` candidate or stable `v1.0.0`. A tagged target selects
+its SDK. For an untagged checkout the default is the stable SDK pin. Set
+`FLINT_CANDIDATE_RC` and `FLINT_SDK_VERSION` to the **target** candidate
+when testing a later local RC. Clear both overrides for a stable target.
+This exercise does not add a stable support guarantee or verify publication.
 
 ## Verify before switching traffic
 
-If you use the site's login, keep its existing authentication policy.
-For independent accounts with old single-provider links, follow the
-[SSO migration](admin-auth.md#upgrade-existing-sso-links) even if you keep
-the single `SSO` adapter. Verify local owner access, stop old writers
-including workers and take a consistent backup before migrating. If you
-switch to `Providers`, give the original adapter the key `default`, keep
-its callback and clear `SSO`.
-
-Apply the host's reviewed migrations. Check the writer connections
-used by the deployment.
+Apply database migrations and run strict diagnostics against your real
+configuration:
 
 ```sh
 go run . migrate
 go run . flint:doctor --strict --json
 ```
 
-If you already use [Analytics](../integrations/analytics/README.md#change-or-remove-the-binding),
-keep it enabled during migration. Run `go run . migrate --force` for an
-unattended upgrade before starting the new scheduler or workers. This
-adds `flint_analytics_bindings.retry_after` for shared quota pauses.
+Verify:
 
-For a custom client, compare the [SDK fingerprint and capabilities](installation.md#match-a-custom-client-to-the-registered-resources)
-in the doctor report with your intended build. The SDK version can stay
-the same when the archive changes.
-
-After migrating SSO links, compare each account, issuer and subject with
-the backup. Sign in again through each configured provider and verify
-the linked account and permissions.
-
-For [administrator mail](admin-auth.md#configure-mail-and-server-services) or
-[host OTP](otp.md#choose-a-sender) with a built-in Laravel transport,
-verify `MAIL_FROM_ADDRESS` and the provider settings in the worker's
-environment. A missing Resend key or invalid address stops the worker
-before it claims mail. Restart with fresh configuration after a change.
-Check one code through each enabled login or confirmation flow.
-
-Exercise sign-in as a guest, an employee and an unauthorized account.
-Test one list, a record, a rejected edit, an allowed edit and a stale
-revision. Check the original site, links under the configured prefix,
-worker startup and file access for any enabled adapters. Repeat for each
-client you ship.
+- `info.sdkVersion`, `info.sdkFingerprint`, `info.contract` and
+  `info.capabilities` in `flint:doctor --json` match your deployed client.
+- Guest redirect, authorized staff access, non-staff 403 denial, one allowed
+  write, one rejected write and a stale revision check.
+- Configured mailers (`MAIL_FROM_ADDRESS` and provider credentials), queue
+  workers and any enabled optional adapters.
 
 ## Recover from a failed upgrade
 
-Stop new writes if the schema or worker contracts are in doubt. Restore
-the previous server, matching complete assets and worker version together.
-Check migration compatibility before restarting. A binary rollback cannot
-undo a database migration or an external effect. Use the application's
-tested recovery procedure for persisted changes, then repeat the strict
-check and admission tests.
-
-To roll back the SSO migration, stop new writers, account for changes
-since the backup and restore it with the matching application version.
-The old schema cannot represent multiple identities per account.
+Stop new writes if a schema or asset mismatch appears. Roll back the server
+binary, worker process and complete client `dist` directory together. A binary
+rollback does not undo applied database migrations; restore from your verified
+database backup if a migration needs to be reverted, then rerun
+`flint:doctor --strict --json`.

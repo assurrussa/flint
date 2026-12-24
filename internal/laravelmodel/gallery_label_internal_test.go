@@ -6,6 +6,7 @@ import (
 )
 
 func TestGalleryLabelPreservesWholeCharactersAtByteLimit(t *testing.T) {
+	t.Parallel()
 	prefix := strings.Repeat("a", galleryLabelMaxBytes-1)
 	for _, tc := range []struct{ name, object, want string }{
 		{"photos/" + prefix + "b.jpg", "", prefix + "b"},

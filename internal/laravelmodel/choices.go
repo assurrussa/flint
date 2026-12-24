@@ -143,15 +143,30 @@ func (b binding) choiceLabel(key string) string {
 	return key
 }
 
-func (s *store[T]) staticFormChoices(op resource.Operation, record resource.Record) resource.Record {
+func (s *store[T]) staticFormChoicesFor(op resource.Operation, record resource.Record, fp resolvedFieldPolicy) resource.Record {
 	for _, field := range s.fields {
-		if field.choices == nil || !field.writable(op) {
+		if field.choices == nil || !fp.canWrite(field.field, op) {
 			continue
 		}
 		if record.Choices == nil {
 			record.Choices = make(map[string][]resource.Choice)
 		}
 		record.Choices[field.field.Key] = field.staticChoices(record.Values[field.field.Key])
+	}
+	for _, m := range s.many {
+		f := m.metadata()
+		if len(m.pivotSpecs()) == 0 || !fp.canWrite(f, op) {
+			continue
+		}
+		for _, spec := range m.pivotSpecs() {
+			if len(spec.field.Options) == 0 || !pivotFieldAllowed(fp, f.Key, spec.field, op) {
+				continue
+			}
+			if record.Choices == nil {
+				record.Choices = make(map[string][]resource.Choice)
+			}
+			record.Choices[f.Key+"."+spec.field.Key] = slices.Clone(spec.field.Options)
+		}
 	}
 	return record
 }

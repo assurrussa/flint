@@ -9,6 +9,7 @@ import (
 	"github.com/assurrussa/outbox/outbox"
 	"go.laravel.com/db"
 
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -17,7 +18,7 @@ func (v *moduleRuntime) authorize(ctx context.Context, _ host.UploadContext, _ s
 	if err != nil {
 		return err
 	}
-	_, err = v.panel.AuthorizeResumableUpload(ctx, target)
+	_, err = ext.Media(v.panel).AuthorizeUpload(ctx, target)
 	return err
 }
 
@@ -35,7 +36,7 @@ func (s videoStrategy) field(ctx context.Context, actor host.UploadContext) (res
 	if err != nil {
 		return resource.Upload{}, err
 	}
-	return s.runtime.panel.AuthorizeResumableUpload(ctx, target)
+	return ext.Media(s.runtime.panel).AuthorizeUpload(ctx, target)
 }
 
 func (s videoStrategy) CanUpload(ctx context.Context, actor host.UploadContext) error {
@@ -186,7 +187,7 @@ func (u *Uploads) RetryProcessing(ctx context.Context, target resource.UploadTar
 	if err != nil {
 		return err
 	}
-	if _, err = v.panel.AuthorizeResumableUpload(ctx, target); err != nil {
+	if _, err = ext.Media(v.panel).AuthorizeUpload(ctx, target); err != nil {
 		return err
 	}
 	retry, ok := u.options.Processing.(interface {

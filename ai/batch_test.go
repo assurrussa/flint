@@ -7,17 +7,18 @@ import (
 	"testing"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
 type batchOperations struct{ sampleOperations }
 
-func (s *batchOperations) Prepare(_ context.Context, key string, changes []flint.MCPChange) (flint.AgentCommand, error) {
+func (s *batchOperations) Prepare(_ context.Context, key string, changes []mcp.Change) (mcp.AgentCommand, error) {
 	s.prepared++
 	if key != "posts" || len(changes) != 2 || changes[0].ID != "one" || changes[1].ID != "two" {
-		return flint.AgentCommand{}, resource.ErrForbidden
+		return mcp.AgentCommand{}, resource.ErrForbidden
 	}
-	return flint.AgentCommand{}, nil
+	return mcp.AgentCommand{}, nil
 }
 
 func TestBatchAuthorizationAndDisclosure(t *testing.T) {

@@ -6,7 +6,7 @@ import type { GridView, ListProps } from '../src/shared/contracts.ts'
 import { galleryLayout, saveGalleryLayout } from '../src/shared/gallery.ts'
 import { gridViewPicker } from '../src/shared/gridControls.ts'
 import { readGridWorkspace, saveGridWorkspace, createGridViews, gridViewPager, gridViewURL, resourceListPager } from '../src/shared/gridViews.ts'
-import { translate } from '../src/shared/locale.ts'
+import { ensureLocale, translate } from '../src/shared/locale.ts'
 import { readWorkspace } from '../src/shared/workspace.ts'
 
 const byName: GridView = { id: 'by-name', name: 'By name', sort: 'name', layout: { density: 'compact' } }
@@ -27,7 +27,8 @@ function page(revision: string, value: { views?: GridView[], active?: string, de
   return { ...list, workspace: { url: '/admin/settings/workspace', entries: { 'grid:categories': { revision, value } } } }
 }
 
-test('the saved view title follows the full, localized option including default and modified states', () => {
+test('the saved view title follows the full, localized option including default and modified states', async () => {
+  await ensureLocale('ru')
   const view = { id: office.id, name: 'Office '.repeat(11).trim(), personal: true }
   const initial = { views: [view], active: '', defaultID: '', modified: false }
   const original = gridViewPicker(initial, message => message)

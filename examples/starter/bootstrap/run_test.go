@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package bootstrap //nolint:testpackage // The command selector is an internal starter detail.
 
 import (
@@ -14,7 +16,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/locks"
+	"github.com/assurrussa/flint/integrations/locks"
 )
 
 func TestStarterRuntimeWithEarlierHostPackage(t *testing.T) {
