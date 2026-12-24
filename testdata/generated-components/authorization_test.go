@@ -180,8 +180,11 @@ func exercise(t *testing.T, client flint.Client, assets fs.FS, browser bool) {
 
 func buildClient(t *testing.T, client flint.Client) fs.FS {
 	t.Helper()
-	prep := exec.CommandContext(t.Context(), "go", "run",
-		filepath.Join(os.Getenv("FLINT_REPO_ROOT"), "cmd/flint"), "prepare-ui", "--client="+string(client))
+	bin := filepath.Join(t.TempDir(), "flint-cli")
+	build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", bin, "./cmd/flint")
+	build.Dir = os.Getenv("FLINT_REPO_ROOT")
+	run(t, build)
+	prep := exec.CommandContext(t.Context(), bin, "prepare-ui", "--client="+string(client))
 	run(t, prep)
 	dir := filepath.Join("flint-ui", string(client))
 	ext := "tsx"

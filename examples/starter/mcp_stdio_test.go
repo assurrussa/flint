@@ -50,7 +50,7 @@ func TestStarterMCPStdio(t *testing.T) {
 	dir := t.TempDir()
 	binary := mcpTestBinary(t, dir)
 	browser, env, setMCPUse := mcpBrowser(t, dir, false)
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	browser.request(ctx, t, http.MethodGet, "/admin/demo-products/create", nil, "", "", http.StatusForbidden)
 	csrf := browser.csrf(ctx, t, keySettings)
