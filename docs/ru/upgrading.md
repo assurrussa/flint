@@ -1,7 +1,7 @@
 # Обновление Flint
 
 Инструкция описывает обновление приложения до предрелизного кандидата Flint
-`v1.0.0-rc.3` и Laravel Go `v0.5.0`. Перед обновлением сделайте резервную копию
+`v1.0.0-rc.4` и Laravel Go `v0.5.0`. Перед обновлением сделайте резервную копию
 базы данных и зафиксируйте текущие версии зависимостей.
 
 > **Граница ручной миграции с `v1.0.0-rc.1` (Laravel Go `v0.4.0`):**
@@ -22,26 +22,26 @@ go run . flint:upgrade --json
 ## 2. Обновите Go-модули
 
 Обновляйте Laravel Go (`v0.5.0`), ядро `flint` и модуль предсобранных ассетов
-`flint-assets` синхронно на канале `v1.0.0-rc.3`:
+`flint-assets` синхронно на канале `v1.0.0-rc.4`:
 
 ```sh
 go get go.laravel.com@v0.5.0
-go get github.com/assurrussa/flint@v1.0.0-rc.3
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
+go get github.com/assurrussa/flint@v1.0.0-rc.4
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
 ```
 
-Пока тег `v1.0.0-rc.3` не опубликован, используйте локальный checkout или
+Пока тег `v1.0.0-rc.4` не опубликован, используйте локальный checkout или
 подготовленный прокси-репозиторий (не используйте преждевременные команды
 `@v1.0.0`). Если вы используете опциональные адаптеры (`gouploads`,
 `mediaresizer`, `mcp`, `analytics`, `authhub`, `notifyhub`, `oidc`, `locks`),
-обновите их до соответствующего тега `v0.1.0-rc.3`:
+обновите их до соответствующего тега `v0.1.0-rc.4`:
 
 ```sh
 go mod tidy
 go mod verify
 ```
 
-### Основные изменения Go API в v1.0.0-rc.3
+### Основные изменения Go API в v1.0.0-rc.4
 
 - **Laravel Go v0.5.0:** поддержка `go.laravel.com/lang` (`lang/*.json`) и
   адаптеров AI SDK (`ai.LaravelAgent`, `ai.LaravelPrompt`).
@@ -57,7 +57,7 @@ go mod verify
 - **Единый `flint.Resource[T]` и разделение MCP:** опции модели
   задаются прямо в `flint.Resource[T]` (без `ModelOptions`). Пакет `github.com/assurrussa/flint/mcp`
   содержит публичные проекции, контракты и типы `mcp.Developer*`, а
-  `github.com/assurrussa/flint/integrations/mcp` (`v0.1.0-rc.3`) — опциональный
+  `github.com/assurrussa/flint/integrations/mcp` (`v0.1.0-rc.4`) — опциональный
   stdio/Remote OAuth 2.1 сервер.
 - **Семь подфасадов `*flint.Panel`:** используйте `panel.Records()`,
   `panel.Access()`, `panel.Auth()`, `panel.Operations()`, `panel.Appearance()`,
@@ -113,7 +113,7 @@ func WorkflowTotal(ctx context.Context, cfg monitor.WorkflowConfig, journal *db.
 Если вы используете только `flint-assets`, этот шаг можно пропустить.
 
 Для собственного клиентского каталога примените автоматическую миграцию с
-устаревшего `file:flint-sdk.tgz` на npm-пакеты канала `next` (`1.0.0-rc.3`;
+устаревшего `file:flint-sdk.tgz` на npm-пакеты канала `next` (`1.0.0-rc.4`;
 тег `latest` зарезервирован для стабильного `v1.0.0`), перенесите импорты
 контроллеров и примитивов записи в subpath `/controllers` и пересоберите бандл:
 
@@ -129,12 +129,12 @@ import { createWriteState, type WriteEngine } from '@assurrussa/flint-react/cont
 ```sh
 go run . flint:upgrade --apply
 cd flint-ui/react
-npm install @assurrussa/flint-react@1.0.0-rc.3
+npm install @assurrussa/flint-react@1.0.0-rc.4
 npm run typecheck:extensions
 npm run build
 ```
 
-Для Vue укажите `flint-ui/vue` и `@assurrussa/flint-vue@1.0.0-rc.3`. Новые
+Для Vue укажите `flint-ui/vue` и `@assurrussa/flint-vue@1.0.0-rc.4`. Новые
 клиентские каталоги поддерживают `npm run dev` (Vite HMR в `APP_ENV=local`) и
 автообнаружение директорий `pagesDir`, `fieldsDir`, `cellsDir` и `widgetsDir`.
 
@@ -142,14 +142,14 @@ npm run build
 
 Список `upgradeFrom` в `testdata/release/versions.json` принимает только
 стабильные теги той же основной версии. До первого стабильного выпуска он
-остаётся пустым. Локальная матрица по умолчанию начинает с коммита `d8ec20ff`.
+остаётся пустым. Локальная матрица по умолчанию начинает с коммита `55403faf`.
 
-После публикации RC.3 загрузите его тег и выполните команду из более поздней
+После публикации RC.4 загрузите его тег и выполните команду из более поздней
 ревизии той же серии. Этот отдельный сценарий использует локальный тег Git
 и собирает SDK исходной и целевой версий независимо.
 
 ```sh
-make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3
+make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.4
 ```
 
 Исходный RC.3 или более поздний кандидат должен быть предком целевой ревизии.

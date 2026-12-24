@@ -2,6 +2,23 @@
 
 All notable changes to Flint are documented in this file.
 
+## [v1.0.0-rc.4]
+
+All notable changes since the `v1.0.0-rc.3` candidate.
+
+### Highlights
+
+- **Modular root package decomposition.** Split domain modules out of the root `flint` package into focused, cycle-free subpackages: `access`, `adminauth`, `profile`, `operations`, `history`, `inbox`, `monitor`, `dashboard` and `authmail`. Updated all built-in modules, examples, integrations, test fixtures and generated API docs.
+- **Eloquent CRUD lifecycle & dashboard metrics.** Aligned standard CRUD with a 4-layer Laravel Go model lifecycle and added relationship aggregates (`Count`, `Sum`, `Avg`, `Min`, `Max`) alongside dashboard metric helpers (`dashboard.CountModel`, `dashboard.SumModel`, `dashboard.AvgModel`, `dashboard.TrendCount`, `dashboard.TrendSum`).
+- **UI, SDK & screen parity.** Exported `RowActions` from the SDKs, added `Date`, `Checkbox` and `MultiSelect` filters to `StandaloneGrid`, implemented full-page `ModeFullPage` `ShowPage` across React 19 and Vue 3.5 with layout parity, and hardened RichText link validation.
+- **Symmetric bilingual documentation (38↔38).** Consolidated English (`docs/`) and Russian (`docs/ru/`) guides into 38 matching chapters with updated redirects, `context7.json`, examples, integration READMEs and regenerated `reference/` docs.
+- **Parallel cached CI workflow.** Split `.github/workflows/fast.yml` into a `scope` job and parallel module-scoped Go test, Go lint/vet, UI, script and docs jobs with isolated caches, checksum-verified prebuilt `golangci-lint` (`scripts/install_golangci_lint.py`), opt-in incremental `vue-tsc` and non-cancelling `main` cache warming while preserving full test and lint coverage.
+
+### Breaking changes
+
+- **Root `flint.*` domain modules moved to subpackages.** Migrate `flint.Access*` to `access.*`, `flint.IndependentAuth*` / `flint.SSOProvider` to `adminauth.*`, `flint.Profile*` / `flint.StaffProfiles` to `profile.*`, `flint.BackgroundOperations` / `flint.Export*` / `flint.Import` to `operations.*`, `flint.History` / `flint.Audit*` to `history.*`, `flint.NotificationCenter` / `flint.NotificationPreferences` / `flint.InboxMessage` to `inbox.*`, `flint.QueueMonitor*` / `flint.WorkflowMonitor` / `flint.ModelFields` to `monitor.*`, and `flint.DashboardWidget` to `dashboard.Widget`.
+- **Unified `flint.Resource[T]`.** Replace `flint.ModelOptions[T]` / `flint.WithOptions(...)` with fields directly on `flint.Resource[T]`.
+
 ## [v1.0.0-rc.3]
 
 All notable changes since `v1.0.0-rc.1`.

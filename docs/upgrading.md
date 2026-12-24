@@ -1,6 +1,6 @@
 # Upgrading a host application
 
-These steps target Flint `v1.0.0-rc.3` (pre-release candidate on Go 1.27.5 and
+These steps target Flint `v1.0.0-rc.4` (pre-release candidate on Go 1.27.5 and
 Laravel Go `v0.5.0`). Record your running versions and take a verified database
 backup before modifying dependencies.
 
@@ -56,7 +56,7 @@ MCP packages have distinct roles:
 - `github.com/assurrussa/flint/mcp` (part of the core module) holds the public
   projection, proposal and developer-metadata types (`mcp.Developer*`).
 - `github.com/assurrussa/flint/integrations/mcp` (separate optional adapter at
-  `v0.1.0-rc.3`) provides the stdio and Remote OAuth 2.1 MCP server module
+  `v0.1.0-rc.4`) provides the stdio and Remote OAuth 2.1 MCP server module
   (`flintmcp.New`, `flintmcp.Remote`, `flint:mcp`).
 
 Call `*flint.Panel` operations through its seven sub-facades (`Records()`,
@@ -153,16 +153,16 @@ the full command list and breaking-change migration notes.
 ## Update the Go modules
 
 1. Upgrade `go.laravel.com` to `v0.5.0`, then update Flint and `flint-assets`
-   together (keep versions aligned on `v1.0.0-rc.3`):
+   together (keep versions aligned on `v1.0.0-rc.4`):
    ```sh
    go get go.laravel.com@v0.5.0
-   go get github.com/assurrussa/flint@v1.0.0-rc.3
-   go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
+   go get github.com/assurrussa/flint@v1.0.0-rc.4
+   go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
    ```
-   Until `v1.0.0-rc.3` is tagged and published, resolve it from a local checkout
+   Until `v1.0.0-rc.4` is tagged and published, resolve it from a local checkout
    or staged module proxy rather than `@v1.0.0`.
 2. Update any [optional adapters](integrations.md#install-matching-versions)
-   used by your application to `v0.1.0-rc.3` (including `authhub`, `notifyhub`,
+   used by your application to `v0.1.0-rc.4` (including `authhub`, `notifyhub`,
    `oidc` and `locks` if migrating from older root imports).
 3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
    remain.
@@ -185,7 +185,7 @@ standalone components, see [React and Vue components](ui-components.md#update-a-
 
 Flint publishes compiled ESM + `.d.ts` SDK packages to npm
 (`@assurrussa/flint-react` and `@assurrussa/flint-vue`, pre-release tag
-`1.0.0-rc.3` on the `next` dist-tag; `--tag latest` is reserved for stable
+`1.0.0-rc.4` on the `next` dist-tag; `--tag latest` is reserved for stable
 `v1.0.0`) with relaxed SemVer peer ranges (`vite: ^8.0.0`) and local Vite HMR
 (`npm run dev`). Use `flint:upgrade` to detect legacy `file:flint-sdk.tgz`
 references and apply safe updates automatically, and move headless controller
@@ -203,12 +203,12 @@ from `@assurrussa/flint-react-components/ui` (or `vue-components/ui`) instead.
 ```sh
 go run . flint:upgrade --apply
 cd flint-ui/react
-npm install @assurrussa/flint-react@1.0.0-rc.3
+npm install @assurrussa/flint-react@1.0.0-rc.4
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.3`. Keep your
+For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.4`. Keep your
 `vite.config.ts` and custom pages/fields/widgets; you can enable
 `fieldsDir: './fields'`, `cellsDir: './cells'`, and `widgetsDir: './widgets'` in
 `flintBuild` for automatic discovery alongside `pagesDir`. Deploy the complete
@@ -218,14 +218,14 @@ For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.3`. Keep your
 
 The `upgradeFrom` list in `testdata/release/versions.json` accepts stable tags
 of the same major release only. It stays empty until the first stable release.
-The default local matrix currently starts at commit `d8ec20ff`.
+The default local matrix currently starts at commit `55403faf`.
 
-After RC.3 is published, fetch its tag and run the following from a later
+After RC.4 is published, fetch its tag and run the following from a later
 checkout of the same series. This separate rehearsal uses the local Git tag
 and builds the two SDK versions independently.
 
 ```sh
-make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3
+make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.4
 ```
 
 The source must be RC.3 or later and an ancestor of the target. The target

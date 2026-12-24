@@ -194,12 +194,12 @@ class VerificationTests(unittest.TestCase):
 
     def test_single_version(self):
         sdk = PINS['sdk']
-        self.assertEqual(verify.version_for({}), sdk + '-rc.3')
+        self.assertEqual(verify.version_for({}), sdk + '-rc.4')
         self.assertEqual(verify.version_for({'FLINT_CANDIDATE_RC': '5'}), sdk + '-rc.5')
         self.assertEqual(verify.version_for({'FLINT_RC_REPORT': 'verified'}), sdk)
-        for env in ({'FLINT_RC_REPORT': 'proof', 'FLINT_CANDIDATE_RC': '3'},
-                    {'VERSION': 'bad'}, {'VERSION': sdk, 'FLINT_CANDIDATE_RC': '3'},
-                    {'VERSION': sdk, 'FLINT_SDK_VERSION': sdk + '-rc.3'}):
+        for env in ({'FLINT_RC_REPORT': 'proof', 'FLINT_CANDIDATE_RC': '4'},
+                    {'VERSION': 'bad'}, {'VERSION': sdk, 'FLINT_CANDIDATE_RC': '4'},
+                    {'VERSION': sdk, 'FLINT_SDK_VERSION': sdk + '-rc.4'}):
             self.assertRaises(Invalid, verify.version_for, env)
 
     def test_build_refuses_to_clean_existing_data(self):
