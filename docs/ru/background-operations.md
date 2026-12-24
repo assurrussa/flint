@@ -29,9 +29,9 @@ panel := flint.New(flint.Config{
 - Воркер не наследует HTTP-сессию браузера: перед выполнением он
   восстанавливает владельца операции, повторно проверяет актуальные права в
   основной БД и при отзыве доступа завершает задачу со статусом
-  `flint.OperationFailed` (`code = "forbidden"`).
+  `operations.Failed` (`code = "forbidden"`).
 - Поставить экспорт в очередь программно можно через
-  `panel.Operations().QueueExport(ctx, "orders", flint.QueueExportRequest{...})`.
+  `panel.Operations().QueueExport(ctx, "orders", operations.QueueExportRequest{...})`.
 
 ## Центр уведомлений (`inbox.Module`)
 
@@ -61,8 +61,8 @@ func ExportReady(ctx context.Context, panel *flint.Panel, recipient flint.Princi
 ## Персональные каналы (`inbox.Preferences`)
 
 Чтобы сотрудник сам выбирал канал доставки для каждого типа событий
-(например, `flint.NotificationInbox`, `flint.NotificationMail`,
-`flint.NotificationTelegram` или отключение через `flint.NotificationOff` для
+(например, `inbox.Inbox`, `inbox.Mail`,
+`inbox.Telegram` или отключение через `inbox.Off` для
 необязательных событий), подключите `inbox.Preferences(...)`.
 Проверенные контакты передаются сервером через функцию `VerifiedContacts` и
 никогда не вводятся напрямую через форму настроек.

@@ -385,6 +385,16 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
           result = { status: 'cancelled' }
           return
         }
+        const record = fresh.record as ListRecord | undefined
+        if (record && typeof record === 'object' && typeof record.id === 'string' && typeof fresh.page !== 'number') {
+          const singlePage = { ...fresh, rows: [record], page: 1, pageSize: 1, total: 1 } as unknown as ListProps
+          result = {
+            status: 'loaded',
+            page: singlePage,
+            notification: readNotification(flash?.notification ?? fresh.refreshNotification),
+          }
+          return
+        }
         if (typeof fresh.page !== 'number' || typeof fresh.total !== 'number' ||
             typeof fresh.pageSize !== 'number' || fresh.pageSize <= 0) return
         const refresh = (fresh.gridPager as ListProps['gridPager'])?.refresh

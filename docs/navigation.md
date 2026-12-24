@@ -143,13 +143,13 @@ it. Register this module alongside `flint.StandardModules()`. Use the same
 parent ID for other lists in the group.
 
 ```go
-func Catalog(products flint.Resource[Product], policy flint.Resource[Product]) flint.Module {
+func Catalog(products flint.Resource[Product]) flint.Module {
     const group = "host.catalog"
     products.Navigation = resource.Navigation{Parent: group, Icon: "package", Order: 10}
     return flint.Module{
         ID: group,
         Navigation: []flint.Navigation{flint.MenuGroup(group, "Catalog")},
-        Resources: []flint.Registration{flint.Model(products.WithOptions(policy))},
+        Resources: []flint.Registration{flint.Model(products)},
     }
 }
 ```
@@ -282,7 +282,7 @@ to pagination so the count and the list cover the same records.
 
 For custom metrics and filtered aggregates, pass
 `func(*web.Request) (string, error)` to `Value`. For row widgets, pass
-`func(*web.Request) ([]flint.WidgetItem, error)` to `Rows`. **The host must
+`func(*web.Request) ([]dashboard.WidgetItem, error)` to `Rows`. **The host must
 scope these queries to the viewer.** A visible destination alone cannot
 restrict a query. The [starter](../examples/starter/bootstrap/workspace.go)
 shows how to group categories by status and limit activity to changes in the
@@ -313,7 +313,7 @@ The chart and the four most recent orders (by descending ID) require
 permission to list all orders. Both read active orders on the catalog
 connection. Moving a shortcut never changes permission to use it.
 
-Use named fields for `flint.WidgetItem` literals. The optional `Details`
+Use named fields for `dashboard.WidgetItem` literals. The optional `Details`
 map localizes `Detail` just as `Labels` localizes `Label`. Both clients
 fall back to the original text when a translation is missing.
 
@@ -347,7 +347,7 @@ checks that the base text is nonblank at startup. The clients display plain
 text in the active language and fall back to the base text. Omitting
 `EmptyState` keeps the standard “No data yet.” message.
 
-**Upgrading Go applications.** The optional `EmptyState *flint.WidgetEmptyState`
+**Upgrading Go applications.** The optional `EmptyState *dashboard.WidgetEmptyState`
 field extends `dashboard.Widget`. Convert positional literals of that
 struct to named fields before upgrading. Existing keyed literals, builder
 calls and loader signatures need no changes.

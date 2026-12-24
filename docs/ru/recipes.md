@@ -68,7 +68,7 @@ res := flint.Resource[Order]{
 - Сессии, таблица ролей `access.Module` и фоновые очереди остаются на основном
   подключении приложения; межбазовой атомарности между разными БД нет.
 - Если на ресурсе включён `History`, выполните `journal.Migrations()` и на
-  `catalogDB`, а в `flint.AuditLogFrom(...)` добавьте отдельный `history.AuditSource`
+  `catalogDB`, а в `history.AuditFrom(...)` добавьте отдельный `history.AuditSource`
   для чтения журнала из бизнес-БД.
 
 Дополнительные сценарии — в [Two hosts, one back office (EN)](../recipes.md),

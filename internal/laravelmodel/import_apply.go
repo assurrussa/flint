@@ -206,7 +206,7 @@ func (s *store[T]) importProofContext(ctx context.Context) (context.Context, err
 	}
 	bound, err := importing.BindStore(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("resource %q: check flint.ImportMigrations on the resource connection: %w", s.descriptor.Key, err)
+		return nil, fmt.Errorf("resource %q: check operations.ImportMigrations on the resource connection: %w", s.descriptor.Key, err)
 	}
 	return bound, nil
 }

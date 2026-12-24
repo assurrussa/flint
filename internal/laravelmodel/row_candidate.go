@@ -36,6 +36,9 @@ type candidateOptions[T any] struct {
 	SkipUnchanged bool
 	// SkipAssign skips assigning Changes onto Prospective when the caller already populated Original.
 	SkipAssign bool
+	// Prospective overrides the computed candidate row when the caller has already
+	// applied reactive changes onto a copy separate from Original.
+	Prospective *T
 	// IsPatch marks partial updates (sections, batch edits, inline edits, partial Update)
 	// so ValidateUpdateWith receives IsPatch=true.
 	IsPatch bool
@@ -112,7 +115,9 @@ func (s *store[T]) evaluateUpdateCandidate(
 	}
 
 	prospective := original
-	if !opts.SkipAssign && changed {
+	if opts.Prospective != nil {
+		prospective = *opts.Prospective
+	} else if !opts.SkipAssign && changed {
 		prospective = s.applyCandidate(original, opts.Fields, resource.Update, effective)
 	}
 

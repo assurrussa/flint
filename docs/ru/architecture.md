@@ -23,7 +23,7 @@ Flint — это подключаемая админ-панель поверх L
   экраны только для явно переданных ресурсов.
 - **Опциональные встроенные модули:** `adminauth.Module()`, `access.Module(...)`,
   `flint.RolePreview()`, `inbox.Module(...)`, `flint.Workspace(...)`,
-  `monitor.Queues(...)`, `monitor.Workflows(...)`, `flint.UIGallery()`.
+  `monitor.Queues(...)`, `monitor.Workflows(...)`.
 - **Независимые адаптеры (`integrations/*`):** GoUploads, MediaResizer, MCP,
   Analytics, AuthHub, OIDC, NotifyHub, Locks вынесены в отдельные Go-модули,
   чтобы базовый `go.mod` хоста оставался минимальным.

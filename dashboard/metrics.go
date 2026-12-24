@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -111,11 +112,12 @@ func formatDelta(current, previous float64) *WidgetDelta {
 		return &WidgetDelta{Text: "-100%", Tone: "danger"}
 	}
 	pct := ((current - previous) / math.Abs(previous)) * 100
+	rounded := math.Round(pct*10) / 10
 	switch {
-	case pct > 0:
-		return &WidgetDelta{Text: fmt.Sprintf("+%.1f%%", pct), Tone: "success"}
-	case pct < 0:
-		return &WidgetDelta{Text: fmt.Sprintf("%.1f%%", pct), Tone: "danger"}
+	case rounded > 0:
+		return &WidgetDelta{Text: fmt.Sprintf("+%.1f%%", rounded), Tone: "success"}
+	case rounded < 0:
+		return &WidgetDelta{Text: fmt.Sprintf("%.1f%%", rounded), Tone: "danger"}
 	default:
 		return &WidgetDelta{Text: "0%", Tone: "neutral"}
 	}
@@ -386,6 +388,12 @@ func extractTime(val reflect.Value, loc *time.Location) (time.Time, bool) {
 	}
 	if t, ok := val.Interface().(time.Time); ok {
 		return t, !t.IsZero()
+	}
+	if d, ok := val.Interface().(date.Date); ok {
+		if d.IsZero() {
+			return time.Time{}, false
+		}
+		return d.In(loc), true
 	}
 	if val.Kind() == reflect.String {
 		s := strings.TrimSpace(val.String())

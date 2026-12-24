@@ -256,3 +256,67 @@ func verifyRC4UpdatesAndDeletes(
 		t.Fatalf("Deleting hook error = %v (%+v), want _form error", err, ve)
 	}
 }
+
+func TestReactiveValidateUpdateWithPreservesOriginal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
+
+	dsn := "sqlite:" + filepath.Join(t.TempDir(), "rc4-reactive.sqlite")
+	app := laraveltest.New(t, laravel.Options{
+		Drivers: []db.Driver{sqlite.Driver},
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": dsn}))
+	ctx := app.Context()
+
+	if err := schema.Create(ctx, "rc4_parents", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("title")
+		table.String("note")
+		table.String("address_city")
+		table.Boolean("locked")
+		table.BigInteger("revision")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	parent := rc4Parent{Title: "Before", Note: "initial", Address: rc4Address{City: "Paris"}, Revision: 1}
+	if err := model.Create(ctx, &parent); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotOriginal, gotCandidate string
+	var gotNote string
+	res, err := laravelmodel.Compile(resource.Definition[rc4Parent]{
+		Key: "parents", Title: "Parents", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+		Fields: []resource.Field{
+			fields.Text("title", "Title", fields.Editable(), fields.Required()),
+			fields.Text("note", "Note"),
+		},
+	}, laravelmodel.Options[rc4Parent]{
+		Scope:     func(_ context.Context, q *model.Builder[rc4Parent]) *model.Builder[rc4Parent] { return q },
+		Authorize: func(context.Context, resource.Operation, *rc4Parent) error { return nil },
+		Reactive: []laravelmodel.Reaction[rc4Parent]{
+			laravelmodel.Computed("note", []string{"title"}, func(_ context.Context, d laravelmodel.Draft[rc4Parent]) (string, error) {
+				return "computed:" + d.Current.Title, nil
+			}).Persist(),
+		},
+		ValidateUpdateWith: func(_ context.Context, check laravelmodel.UpdateCheck[rc4Parent]) (validation.Errors, error) {
+			gotOriginal = check.Original.Title
+			gotCandidate = check.Candidate.Title
+			gotNote = check.Candidate.Note
+			return nil, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("Compile failed: %v", err)
+	}
+	if _, err := res.Update(ctx, "1", resource.Mutation{
+		Revision: "1",
+		Values:   map[string]json.RawMessage{"title": json.RawMessage(`"After"`)},
+	}); err != nil {
+		t.Fatalf("Update failed: %v", err)
+	}
+	if gotOriginal != "Before" || gotCandidate != "After" || gotNote != "computed:After" {
+		t.Fatalf("unexpected UpdateCheck values: original=%q candidate=%q note=%q", gotOriginal, gotCandidate, gotNote)
+	}
+}

@@ -39,9 +39,9 @@ wf := monitor.Workflows(monitor.WorkflowConfig{
 Права доступа разделены на просмотр запусков (`workflows:view`) и просмотр
 безопасных кодов ошибок (`workflows:errors:view`).
 
-## Журнал аудита (`history.AuditModule` и `flint.AuditLogFrom`)
+## Журнал аудита (`history.AuditModule` и `history.AuditFrom`)
 
-Подключите `history.AuditModule()` (или `flint.AuditLogFrom(...)` для переключения
+Подключите `history.AuditModule()` (или `history.AuditFrom(...)` для переключения
 между журналом приложения и отдельными бизнес-БД), чтобы дать сотрудникам с
 правом `audit.view` фильтрацию заголовков событий по ресурсу, записи,
 каналу и датам UTC. Журнал скрывает недоступные субъекты, не выводит сырые

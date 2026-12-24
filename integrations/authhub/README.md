@@ -20,7 +20,6 @@ package bootstrap
 import (
 	"os"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/integrations/authhub"
 )
 
@@ -44,7 +43,7 @@ func authHubProvider() *authhub.Provider {
   32 bytes (AES-256). The adapter provides `Migrations()` to create the OIDC
   store schema automatically on PostgreSQL, SQLite, and MySQL.
 - **Single-panel binding:** One `*authhub.Provider` instance is bound to a single
-  panel origin and callback path (`flint.AdminSSOWithCallback`). Construct
+  panel origin and callback path (`adminauth.SSOWithCallback`). Construct
   separate instances when registering multiple panels.
 - **MFA & session checks:** Exposes `FactorSettingsURL()` pointing to
   `<Issuer>/sso/mfa` and validates active AuthHub sessions on HTTP and realtime

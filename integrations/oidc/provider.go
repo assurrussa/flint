@@ -31,7 +31,7 @@ type Config struct {
 	Issuer, ClientID, ClientSecret string
 	MFAAMR, FactorSettingsURL      string
 	// CheckSession optionally checks a live host policy on HTTP and realtime
-	// requests. Return flint.ErrSSOUnavailable for a temporary outage.
+	// requests. Return adminauth.ErrSSOUnavailable for a temporary outage.
 	CheckSession func(context.Context, adminauth.SSOProof) error
 }
 

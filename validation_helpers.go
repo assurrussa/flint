@@ -165,16 +165,17 @@ func collectAllowedPatchPaths(t reflect.Type, prefix string, changed, allowed ma
 		if !sf.IsExported() {
 			continue
 		}
-		jsonName, _, _ := strings.Cut(sf.Tag.Get("json"), ",")
-		if jsonName == "-" {
+		jsonTag, _, _ := strings.Cut(sf.Tag.Get("json"), ",")
+		if jsonTag == "-" {
 			continue
 		}
+		jsonName := jsonTag
 		if jsonName == "" {
 			jsonName = sf.Name
 		}
 		colName, _, _ := strings.Cut(sf.Tag.Get("db"), ",")
 		dotPath := jsonName
-		if prefix != "" && !sf.Anonymous {
+		if prefix != "" && (!sf.Anonymous || jsonTag != "") {
 			dotPath = prefix + "." + jsonName
 		}
 		if changed[jsonName] || changed[sf.Name] || (colName != "" && changed[colName]) || changed[dotPath] {
@@ -187,7 +188,11 @@ func collectAllowedPatchPaths(t reflect.Type, prefix string, changed, allowed ma
 			ft = ft.Elem()
 		}
 		if ft.Kind() == reflect.Struct && (sf.Anonymous || strings.Contains(sf.Tag.Get("db"), "embed")) {
-			collectAllowedPatchPaths(ft, dotPath, changed, allowed)
+			nextPrefix := dotPath
+			if sf.Anonymous && jsonTag == "" {
+				nextPrefix = prefix
+			}
+			collectAllowedPatchPaths(ft, nextPrefix, changed, allowed)
 		}
 	}
 }

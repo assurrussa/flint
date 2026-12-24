@@ -335,7 +335,7 @@ const importDoctor = "flint:doctor --json"
 func (f *connectedImport) assertDoctorMissing(t *testing.T, problem string) {
 	t.Helper()
 	output := f.client.Command(importDoctor).AssertFailed().Stdout
-	for _, expected := range []string{"import." + applyKey, "flint.ImportMigrations", problem} {
+	for _, expected := range []string{"import." + applyKey, "operations.ImportMigrations", problem} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("expected %q in import diagnostic", expected)
 		}
