@@ -151,9 +151,9 @@ the same revision, using
 - [Public contracts](api-compatibility.md) and previous consumers use the
   previous supported stable tag. During stable promotion compare only
   with the latest verified RC of that series. Before the first stable tag the initial comparison is
-  [55403faf](https://github.com/assurrussa/flint/commit/55403faf2502c190347a3505bf0b5061d00107b3).
+  [d9aa3f97](https://github.com/assurrussa/flint/commit/d9aa3f97840c08ef1166b6549f9520a2de4900c7).
   For the four [client archives](api-compatibility.md#run-the-checks)
-  and `/form`, `PACKAGE_BASE` also starts at `55403faf`. Check both the archive comparison and
+  and `/form`, `PACKAGE_BASE` also starts at `d9aa3f97`. Check both the archive comparison and
   the before/after installations. Each must include React and Vue for
   the full panel SDK and the standalone components.
   Record intentional breaks separately in the [changelog](../CHANGELOG.md).
@@ -167,8 +167,8 @@ the same revision, using
   restart with the loopback Google fixture stopped. It requires zero outbound
   attempts on the server and in both browsers. Live account access remains unverified.
 - Each source has six fresh installations. The baseline/checkpoint fixture checks
-  `55403faf` (and explicit historical fixtures cover `67f0598` for the old SSO
-  schema and `a9e49f4a` for the pre-feature checkout when targeted). All
+  `d9aa3f97` (and explicit historical fixtures cover `1a962c4e` for the old SSO
+  schema and `67bb59eb` for the pre-feature checkout when targeted). All
   installations retain live tabs and queued work through replacement, then
   recover backups. The separate first-schema fixture checks optional reports
   and staff drafts without claiming an earlier published version. `make test-import-restart` separately

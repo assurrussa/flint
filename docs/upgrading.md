@@ -218,7 +218,7 @@ For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.4`. Keep your
 
 The `upgradeFrom` list in `testdata/release/versions.json` accepts stable tags
 of the same major release only. It stays empty until the first stable release.
-The default local matrix currently starts at commit `55403faf`.
+The default local matrix currently starts at commit `d9aa3f97`.
 
 After RC.4 is published, fetch its tag and run the following from a later
 checkout of the same series. This separate rehearsal uses the local Git tag

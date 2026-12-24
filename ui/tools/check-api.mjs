@@ -15,7 +15,7 @@ const reports = resolve(process.env.FLINT_REPORT_DIR || tmpdir())
 const writeJSON = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2) + '\n')
 const output = (cmd, args, options) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', maxBuffer: 16 << 20, ...options })
 const report = { base: null, packages: {}, archives: {} }
-const firstPackages = '55403faf2502c190347a3505bf0b5061d00107b3' // v1.0.0-rc.4 API baseline
+const firstPackages = 'd9aa3f97840c08ef1166b6549f9520a2de4900c7' // v1.0.0-rc.4 API baseline
 
 function outputAsync(cmd, args, options = {}) {
   return new Promise((resolvePromise, reject) => {
@@ -189,7 +189,7 @@ function grid(work, base) {
 }
 
 async function check(work, dir) {
-  const ref = process.env.FLINT_API_BASE || '55403faf2502c190347a3505bf0b5061d00107b3'
+  const ref = process.env.FLINT_API_BASE || 'd9aa3f97840c08ef1166b6549f9520a2de4900c7'
   report.base = output('git', ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}']).trim()
   report.head = output('git', ['rev-parse', 'HEAD']).trim()
   report.dirty = Boolean(output('git', ['status', '--porcelain']))

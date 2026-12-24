@@ -7,7 +7,7 @@ and the actual resource, record and field. A declaration grants no access.
 
 ## What moved
 
-| At [67f0598](https://github.com/assurrussa/flint/commit/67f059812fed4ba8ff5fe4c2297b46d6592c59cc) | After C3 |
+| At [1a962c4e](https://github.com/assurrussa/flint/commit/1a962c4ebd8321597efd1eb6f7bc7b5ffddc6caa) | After C3 |
 | --- | --- |
 | [ext.Media.ResumableFields](../ext/ext.go) iterated resources and selected the transport settings. | The public bridge keeps the registration check. [crud.ResumableUploadFields](../internal/modules/crud/resumable.go) enumerates declarations. |
 | [ext.Media.AuthorizeUpload](../ext/ext.go) resolved a store, selected settings again and authorized the row. | The panel verifies the request and binds the Laravel context. [crud.AuthorizeResumableUpload](../internal/modules/crud/resumable.go) resolves the target and applies its policy using the same resource registry. |

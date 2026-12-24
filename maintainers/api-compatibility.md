@@ -1,7 +1,7 @@
 # API compatibility
 
 Before changing a public type, compare the working tree to a trusted local
-commit or tag. The RC.4 baseline is `55403faf` for Go, the panel SDKs,
+commit or tag. The RC.4 baseline is `d9aa3f97` for Go, the panel SDKs,
 Catalog and all four archives, including `/form` and `/controllers`.
 For subsequent release candidates compare against the previous supported
 stable tag in [versions.json](../testdata/release/versions.json). Stable
@@ -25,9 +25,9 @@ export FLINT_SDK_VERSION=1.0.0-rc.4
 export FLINT_CANDIDATE_RC=4
 export FLINT_REPORT_DIR="$(mktemp -d)"
 make ui-build
-make check-api FLINT_API_BASE=55403faf
+make check-api FLINT_API_BASE=d9aa3f97
 make ui-check-generated
-make test-api-consumers FLINT_API_BASE=55403faf
+make test-api-consumers FLINT_API_BASE=d9aa3f97
 ```
 
 To repeat the comparison from before the RC.3 reset, run both commands with
