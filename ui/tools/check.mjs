@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { mkdirSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // npm can add NODE_OPTIONS from .npmrc after the outer runner checked its environment.
@@ -27,9 +28,14 @@ function run(cmd, args) {
 }
 
 const tscBin = fileURLToPath(new URL('../node_modules/.bin/vue-tsc', import.meta.url))
+const incrementalTS = process.env.FLINT_UI_INCREMENTAL_TS === '1'
+if (incrementalTS) mkdirSync(join(uiRoot, 'node_modules/.cache'), { recursive: true })
+const tscArgs = incrementalTS
+  ? ['--noEmit', '--incremental', '--tsBuildInfoFile', 'node_modules/.cache/flint-fast.tsbuildinfo']
+  : ['--noEmit']
 const serial = process.env.FLINT_TEST_SERIAL === '1'
 const tasks = [
-  () => run(tscBin, ['--noEmit']),
+  () => run(tscBin, tscArgs),
   () => run(process.execPath, ['--test', ...tests]),
 ]
 const results = serial ? [await tasks[0](), await tasks[1]()] : await Promise.all(tasks.map(fn => fn()))
