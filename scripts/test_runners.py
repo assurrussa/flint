@@ -368,6 +368,14 @@ test "$2" != "$FAIL_TARGET"
                 source.assert_called_once()
                 download.assert_not_called()
 
+    def test_install_golangci_lint_uses_macos_ca_bundle_when_default_missing(self):
+        empty_paths = type('Paths', (), {'cafile': None, 'capath': None})()
+        with patch.object(install_golangci_lint.sys, 'platform', 'darwin'), \
+                patch('install_golangci_lint.ssl.get_default_verify_paths', return_value=empty_paths), \
+                patch('install_golangci_lint.ssl.create_default_context') as context:
+            install_golangci_lint._ssl_context()
+            context.assert_called_once_with(cafile='/etc/ssl/cert.pem')
+
 
 if __name__ == '__main__':
     unittest.main()
