@@ -3,7 +3,7 @@ module github.com/assurrussa/flint/integrations/oidc
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v1.0.0-rc.1.0.20261223074803-8e6af9498d17
+	github.com/assurrussa/flint v1.0.0-rc.1.0.20261224074314-b6e5e189cafe
 	github.com/coreos/go-oidc/v3 v3.21.0
 	go.laravel.com v0.5.0
 	golang.org/x/oauth2 v0.37.0

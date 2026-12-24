@@ -292,6 +292,7 @@ linters:
         linters:
           - goconst
     paths:
+      - '^(tmp|output)/'
       - ui/node_modules
       - third_party$
       - builtin$
