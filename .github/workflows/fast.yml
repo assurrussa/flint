@@ -50,14 +50,25 @@ jobs:
         with:
           path: .cache/tools/golangci-lint
           key: golangci-lint-${{ runner.os }}-${{ hashFiles('Makefile') }}
-      - name: Fast Go and UI suites, static checks and dependency boundary
+      - name: Fast Go and UI suites
         if: steps.scope.outputs.code != 'false'
         run: |
           npm --prefix ui ci
-          make check-fast
+          FLINT_INNER_WORKERS=1 make check-fast
+      - name: Check formatting and vet all Go modules
+        if: steps.scope.outputs.code != 'false'
+        run: |
           make lint-install
-          make fmt-check vet lint
-          python3 -B scripts/test-fast.py --boundary-only
+          FLINT_TEST_SERIAL=1 make fmt-check vet
+      - name: Prepare Go export data for the root module and its tests
+        if: steps.scope.outputs.code != 'false'
+        run: go list -mod=readonly -deps -test -export ./... > /dev/null
+      - name: Lint all Go modules
+        if: steps.scope.outputs.code != 'false'
+        run: FLINT_TEST_SERIAL=1 make lint
+      - name: Check the Analytics dependency boundary
+        if: steps.scope.outputs.code != 'false'
+        run: python3 -B scripts/test-fast.py --boundary-only
       - name: Build both clients and SDKs and test packaged assets
         if: steps.scope.outputs.assets != 'false'
         run: |
