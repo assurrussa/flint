@@ -72,7 +72,7 @@ type Grid struct {
 	SummaryFields []string `json:"summaryFields,omitempty"`
 	// Summaries supplies optional table footer aggregations keyed by column key.
 	Summaries map[string][]datagrid.SummaryItem `json:"summaries,omitempty"`
-	// Filters accepts form.Text and form.Select controls. The host applies them.
+	// Filters accepts form.Text, form.Date, form.Checkbox, form.Select and form.MultiSelect controls. The host applies them.
 	Filters []form.Field `json:"filters,omitempty"`
 	// PageSizes lists the allowed sizes. The first is the default.
 	PageSizes []int `json:"pageSizes,omitempty"`

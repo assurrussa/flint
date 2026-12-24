@@ -14,6 +14,9 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/operations"
 )
 
 type Order struct {
@@ -41,10 +44,10 @@ func Panel(client flint.Client, lookup Directory) (*flint.Panel, *audit.Journal)
 	find := laravel.OnceFor(func(ctx context.Context, user flint.Principal) (Membership, error) {
 		m, err := lookup(ctx, user)
 		if err != nil {
-			return Membership{}, errors.Join(flint.ErrAccessUnavailable, err)
+			return Membership{}, errors.Join(access.ErrUnavailable, err)
 		}
 		if !m.valid() {
-			return Membership{}, flint.ErrAccessDenied
+			return Membership{}, access.ErrDenied
 		}
 		return m, nil
 	})
@@ -113,13 +116,13 @@ func orders(current func(context.Context) Membership) flint.Registration {
 			}
 			return resource.AllFields(), nil
 		},
-		History: flint.History[Order]().Fields("customer", "item", "note", "cost", "margin").
+		History: history.For[Order]().Fields("customer", "item", "note", "cost", "margin").
 			AuthorizeView(func(ctx context.Context, row Order) error {
 				return allow(ctx, resource.List, &row)
 			}).Scope(func(_ context.Context, row Order) (string, error) {
 			return scope(row.OrganizationID), nil
 		}),
-		Export: flint.Export[Order]().Fields("customer", "item", "cost", "margin").Formats(excel.CSV, excel.XLSX).
+		Export: operations.Export[Order]().Fields("customer", "item", "cost", "margin").Formats(excel.CSV, excel.XLSX).
 			Authorize(func(ctx context.Context) error {
 				return allow(ctx, resource.Export, nil)
 			})},

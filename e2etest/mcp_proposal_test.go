@@ -24,7 +24,10 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/ext"
+	"github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/internal/mcpwire"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/mcp"
@@ -56,7 +59,7 @@ func (f *mcpProposalFixture) registration() flint.Registration {
 		return nil
 	}
 	visible := opts.AccessScopeQuery
-	opts.AccessScopeQuery = func(ctx context.Context, scopes []flint.ScopeRef) (*db.Query, error) {
+	opts.AccessScopeQuery = func(ctx context.Context, scopes []access.ScopeRef) (*db.Query, error) {
 		if db.InTransaction(ctx) && f.beforeScopedRead != nil {
 			f.beforeScopedRead()
 		}
@@ -70,7 +73,7 @@ func (f *mcpProposalFixture) registration() flint.Registration {
 		fields.Text("team", "Team", fields.Required(), fields.Editable()),
 		fields.Integer("price", "Price", fields.Currency("RUB"), fields.Editable()),
 	}
-	opts.History = flint.History[historyProduct]().Fields("name", "team", "price").TrackActions()
+	opts.History = history.For[historyProduct]().Fields("name", "team", "price").TrackActions()
 	opts.AfterWrite = func(ctx context.Context, _ resource.Operation, row historyProduct) error {
 		if f.rewrite {
 			return model.Update(ctx, &row, db.Values{"price": int64(999)})
@@ -92,7 +95,7 @@ func (f *mcpProposalFixture) registration() flint.Registration {
 		}
 		return nil, nil
 	}
-	return flint.Model(def.WithOptions(opts))
+	return flint.Model(withOptions(def, opts))
 }
 
 func newMCPProposalFixture(t *testing.T, dsn string, driver db.Driver) *mcpProposalFixture {
@@ -119,7 +122,7 @@ func proposalPanelModules(remote *mcp.RemoteConfig, extra []flint.Module) *mcpPr
 	}
 	modules := make([]flint.Module, 0, 6+len(extra))
 	modules = append(modules,
-		flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}),
+		adminauth.Module(), access.Module(access.Config{Headless: true}),
 		flint.Dashboard(), flint.Settings(), flint.CRUD(f.registration()), mod,
 	)
 	f.p = flint.New(flint.Config{BasePath: "/panel", Journal: f.journal}, append(modules, extra...)...)
@@ -156,19 +159,19 @@ func (f *mcpProposalFixture) bootstrapProposal(t *testing.T, remote *mcp.RemoteC
 	f.owner = bootstrapAdmin(t, f.app, recoveryEmail)
 	f.member = bootstrapAdmin(t, f.app, mcpStaffEmail)
 	startInvitationTestAccess(t, f.app.Context(), f.p)
-	f.change(t, flint.AccessChange{Operation: flint.AccessAddMember, Principal: f.member})
+	f.change(t, access.Change{Operation: access.AddMember, Principal: f.member})
 	f.permissions(t, mcp.Use, mcp.Propose)
-	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
+	f.change(t, access.Change{Operation: access.AssignRole, Assignment: access.Assignment{
 		Principal: f.member, RoleID: "mcp",
 	}})
-	f.change(t, flint.AccessChange{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
+	f.change(t, access.Change{Operation: access.CreateRole, Role: access.Role{
 		ID: "editor", Name: "Editor", Permissions: []string{
 			flint.ResourcePermission(exportKey, resource.List), flint.ResourcePermission(exportKey, resource.Create),
 			flint.ResourcePermission(exportKey, resource.Update),
 		},
 	}})
-	f.change(t, flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
-		Principal: f.member, RoleID: "editor", Scope: flint.ScopeRef{Kind: "team", ID: "north"},
+	f.change(t, access.Change{Operation: access.AssignRole, Assignment: access.Assignment{
+		Principal: f.member, RoleID: "editor", Scope: access.ScopeRef{Kind: "team", ID: "north"},
 	}})
 	f.cookie = signInForInvitation(t, f.app.Client.WithoutRedirects(), mcpStaffEmail, mcpPassword)
 	f.second = signInForInvitation(t, f.app.Client.WithoutRedirects(), mcpStaffEmail, mcpPassword)
@@ -498,7 +501,7 @@ func (f *mcpProposalFixture) checkWithdrawal(t *testing.T, id string) {
 	p = f.update(t, id, "removed", "8800")
 	card = f.card(t, f.cookie, p, "pending")
 	req := f.request(t, f.cookie, card.ApplyURL, card.decision())
-	f.change(t, flint.AccessChange{Operation: flint.AccessRemoveMember, Principal: f.member})
+	f.change(t, access.Change{Operation: access.RemoveMember, Principal: f.member})
 	f.app.Client.WithoutRedirects().Do(req).AssertStatus(http.StatusForbidden)
 	if _, err := other.ProposalStatus(f.app.Context(), p.ProposalID); err == nil {
 		t.Fatal("removed member retained proposal access")

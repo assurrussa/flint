@@ -6,9 +6,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/form"
 	"github.com/assurrussa/flint/internal/listquery"
@@ -101,19 +103,71 @@ func (g Grid) checkControls(q datagrid.Query) error {
 		return err
 	}
 	for _, field := range g.Filters {
-		if field.Key == searchFilter || field.IsReadOnly || field.InputType != "" ||
-			(field.Kind != "text" && field.Kind != "select") {
-			return listquery.ErrInvalid
-		}
-		if value := q.Filters[field.Key]; field.Kind == "select" && value != "" && !slices.ContainsFunc(field.Choices,
-			func(c form.Choice) bool { return c.Value == value }) {
-			return listquery.ErrInvalid
+		if err := validateGridFilter(field, q.Filters[field.Key]); err != nil {
+			return err
 		}
 	}
 	for key := range q.Filters {
 		if !slices.ContainsFunc(g.Filters, func(f form.Field) bool { return f.Key == key }) {
 			return listquery.ErrInvalid
 		}
+	}
+	return nil
+}
+
+func validateGridFilter(field form.Field, value string) error {
+	if field.Key == searchFilter || field.IsReadOnly {
+		return listquery.ErrInvalid
+	}
+	switch {
+	case field.Kind == "text" && field.InputType == "":
+		return nil
+	case field.Kind == "text" && field.InputType == "date":
+		return validateGridDateFilter(value)
+	case field.Kind == "select" && field.InputType == "":
+		if value != "" && !slices.ContainsFunc(field.Choices, func(c form.Choice) bool { return c.Value == value }) {
+			return listquery.ErrInvalid
+		}
+		return nil
+	case field.Kind == "checkbox" && field.InputType == "":
+		if value != "" && value != "true" && value != "false" {
+			return listquery.ErrInvalid
+		}
+		return nil
+	case field.Kind == "multiselect" && field.InputType == "":
+		return validateGridMultiFilter(field.Choices, value)
+	default:
+		return listquery.ErrInvalid
+	}
+}
+
+func validateGridDateFilter(value string) error {
+	if value == "" {
+		return nil
+	}
+	if len(value) != len(time.DateOnly) {
+		return listquery.ErrInvalid
+	}
+	if _, err := time.Parse(time.DateOnly, value); err != nil {
+		return listquery.ErrInvalid
+	}
+	return nil
+}
+
+func validateGridMultiFilter(choices []form.Choice, value string) error {
+	if value == "" {
+		return nil
+	}
+	var allowed map[string]struct{}
+	if len(choices) > 0 {
+		allowed = make(map[string]struct{}, len(choices))
+		for _, c := range choices {
+			allowed[c.Value] = struct{}{}
+		}
+	}
+	items, err := crud.ParseMultiValues(value, allowed)
+	if err != nil || len(items) == 0 {
+		return listquery.ErrInvalid
 	}
 	return nil
 }

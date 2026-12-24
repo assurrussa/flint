@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/date"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/profile"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -51,22 +52,22 @@ func runStaffProfilesDemo(env *config.Env) error {
 		},
 	}
 
-	staffMod := flint.StaffProfiles(flint.StaffProfileOptions{
+	staffMod := profile.StaffModule(profile.StaffOptions{
 		Path:   "/staff",
 		Title:  "Staff",
 		Titles: map[string]string{"ru": "Сотрудники"},
-		Sections: []flint.ProfileSection{
+		Sections: []profile.Section{
 			{
 				Key:    "contact",
 				Title:  "Role & Contact",
 				Titles: map[string]string{"ru": "Роль и контакты"},
-				Fields: []flint.ProfileField{
-					{Key: "job_title", Kind: flint.ProfileText, Label: "Job title", Labels: map[string]string{"ru": "Должность"}, Required: true},
-					{Key: "extension", Kind: flint.ProfileText, Label: "Extension", Labels: map[string]string{"ru": "Внутренний номер"}},
+				Fields: []profile.Field{
+					{Key: "job_title", Kind: profile.Text, Label: "Job title", Labels: map[string]string{"ru": "Должность"}, Required: true},
+					{Key: "extension", Kind: profile.Text, Label: "Extension", Labels: map[string]string{"ru": "Внутренний номер"}},
 					{
-						Key: "work_mode", Kind: flint.ProfileSelect, Label: "Work mode",
+						Key: "work_mode", Kind: profile.Select, Label: "Work mode",
 						Labels: map[string]string{"ru": "Формат работы"},
-						Options: []flint.ProfileOption{
+						Options: []profile.Option{
 							{Value: "remote", Label: "Remote", Labels: map[string]string{"ru": "Удалённо"}},
 							{Value: "hybrid", Label: "Hybrid", Labels: map[string]string{"ru": "Гибрид"}},
 							{Value: "onsite", Label: "On-site", Labels: map[string]string{"ru": "В офисе"}},
@@ -78,17 +79,17 @@ func runStaffProfilesDemo(env *config.Env) error {
 				Key:    "schedule",
 				Title:  "Schedule & Notes",
 				Titles: map[string]string{"ru": "График и заметки"},
-				Fields: []flint.ProfileField{
-					{Key: "on_call", Kind: flint.ProfileBoolean, Label: "On-call rotation", Labels: map[string]string{"ru": "Дежурства"}},
-					{Key: "start_date", Kind: flint.ProfileDate, Label: "Start date", Labels: map[string]string{"ru": "Дата выхода"}},
-					{Key: "notes", Kind: flint.ProfileTextarea, Label: "Notes", Labels: map[string]string{"ru": "Заметки"}},
+				Fields: []profile.Field{
+					{Key: "on_call", Kind: profile.Boolean, Label: "On-call rotation", Labels: map[string]string{"ru": "Дежурства"}},
+					{Key: "start_date", Kind: profile.Date, Label: "Start date", Labels: map[string]string{"ru": "Дата выхода"}},
+					{Key: "notes", Kind: profile.Textarea, Label: "Notes", Labels: map[string]string{"ru": "Заметки"}},
 				},
 			},
 		},
-		List: func(_ context.Context, _ flint.Principal, q flint.StaffListQuery) (flint.StaffListPage, error) {
+		List: func(_ context.Context, _ flint.Principal, q profile.StaffListQuery) (profile.StaffListPage, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			var items []flint.StaffListItem
+			var items []profile.StaffListItem
 			for _, m := range directory {
 				if m.Department != "Engineering" {
 					continue
@@ -96,11 +97,11 @@ func runStaffProfilesDemo(env *config.Env) error {
 				if q.Search != "" && !strings.Contains(strings.ToLower(m.Name), strings.ToLower(q.Search)) {
 					continue
 				}
-				items = append(items, flint.StaffListItem{
+				items = append(items, profile.StaffListItem{
 					ID:       m.ID,
 					Name:     m.Name,
 					Subtitle: m.Department,
-					Values: flint.ProfileValues{
+					Values: profile.Values{
 						"job_title":  m.JobTitle,
 						"extension":  m.Extension,
 						"work_mode":  m.WorkMode,
@@ -111,28 +112,28 @@ func runStaffProfilesDemo(env *config.Env) error {
 					Editable: true,
 				})
 			}
-			slices.SortFunc(items, func(a, b flint.StaffListItem) int { return strings.Compare(a.ID, b.ID) })
-			return flint.StaffListPage{Items: items, Page: q.Page, PageSize: q.PageSize, Total: len(items)}, nil
+			slices.SortFunc(items, func(a, b profile.StaffListItem) int { return strings.Compare(a.ID, b.ID) })
+			return profile.StaffListPage{Items: items, Page: q.Page, PageSize: q.PageSize, Total: len(items)}, nil
 		},
-		Authorize: func(_ context.Context, _ flint.Principal, targetID string) (flint.StaffFieldGrants, error) {
+		Authorize: func(_ context.Context, _ flint.Principal, targetID string) (profile.StaffFieldGrants, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			m, ok := directory[targetID]
 			if !ok {
-				return flint.StaffFieldGrants{}, resource.ErrNotFound
+				return profile.StaffFieldGrants{}, resource.ErrNotFound
 			}
 			if m.Department != "Engineering" {
-				return flint.StaffFieldGrants{}, resource.ErrForbidden
+				return profile.StaffFieldGrants{}, resource.ErrForbidden
 			}
 			all := []string{"job_title", "extension", "work_mode", "on_call", "start_date", "notes"}
-			return flint.StaffFieldGrants{Readable: all, Editable: all}, nil
+			return profile.StaffFieldGrants{Readable: all, Editable: all}, nil
 		},
-		Load: func(_ context.Context, _ flint.Principal, targetID string, allowed []string) (flint.StaffRecord, error) {
+		Load: func(_ context.Context, _ flint.Principal, targetID string, allowed []string) (profile.StaffRecord, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			m, ok := directory[targetID]
 			if !ok {
-				return flint.StaffRecord{}, resource.ErrNotFound
+				return profile.StaffRecord{}, resource.ErrNotFound
 			}
 			var startVal any
 			if m.StartDate != "" {
@@ -140,7 +141,7 @@ func runStaffProfilesDemo(env *config.Env) error {
 					startVal = parsed
 				}
 			}
-			all := flint.ProfileValues{
+			all := profile.Values{
 				"job_title":  m.JobTitle,
 				"extension":  m.Extension,
 				"work_mode":  m.WorkMode,
@@ -148,11 +149,11 @@ func runStaffProfilesDemo(env *config.Env) error {
 				"start_date": startVal,
 				"notes":      m.Notes,
 			}
-			vals := make(flint.ProfileValues, len(allowed))
+			vals := make(profile.Values, len(allowed))
 			for _, k := range allowed {
 				vals[k] = all[k]
 			}
-			return flint.StaffRecord{
+			return profile.StaffRecord{
 				ID:       m.ID,
 				Version:  strconv.Itoa(m.Version),
 				Name:     m.Name,
@@ -160,22 +161,22 @@ func runStaffProfilesDemo(env *config.Env) error {
 				Values:   vals,
 			}, nil
 		},
-		Validate: func(_ context.Context, _ flint.Principal, _ string, values flint.ProfileValues) (map[string]string, error) {
+		Validate: func(_ context.Context, _ flint.Principal, _ string, values profile.Values) (map[string]string, error) {
 			errs := map[string]string{}
 			if ext, ok := values.String("extension"); ok && len(ext) > 8 {
 				errs["extension"] = "Extension must be 8 characters or fewer."
 			}
 			return errs, nil
 		},
-		Save: func(_ context.Context, _ flint.Principal, targetID string, in flint.StaffSaveInput) (flint.StaffSaveResult, error) {
+		Save: func(_ context.Context, _ flint.Principal, targetID string, in profile.StaffSaveInput) (profile.StaffSaveResult, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			m, ok := directory[targetID]
 			if !ok {
-				return flint.StaffSaveResult{}, resource.ErrNotFound
+				return profile.StaffSaveResult{}, resource.ErrNotFound
 			}
 			if strconv.Itoa(m.Version) != in.ExpectedVersion {
-				return flint.StaffSaveResult{}, flint.ErrStaffVersionConflict
+				return profile.StaffSaveResult{}, profile.ErrStaffVersionConflict
 			}
 			changed := false
 			if v, ok := in.Values.String("job_title"); ok && v != m.JobTitle {
@@ -213,7 +214,7 @@ func runStaffProfilesDemo(env *config.Env) error {
 			if changed {
 				m.Version++
 			}
-			return flint.StaffSaveResult{Version: strconv.Itoa(m.Version), Changed: changed}, nil
+			return profile.StaffSaveResult{Version: strconv.Itoa(m.Version), Changed: changed}, nil
 		},
 	})
 

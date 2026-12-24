@@ -131,7 +131,8 @@ def matrix_environment(base):
             if (not k.startswith('FLINT_TEST_') or k.endswith('_URL')
                 or k in ('FLINT_TEST_REDIS_SOCKET', 'FLINT_TEST_SERIAL'))
             and k not in ('MAKEFLAGS', 'GNUMAKEFLAGS', 'MAKEOVERRIDES', 'MFLAGS',
-                          'PLAYWRIGHT_GREP', 'PLAYWRIGHT_GREP_INVERT')}
+                          'PLAYWRIGHT_GREP', 'PLAYWRIGHT_GREP_INVERT',
+                          'FLINT_MODULES', 'FLINT_UI_INCREMENTAL_TS')}
 
 
 def stage_env(base, name, work, allocated):

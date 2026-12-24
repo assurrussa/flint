@@ -1,7 +1,7 @@
 # Flint OpenID Connect (OIDC) SSO Adapter
 
 `github.com/assurrussa/flint/integrations/oidc` connects independent Flint
-accounts (`flint.IndependentAuth()`) to any standard OpenID Connect
+accounts (`adminauth.Module()`) to any standard OpenID Connect
 authorization-code provider.
 
 ## Installation
@@ -13,7 +13,7 @@ go get github.com/assurrussa/flint/integrations/oidc@v0.1.0
 ## Configuration
 
 Construct a provider with `oidc.New(oidc.Config{...})` and pass it through
-`flint.IndependentAuthConfig.Providers` to `flint.IndependentAuth(...)`.
+`adminauth.Config.Providers` to `adminauth.Module(...)`.
 
 ```go
 package bootstrap
@@ -22,7 +22,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/integrations/oidc"
 )
 
@@ -33,9 +33,9 @@ func oidcProvider() *oidc.Provider {
 		ClientSecret:      os.Getenv("OIDC_CLIENT_SECRET"),
 		MFAAMR:            os.Getenv("OIDC_MFA_AMR"),       // Optional trusted AMR claim proving MFA
 		FactorSettingsURL: os.Getenv("OIDC_MFA_URL"),       // Optional link to provider MFA settings
-		CheckSession: func(ctx context.Context, proof flint.SSOProof) error {
+		CheckSession: func(ctx context.Context, proof adminauth.SSOProof) error {
 			// Optional live policy check on HTTP and realtime requests.
-			// Return flint.ErrSSOUnavailable on temporary upstream outages.
+			// Return adminauth.ErrSSOUnavailable on temporary upstream outages.
 			return nil
 		},
 	})

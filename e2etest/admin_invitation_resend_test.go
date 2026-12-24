@@ -12,11 +12,11 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/authmail"
 )
 
 func checkInvitationResend(
-	t *testing.T, app *laraveltest.Client, owner *http.Cookie, mailbox accountRecoveryMailbox, first flint.AuthMailDelivery,
+	t *testing.T, app *laraveltest.Client, owner *http.Cookie, mailbox accountRecoveryMailbox, first authmail.Delivery,
 ) {
 	t.Helper()
 	const route = inviteSettings + "/resend"

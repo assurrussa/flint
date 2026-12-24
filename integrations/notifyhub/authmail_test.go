@@ -12,7 +12,7 @@ import (
 
 	"github.com/assurrussa/gonotify/transport"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/authmail"
 )
 
 const gatewayNotificationID = "5176df811ae11d60437e54f93490560a"
@@ -61,12 +61,12 @@ func TestAuthMailRepeatsTheExactQueueHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	delivery := fixtureDelivery()
-	if err := sender.Send(t.Context(), delivery); !errors.Is(err, flint.ErrAuthMailUnknown) ||
-		err.Error() != flint.ErrAuthMailUnknown.Error() {
+	if err := sender.Send(t.Context(), delivery); !errors.Is(err, authmail.ErrUnknown) ||
+		err.Error() != authmail.ErrUnknown.Error() {
 		t.Fatalf("malformed receipt returned %v", err)
 	}
 	withReceipt, ok := sender.(interface {
-		SendWithReceipt(ctx context.Context, delivery flint.AuthMailDelivery) (string, error)
+		SendWithReceipt(ctx context.Context, delivery authmail.Delivery) (string, error)
 	})
 	if !ok {
 		t.Fatal("NotifyHub did not expose its handoff receipt")
@@ -119,9 +119,9 @@ func TestAuthMailHonorsQuotaAndRejectsRetiredRoute(t *testing.T) {
 		status int
 		want   error
 	}{
-		{"quota", http.StatusTooManyRequests, flint.ErrAuthMailRetry},
+		{"quota", http.StatusTooManyRequests, authmail.ErrRetry},
 		{"retired", http.StatusGone, errRejectedAuthMail},
-		{"unavailable", http.StatusServiceUnavailable, flint.ErrAuthMailUnknown},
+		{"unavailable", http.StatusServiceUnavailable, authmail.ErrUnknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -165,8 +165,8 @@ func TestAuthMailURLUsesGatewayPrefix(t *testing.T) {
 	}
 }
 
-func fixtureDelivery() flint.AuthMailDelivery {
-	return flint.AuthMailDelivery{
+func fixtureDelivery() authmail.Delivery {
+	return authmail.Delivery{
 		ID: "delivery-one", To: "user@example.test", Event: "email_change",
 		Subject: "Confirm your Flint email", Text: "Synthetic confirmation code", Secret: true,
 		ExpiresAt: time.Now().Add(time.Minute),

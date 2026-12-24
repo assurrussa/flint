@@ -21,6 +21,8 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/panelweb"
 	"github.com/assurrussa/flint/resource"
 )
@@ -41,8 +43,8 @@ type testSSOProvider struct {
 	prepareUnavailable              bool
 	starts                          int
 	returnPath, authorizationState  string
-	verified                        flint.SSOProof
-	discarded                       []flint.SSOProof
+	verified                        adminauth.SSOProof
+	discarded                       []adminauth.SSOProof
 	beforeCallback                  func()
 	beforeVerify                    func()
 	verifyErr                       error
@@ -89,7 +91,7 @@ func (p *testSSOProvider) Begin(w http.ResponseWriter, r *http.Request, fresh bo
 	if err == nil && target.Host == "" && target.Scheme == "" && target.Path == "/" && target.Fragment == "" {
 		p.returnPath = target.RequestURI()
 	}
-	location := flint.AdminSSOCallback
+	location := adminauth.SSOCallback
 	if p.authorizationState != "" {
 		location += "?" + url.Values{"state": {p.authorizationState}}.Encode()
 	}
@@ -97,12 +99,12 @@ func (p *testSSOProvider) Begin(w http.ResponseWriter, r *http.Request, fresh bo
 	w.WriteHeader(http.StatusSeeOther)
 }
 
-func (p *testSSOProvider) Callback(w http.ResponseWriter, _ *http.Request) (flint.SSOProof, error) {
+func (p *testSSOProvider) Callback(w http.ResponseWriter, _ *http.Request) (adminauth.SSOProof, error) {
 	w.Header().Set("Content-Security-Policy", stubCallbackCSP)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if !p.pending {
 		w.WriteHeader(http.StatusBadRequest)
-		return flint.SSOProof{}, errors.New("test provider login is not pending")
+		return adminauth.SSOProof{}, errors.New("test provider login is not pending")
 	}
 	p.pending = false
 	if p.beforeCallback != nil {
@@ -110,10 +112,10 @@ func (p *testSSOProvider) Callback(w http.ResponseWriter, _ *http.Request) (flin
 	}
 	if p.requireMFA && !p.mfa && !p.returnPasswordOnlyProof {
 		w.WriteHeader(http.StatusUnauthorized)
-		return flint.SSOProof{}, flint.ErrSSOMFA
+		return adminauth.SSOProof{}, adminauth.ErrSSOMFA
 	}
 	login := strconv.Itoa(p.starts)
-	p.verified = flint.SSOProof{
+	p.verified = adminauth.SSOProof{
 		Issuer: stubIssuer, Subject: stubSubject, ReturnPath: p.returnPath,
 		Login: "test-login-" + login, Binding: "test-binding-" + login,
 		Transient: "test-callback-" + login, MFA: p.mfa, Deadline: time.Now().Add(time.Minute),
@@ -143,7 +145,7 @@ func TestIndependentSSOPreparesDirectSignInOnLogin(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).
 		AssertRedirect(recoveryLogin + "?attempt=" + url.QueryEscape(attempt))
 	form.Set("_token", page.Request.Session().Token())
-	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(flint.AdminSSOCallback)
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(adminauth.SSOCallback)
 	if stub.starts != 1 || stub.returnPath != "/?flint_login_attempt="+attempt {
 		t.Fatal("direct login did not start SSO with the original return attempt")
 	}
@@ -167,7 +169,7 @@ func TestIndependentSSOMFARequiredPreservesCallbackHeaders(t *testing.T) {
 			guest := flintWireCookie(t, page)
 			sendTestSSOBegin(t, client, guest, false)
 			const callbackMarker = "synthetic-oauth-callback-secret"
-			denied := followSSOGuestFailure(t, client, guest, flint.AdminSSOCallback+"?code="+callbackMarker, http.StatusUnauthorized)
+			denied := followSSOGuestFailure(t, client, guest, adminauth.SSOCallback+"?code="+callbackMarker, http.StatusUnauthorized)
 			denied.AssertInertia("Flint/Guest")
 			if strings.Contains(guestInertiaPayload(t, denied.Body), callbackMarker) {
 				t.Fatal("OAuth callback code entered the guest page URL or payload")
@@ -194,7 +196,7 @@ func TestIndependentSSOSignInRetryStaysSeparateFromLink(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil, local).AssertOK().AssertInertia("Flint/Guest")
 	page := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil, local).AssertOK()
 	form := url.Values{"_token": {page.Request.Session().Token()}, "csrf": {stubCSRF}, "flow": {"sign-in"}}
-	callback := flint.AdminSSOCallback + "?state=" + stub.authorizationState
+	callback := adminauth.SSOCallback + "?state=" + stub.authorizationState
 	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, local).AssertRedirect(callback)
 	retry := ssotestPath + "?fresh=1"
 	denied := followSSOGuestFailure(t, client, local, callback, http.StatusUnauthorized)
@@ -221,7 +223,7 @@ func TestIndependentSSOAppearancePreservesReturnAttempt(t *testing.T) {
 	cookie := flintWireCookie(t, login)
 	path := ssotestPath + "?" + url.Values{"attempt": {attempt}, "lang": {"ru"}}.Encode()
 	path = switchSSOAppearance(t, client, cookie, path)
-	submitTestSSOForm(t, client, cookie, path).AssertRedirect(flint.AdminSSOCallback)
+	submitTestSSOForm(t, client, cookie, path).AssertRedirect(adminauth.SSOCallback)
 	want := "/?" + url.Values{"flint_login_attempt": {attempt}}.Encode()
 	if stub.returnPath != want || stub.fresh {
 		t.Fatal("switching appearance changed the ordinary SSO return attempt")
@@ -235,7 +237,7 @@ func TestIndependentSSOExplicitLinkCanRetryWithMFA(t *testing.T) {
 			client := newSSOBrowser(t, stub)
 			local, codes := enrollSSOBrowserTOTP(t, client)
 			path, _ := startTestSSOLink(t, client, local, codes[0])
-			callback := flint.AdminSSOCallback + "?state=" + stub.authorizationState
+			callback := adminauth.SSOCallback + "?state=" + stub.authorizationState
 			submitTestSSOForm(t, client, local, path).AssertRedirect(callback)
 			linkTarget := stub.returnPath
 			_, query, _ := strings.Cut(path, "?")
@@ -245,7 +247,7 @@ func TestIndependentSSOExplicitLinkCanRetryWithMFA(t *testing.T) {
 				t.Fatal("wrong SSO retry URL")
 			}
 			stub.mfa, stub.authorizationState = true, "retry-provider-mfa-state-for-linking"
-			callback = flint.AdminSSOCallback + "?state=" + stub.authorizationState
+			callback = adminauth.SSOCallback + "?state=" + stub.authorizationState
 			retry = switchSSOAppearance(t, client, local, retry)
 			submitTestSSOForm(t, client, local, retry).AssertRedirect(callback)
 			if !stub.fresh || stub.returnPath != linkTarget || linkTarget == "/" {
@@ -257,15 +259,15 @@ func TestIndependentSSOExplicitLinkCanRetryWithMFA(t *testing.T) {
 	}
 }
 
-func (p *testSSOProvider) Verify(*http.Request) (flint.SSOProof, error) {
+func (p *testSSOProvider) Verify(*http.Request) (adminauth.SSOProof, error) {
 	if p.beforeVerify != nil {
 		p.beforeVerify()
 	}
 	if p.verifyErr != nil {
-		return flint.SSOProof{}, p.verifyErr
+		return adminauth.SSOProof{}, p.verifyErr
 	}
 	if p.verified.Binding == "" {
-		return flint.SSOProof{}, errors.New("test provider session is closed")
+		return adminauth.SSOProof{}, errors.New("test provider session is closed")
 	}
 	result := p.verified
 	result.Transient = nil
@@ -277,12 +279,12 @@ func TestIndependentSSORejectsWritesUntilTheOriginalLoginCanBeVerified(t *testin
 	client := newSSOBrowser(t, stub)
 	local, codes := enrollSSOBrowserTOTP(t, client)
 	linkPage, _ := startTestSSOLink(t, client, local, codes[0])
-	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
-	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(adminauth.SSOCallback)
+	sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
 	page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
 	guest := flintWireCookie(t, page)
 	sendTestSSOBegin(t, client, guest, false)
-	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertRedirect("/admin")
+	signed := sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, guest).AssertRedirect("/admin")
 	cookie := flintWireCookie(t, signed)
 
 	const profile = "/admin/settings/profile"
@@ -291,7 +293,7 @@ func TestIndependentSSORejectsWritesUntilTheOriginalLoginCanBeVerified(t *testin
 	assertSSOFailureHidesSession(t, editor.Request)
 	enhanced := csrfRecoveryClient(client, findCSRFSessionBinding(t, editor))
 	form := url.Values{"_token": {editor.Request.Session().Token()}, "name": {"Unsubmitted draft"}}
-	stub.verifyErr = errors.Join(flint.ErrSSOUnavailable, errors.New("private provider material"))
+	stub.verifyErr = errors.Join(adminauth.ErrSSOUnavailable, errors.New("private provider material"))
 	sendAdminCookieRequest(t, enhanced, http.MethodPost, profile, form, cookie).
 		AssertStatus(http.StatusServiceUnavailable).AssertHeader(rejected, "sso-unavailable").
 		AssertHeaderMissing("X-Flint-CSRF-Recovery")
@@ -372,7 +374,7 @@ func assertSSORecovery(t *testing.T, client *webtest.Client, cookie *http.Cookie
 	}
 }
 
-func (p *testSSOProvider) Check(_ context.Context, proof flint.SSOProof) error {
+func (p *testSSOProvider) Check(_ context.Context, proof adminauth.SSOProof) error {
 	if proof.Login != p.verified.Login || proof.Binding != p.verified.Binding || proof.Subject != p.verified.Subject ||
 		proof.Issuer != p.verified.Issuer || !proof.Deadline.Equal(p.verified.Deadline) {
 		return errors.New("test provider proof no longer matches its login")
@@ -380,12 +382,12 @@ func (p *testSSOProvider) Check(_ context.Context, proof flint.SSOProof) error {
 	return nil
 }
 
-func (p *testSSOProvider) Discard(ctx context.Context, proof flint.SSOProof) error {
+func (p *testSSOProvider) Discard(ctx context.Context, proof adminauth.SSOProof) error {
 	if err := p.Check(ctx, proof); err != nil {
 		return err
 	}
 	p.discarded = append(p.discarded, proof)
-	p.verified = flint.SSOProof{}
+	p.verified = adminauth.SSOProof{}
 	return nil
 }
 
@@ -401,7 +403,7 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	}
 
 	sendTestSSOBegin(t, client, guest, false)
-	denied := followSSOGuestFailure(t, client, guest, flint.AdminSSOCallback, http.StatusUnauthorized)
+	denied := followSSOGuestFailure(t, client, guest, adminauth.SSOCallback, http.StatusUnauthorized)
 	if !strings.Contains(denied.Body, stub.FactorSettingsURL()) || len(stub.discarded) != 0 {
 		t.Fatal("password-only provider denial should offer settings and have no completed proof")
 	}
@@ -409,7 +411,7 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 
 	stub.mfa = true
 	sendTestSSOBegin(t, client, guest, true)
-	followSSOGuestFailure(t, client, guest, flint.AdminSSOCallback, http.StatusForbidden)
+	followSSOGuestFailure(t, client, guest, adminauth.SSOCallback, http.StatusForbidden)
 	assertSSODiscard(t, stub, "test-login-2", "/")
 	if !stub.fresh {
 		t.Fatal("explicit fresh retry did not ask the provider for fresh sign-in")
@@ -417,12 +419,12 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 
 	local, recoveryCodes := enrollSSOBrowserTOTP(t, client)
 	linkPage, _ := startTestSSOLink(t, client, local, recoveryCodes[0])
-	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(adminauth.SSOCallback)
 	target, err := url.Parse(stub.returnPath)
 	if err != nil || target.Path != "/" || target.Query().Get("flint_sso_intent") == "" {
 		t.Fatalf("provider did not receive a valid root-relative link intent: %v", err)
 	}
-	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
+	sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
 	assertSSODiscard(t, stub, "test-login-3", target.RequestURI())
 	page = sendAdminCookieRequest(t, client, http.MethodGet, ssotestAccountPath, nil, local).AssertOK()
 	if !strings.Contains(page.Body, "Unlink SSO") {
@@ -446,10 +448,10 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	sendAdminCookieRequest(t, browser, http.MethodPost, ssotestPath, stale, guest).
 		AssertRedirect(ssotestPath + "?attempt=" + attempt + "&fresh=1")
 	stub.mfa, stub.authorizationState = false, "provider-state-for-exact-attempt"
-	callback := flint.AdminSSOCallback + "?state=" + stub.authorizationState
+	callback := adminauth.SSOCallback + "?state=" + stub.authorizationState
 	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(callback)
 	unmatched := followSSOGuestFailure(t, client, guest,
-		flint.AdminSSOCallback+"?state=state-for-another-attempt", http.StatusUnauthorized)
+		adminauth.SSOCallback+"?state=state-for-another-attempt", http.StatusUnauthorized)
 	if strings.Contains(unmatched.Body, attempt) {
 		t.Fatal("an unrelated provider state obtained the originating deep link")
 	}
@@ -466,8 +468,8 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	form.Del("flow")
 	form.Set("_token", prepared.Request.Session().Token())
 	form.Set("fresh", "1")
-	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(flint.AdminSSOCallback)
-	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, guest).AssertRedirect(targetWithAnchor)
+	sendAdminCookieRequest(t, client, http.MethodPost, ssotestPath, form, guest).AssertRedirect(adminauth.SSOCallback)
+	signed := sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, guest).AssertRedirect(targetWithAnchor)
 	if !stub.fresh {
 		t.Fatal("MFA retry did not ask the provider for fresh sign-in")
 	}
@@ -490,7 +492,7 @@ func TestIndependentSSOLinkAndRequiredMFA(t *testing.T) {
 	newGuest := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
 	guest = flintWireCookie(t, newGuest)
 	sendTestSSOBegin(t, client, guest, false)
-	followSSOGuestFailure(t, client, guest, flint.AdminSSOCallback, http.StatusForbidden)
+	followSSOGuestFailure(t, client, guest, adminauth.SSOCallback, http.StatusForbidden)
 	assertSSODiscard(t, stub, "test-login-"+strconv.Itoa(stub.starts), "/")
 }
 
@@ -505,14 +507,14 @@ func TestIndependentSSODeniesRemovedPanelAccess(t *testing.T) {
 	})
 	local, codes := enrollSSOBrowserTOTP(t, client)
 	linkPage, _ := startTestSSOLink(t, client, local, codes[0])
-	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
-	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(adminauth.SSOCallback)
+	sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
 
 	blocked.Store(true)
 	page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
 	guest := flintWireCookie(t, page)
 	sendTestSSOBegin(t, client, guest, false)
-	followSSOGuestFailure(t, client, guest, flint.AdminSSOCallback, http.StatusForbidden)
+	followSSOGuestFailure(t, client, guest, adminauth.SSOCallback, http.StatusForbidden)
 	assertSSODiscard(t, stub, "test-login-2", "/")
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, guest).AssertRedirect(recoveryLogin)
 }
@@ -523,8 +525,8 @@ func TestIndependentSSOLinkRequiresOriginalLiveSession(t *testing.T) {
 	local, codes := enrollSSOBrowserTOTP(t, client)
 	linkPage, csrf := startTestSSOLink(t, client, local, codes[0])
 	// A callback without provider state must not perturb the local link intent.
-	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertStatus(http.StatusBadRequest)
-	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
+	sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, local).AssertStatus(http.StatusBadRequest)
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(adminauth.SSOCallback)
 	if stub.returnPath == "/" {
 		t.Fatal("invalid callback removed the local linking attempt")
 	}
@@ -534,7 +536,7 @@ func TestIndependentSSOLinkRequiresOriginalLiveSession(t *testing.T) {
 		logout := url.Values{"_token": {csrf}}
 		sendAdminCookieRequest(t, client, http.MethodPost, "/admin/logout", logout, local).AssertRedirect(recoveryLogin)
 	}
-	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).
+	sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, local).
 		AssertRedirect(ssotestPath).AssertStatus(http.StatusSeeOther)
 	assertSSODiscard(t, stub, "test-login-1", stub.returnPath)
 }
@@ -557,9 +559,9 @@ func newSSOBrowser(
 	if len(authorize) > 0 {
 		cfg.Authorize = authorize[0]
 	}
-	p := flint.New(cfg, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security:  flint.AdminSecurityConfig{MFA: flint.MFARequired},
-		Providers: []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: stub}},
+	p := flint.New(cfg, adminauth.Module(adminauth.Config{
+		Security:  adminauth.SecurityConfig{MFA: adminauth.MFARequired},
+		Providers: []adminauth.SSOProvider{{Key: "default", Label: "SSO", Adapter: stub}},
 	}))
 	app := laraveltest.New(t, appearanceAppOptions(t, p, "test_sso_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
@@ -578,7 +580,7 @@ func sendTestSSOBegin(t *testing.T, client *webtest.Client, cookie *http.Cookie,
 	if fresh {
 		path += "?fresh=1"
 	}
-	submitTestSSOForm(t, client, cookie, path).AssertRedirect(flint.AdminSSOCallback)
+	submitTestSSOForm(t, client, cookie, path).AssertRedirect(adminauth.SSOCallback)
 }
 
 func switchSSOAppearance(t *testing.T, client *webtest.Client, cookie *http.Cookie, path string) string {
@@ -697,24 +699,24 @@ func TestCustomPanelSSORegistration(t *testing.T) {
 	const base = "/office"
 	for _, required := range []bool{true, false} {
 		provider := new(callbackProvider)
-		settings := flint.IndependentAuthConfig{
-			Providers: []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: provider}},
+		settings := adminauth.Config{
+			Providers: []adminauth.SSOProvider{{Key: "default", Label: "SSO", Adapter: provider}},
 		}
 		if required {
-			settings.Security.MFA = flint.MFARequired
+			settings.Security.MFA = adminauth.MFARequired
 		}
-		p := flint.New(flint.Config{BasePath: base}, flint.IndependentAuth(settings))
+		p := flint.New(flint.Config{BasePath: base}, adminauth.Module(settings))
 		laraveltest.New(t, appearanceAppOptions(t, p, "custom_sso_"), laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin}))
 		if provider.callback != "/office/auth/sso/callback" || provider.requireMFA != required {
 			t.Fatalf("callback %q, required MFA %v, want %v", provider.callback, provider.requireMFA, required)
 		}
 	}
-	legacy := flint.New(flint.Config{BasePath: base}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Providers: []flint.SSOProvider{{Key: "default", Label: "SSO", Adapter: new(testSSOProvider)}},
+	legacy := flint.New(flint.Config{BasePath: base}, adminauth.Module(adminauth.Config{
+		Providers: []adminauth.SSOProvider{{Key: "default", Label: "SSO", Adapter: new(testSSOProvider)}},
 	}))
 	assertStartupError(t, legacy, "requires an SSO provider that accepts the callback path")
-	conflict := flint.New(panelConfig(), flint.Access(flint.AccessConfig{
-		Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
+	conflict := flint.New(panelConfig(), access.Module(access.Config{
+		Policies: &access.Policies{Admission: bootstrapStaffAdmission("manager")},
 	}))
 	assertStartupError(t, conflict, "configure one panel admission policy")
 }

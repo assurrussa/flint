@@ -67,7 +67,9 @@ func SalesGridModule(authorize func(*web.Request) error) flint.Module {
 
 - `grid.ReadQuery(r, "/sales-report")` разбирает поиск, фильтры, сортировку,
   страницу и размер страницы в `grid.Query`, проверяя только объявленные колонки
-  и фильтры.
+  и фильтры. Поддерживаются `form.Text`, `form.Select`, `form.Date`
+  (`YYYY-MM-DD`), `form.Checkbox` (`""`, `"true"`, `"false"`) и
+  `form.MultiSelect` (через `crud.ParseMultiValues`).
 - `flint.RenderGrid` автоматически вырезает из `GridRow.Values` любые ключи, не
   перечисленные в `Columns` — лишние внутренние поля не утекут в браузер.
 - Действия строк (`GridAction`) с `Method` (POST/PUT/PATCH/DELETE) автоматически

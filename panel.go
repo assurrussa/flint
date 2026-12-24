@@ -13,9 +13,11 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/inspector"
 	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/adminauth"
+	intadminauth "github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/appearance"
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/locale"
@@ -73,10 +75,10 @@ func (h *panelHandler) panelSessions(r *web.Request, next web.Next) *web.Respons
 	if r.Method == http.MethodGet {
 		name := r.Route().Name
 		if name != rootRouteName && !h.registry.RoutesByName[name].Document {
-			return adminauth.BackgroundSessions(r, next)
+			return intadminauth.BackgroundSessions(r, next)
 		}
 	}
-	return adminauth.Sessions(r, next)
+	return intadminauth.Sessions(r, next)
 }
 
 func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next) *web.Response {
@@ -109,7 +111,7 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 	res := web.Handler(func(request *web.Request) *web.Response {
 		principal, admitted, err := h.resolvePrincipal(request)
 		if err != nil {
-			if h.config.independentAuth && errors.Is(err, ErrSSOUnavailable) {
+			if h.config.independentAuth && errors.Is(err, adminauth.ErrSSOUnavailable) {
 				ssoUnavailable = true
 				return web.Abort(http.StatusServiceUnavailable)
 			}
@@ -188,13 +190,13 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 	case err == nil:
 		state.authorized = true
 		return h.runAuthorizedRoute(r, route, next)
-	case errors.Is(err, ErrAccessUnavailable):
+	case errors.Is(err, access.ErrUnavailable):
 		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, auth.ErrUnauthenticated):
 		return h.signIn(r)
 	case errors.Is(err, resource.ErrNotFound):
 		return web.Abort(http.StatusNotFound)
-	case errors.Is(err, resource.ErrForbidden), errors.Is(err, ErrAccessDenied):
+	case errors.Is(err, resource.ErrForbidden), errors.Is(err, access.ErrDenied):
 		denied := func(r *web.Request) *web.Response {
 			return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
 		}
@@ -291,7 +293,7 @@ func (h *panelHandler) signIn(r *web.Request) *web.Response {
 	}
 
 	loginURL := h.config.LoginURL
-	if h.config.independentAuth && adminauth.ForegroundNavigation(r) && h.registry.RoutesByName[r.Route().Name].Page != "" {
+	if h.config.independentAuth && intadminauth.ForegroundNavigation(r) && h.registry.RoutesByName[r.Route().Name].Page != "" {
 		loginURL = h.admin.LoginReturningTo(r.URL.RequestURI())
 	}
 	return inertia.Location(loginURL)

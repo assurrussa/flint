@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/ext"
 	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
@@ -219,7 +220,7 @@ func (e *endpoint) accessStatus(h http.Header, err error) int {
 	case errors.Is(err, flint.ErrUnauthenticated):
 		h.Set("WWW-Authenticate", e.challenge(readScope))
 		return http.StatusUnauthorized
-	case errors.Is(err, flint.ErrAccessDenied), errors.Is(err, resource.ErrNotFound), errors.Is(err, resource.ErrForbidden):
+	case errors.Is(err, flintaccess.ErrDenied), errors.Is(err, resource.ErrNotFound), errors.Is(err, resource.ErrForbidden):
 		return http.StatusForbidden
 	case errors.Is(err, coremcp.ErrLimited):
 		return http.StatusTooManyRequests

@@ -29,6 +29,8 @@ import (
 	"go.laravel.com/routing"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/authmail"
 	flintreact "github.com/assurrussa/flint-assets/react"
 	flintvue "github.com/assurrussa/flint-assets/vue"
 	"github.com/assurrussa/flint/sociallogin"
@@ -79,7 +81,7 @@ func seedSite(t *testing.T, ctx context.Context, provider sociallogin.Provider) 
 type testMailbox string
 
 func (testMailbox) Validate() error { return nil }
-func (m testMailbox) Send(_ context.Context, d flint.AuthMailDelivery) error {
+func (m testMailbox) Send(_ context.Context, d authmail.Delivery) error {
 	if d.Event == "verify_email_code" || d.Event == "factor_code" {
 		return os.WriteFile(string(m), []byte(regexp.MustCompile("[0-9]{6}").FindString(d.Text)), 0o600)
 	}
@@ -184,12 +186,12 @@ func checkSocialBrowser(t *testing.T, mode, client, base string) {
 		options.Middleware = func(m *laravel.Middleware, _ *config.Config) { m.Web.Append(auth.Session[models.User]{}) }
 		options.Routes.Web = func(r *routing.Router, _ *config.Config) { signIn(r, base, siteSocial(r, base, provider)) }
 	} else {
-		security := flint.AdminSecurityConfig{EmailVerification: flint.EmailVerificationNew, Mail: mailbox}
+		security := adminauth.SecurityConfig{EmailVerification: adminauth.EmailVerificationNew, Mail: mailbox}
 		if base == "/office" {
-			security.MFA, security.EmailFactor = flint.MFARequired, true
+			security.MFA, security.EmailFactor = adminauth.MFARequired, true
 		}
-		modules = append(modules, flint.IndependentAuth(flint.IndependentAuthConfig{
-			SocialProviders: []flint.SocialProvider{provider},
+		modules = append(modules, adminauth.Module(adminauth.Config{
+			SocialProviders: []adminauth.SocialProvider{provider},
 			Security:        security,
 		}))
 	}

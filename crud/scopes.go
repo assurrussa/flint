@@ -8,12 +8,12 @@ import (
 
 // AllRows keeps the supplied Laravel query intact for a shared table.
 // Use an explicit restricted scope for tenant or owner boundaries.
-// AllRows never grants an operation. ModelOptions.Authorize is still required.
+// AllRows never grants an operation. Resource.Authorize is still required.
 func AllRows[T any](_ context.Context, query *model.Builder[T]) *model.Builder[T] {
 	return query
 }
 
-// ModelScope adapts a native Laravel scope to ModelOptions.Scope. Flint groups
+// ModelScope adapts a native Laravel scope to Resource.Scope. Flint groups
 // the predicate on the resource connection before applying any list filters.
 // Keep a context-aware Scope for restrictions that depend on the current user.
 func ModelScope[T any](

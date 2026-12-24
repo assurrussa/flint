@@ -22,7 +22,11 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/internal/panel"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -79,15 +83,15 @@ func startAccessReplica(t *testing.T, root, key string, bus *replicaBus) (*queue
 			fields.Integer("price", "Price", fields.Editable()),
 		},
 	}
-	opts := flint.ModelOptions[historyProduct]{
+	opts := modelOptions[historyProduct]{
 		Connection: catalog,
 		Scope: func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] {
 			return q.On(catalog.Writer())
 		},
 		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
-		History:   flint.History[historyProduct]().Fields("name", "price").TrackActions(),
-		Export:    flint.Export[historyProduct]().Fields("name", "price").Formats(excel.CSV).AllowQueue(),
-		Import: flint.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
+		History:   history.For[historyProduct]().Fields("name", "price").TrackActions(),
+		Export:    operations.Export[historyProduct]().Fields("name", "price").Formats(excel.CSV).AllowQueue(),
+		Import: operations.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue(),
 	}
 	p := flint.New(flint.Config{
@@ -95,11 +99,11 @@ func startAccessReplica(t *testing.T, root, key string, bus *replicaBus) (*queue
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) {
 			return flint.Principal{Namespace: "staff", Subject: "staff"}, true, nil
 		},
-	}, flint.Access(flint.AccessConfig{
+	}, access.Module(access.Config{
 		Bus: bus, RefreshInterval: time.Hour, VerifyBootstrapTarget: bootstrapStaff("manager"),
-		Policies: &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
-	}), flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
-		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"}))
+		Policies: &access.Policies{Admission: bootstrapStaffAdmission("manager")},
+	}), flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, opts))),
+		operations.Module(operations.Config{Connection: "database"}))
 	app := appearanceAppOptions(t, p, "replica_")
 	app.Env = app.Env.With(map[string]string{
 		"APP_KEY": key, "DATABASE_URL": "sqlite:" + filepath.Join(root, "panel.sqlite"), "QUEUE_CONNECTION": "database",
@@ -132,7 +136,7 @@ func newAccessReplicas(t *testing.T, permissions ...string) accessReplicas {
 	sender := &replicaBus{}
 	a, catalog := startAccessReplica(t, root, key, sender)
 	business := catalog.Context(a.actor())
-	migrations := append(a.journal.Migrations(), flint.ImportMigrations("replica_")...)
+	migrations := append(a.journal.Migrations(), operations.ImportMigrations("replica_")...)
 	migrator := db.Migrator{DB: catalog, Migrations: migrations}
 	if _, err := migrator.Migrate(business); err != nil {
 		t.Fatal(err)
@@ -141,9 +145,9 @@ func newAccessReplicas(t *testing.T, permissions ...string) accessReplicas {
 	a.client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
 	manager := flint.WithPrincipal(a.client.Context(), flint.Principal{Namespace: "staff", Subject: "manager"})
 	operator := flint.Principal{Namespace: "staff", Subject: "staff"}
-	role := flint.AccessRole{ID: "operator", Name: "Operator", Permissions: permissions}
+	role := access.Role{ID: "operator", Name: "Operator", Permissions: permissions}
 	generation := uint64(1)
-	change := func(in flint.AccessChange) {
+	change := func(in access.Change) {
 		t.Helper()
 		in.ExpectedGeneration = generation
 		next, err := a.panel.Access().Change(manager, in)
@@ -152,9 +156,9 @@ func newAccessReplicas(t *testing.T, permissions ...string) accessReplicas {
 		}
 		generation = next
 	}
-	change(flint.AccessChange{Operation: flint.AccessAddMember, Principal: operator})
-	change(flint.AccessChange{Operation: flint.AccessCreateRole, Role: role})
-	change(flint.AccessChange{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{
+	change(access.Change{Operation: access.AddMember, Principal: operator})
+	change(access.Change{Operation: access.CreateRole, Role: role})
+	change(access.Change{Operation: access.AssignRole, Assignment: access.Assignment{
 		Principal: operator, RoleID: role.ID,
 	}})
 	waitAccessGeneration(t, a.panel, generation)
@@ -165,7 +169,7 @@ func newAccessReplicas(t *testing.T, permissions ...string) accessReplicas {
 		replace: func(permissions ...string) uint64 {
 			t.Helper()
 			role.Permissions = permissions
-			change(flint.AccessChange{Operation: flint.AccessPutRole, Role: role})
+			change(access.Change{Operation: access.PutRole, Role: role})
 			waitAccessGeneration(t, a.panel, generation)
 			return generation
 		},
@@ -199,7 +203,7 @@ func TestAccessReplicaRevocation(t *testing.T) {
 		t.Fatalf("replica B should still see its previous snapshot: %v", err)
 	}
 	// The worker needs an authoritative decision even before B gets the signal.
-	op := b.run(t, apply, flint.OperationFailed)
+	op := b.run(t, apply, operations.Failed)
 	if op.Code != "forbidden" || op.Attempt != 1 || op.Processed != 0 || op.Rows != 0 {
 		t.Fatalf("worker did not reject the revoked import: %+v", op)
 	}
@@ -244,10 +248,10 @@ func TestAccessReplicaExportRevocation(t *testing.T) {
 	queueExport := func(key string) string {
 		t.Helper()
 		return b.client.WithHeader("Idempotency-Key", key).Post(path, submission).
-			AssertStatus(http.StatusAccepted).AssertJSONPath("status", flint.OperationQueued).JSON[flint.Operation]().ID
+			AssertStatus(http.StatusAccepted).AssertJSONPath("status", operations.Queued).JSON[operations.Operation]().ID
 	}
 	ready := queueExport("ready")
-	b.run(t, ready, flint.OperationReady)
+	b.run(t, ready, operations.Ready)
 	file := "/admin/operations/" + ready + "/download"
 	b.client.Get(file).AssertOK().AssertSee("One")
 	pending := queueExport("pending")
@@ -260,7 +264,7 @@ func TestAccessReplicaExportRevocation(t *testing.T) {
 	}
 	b.client.WithHeader("Idempotency-Key", "open-page").Post(path, submission).AssertForbidden()
 	b.client.GetJSON(file).AssertForbidden().AssertHeaderMissing("Content-Disposition")
-	op := b.run(t, pending, flint.OperationFailed)
+	op := b.run(t, pending, operations.Failed)
 	if op.Code != "forbidden" || op.Attempt != 1 || op.Processed != 0 || op.Rows != 0 {
 		t.Fatalf("revoked export: %+v", op)
 	}
@@ -275,17 +279,17 @@ func TestAccessReplicaExportRevocation(t *testing.T) {
 var errReplicaOffline = errors.New("private directory error")
 
 type replicaSource struct {
-	current atomic.Pointer[flint.AccessSnapshot]
+	current atomic.Pointer[access.Snapshot]
 }
 
-func (source *replicaSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (source *replicaSource) Load(context.Context) (access.Snapshot, error) {
 	if snapshot := source.current.Load(); snapshot != nil {
 		return *snapshot, nil
 	}
-	return flint.AccessSnapshot{}, errReplicaOffline
+	return access.Snapshot{}, errReplicaOffline
 }
 
-func awaitReplicaStatus(t *testing.T, p *flint.Panel, ready func(flint.AccessStatus) bool) flint.AccessStatus {
+func awaitReplicaStatus(t *testing.T, p *flint.Panel, ready func(access.Status) bool) access.Status {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
@@ -315,15 +319,15 @@ func checkReplicaOutage(t *testing.T, maxAge time.Duration) {
 	viewer := flint.Principal{Namespace: panel.AdminNamespace, Subject: "1"}
 	source := &replicaSource{}
 	store := func(generation uint64, permissions ...string) {
-		source.current.Store(&flint.AccessSnapshot{
+		source.current.Store(&access.Snapshot{
 			Generation: generation, Members: []flint.Principal{viewer},
-			Roles:       []flint.AccessRole{{ID: "editor", Name: "Editor", Permissions: permissions}},
-			Assignments: []flint.AccessAssignment{{Principal: viewer, RoleID: "editor"}},
+			Roles:       []access.Role{{ID: "editor", Name: "Editor", Permissions: permissions}},
+			Assignments: []access.Assignment{{Principal: viewer, RoleID: "editor"}},
 		})
 	}
-	store(1, flint.AccessManage, edit)
+	store(1, access.Manage, edit)
 	bus := &replicaBus{offline: make(chan struct{})}
-	p := flint.New(flint.Config{}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{
+	p := flint.New(flint.Config{}, adminauth.Module(), access.Module(access.Config{
 		Source: source, Bus: bus, RefreshInterval: 25 * time.Millisecond, MaxAge: maxAge, Permissions: []string{edit},
 	}), flint.Module{ID: "reports", Routes: []flint.Route{{
 		Method: http.MethodGet, Path: "/reports/edit", Permission: edit,
@@ -353,37 +357,37 @@ func checkReplicaOutage(t *testing.T, maxAge time.Duration) {
 	check("/admin/reports/edit", http.StatusNoContent)
 	// A dropped broadcast must be recovered by polling, without a new login.
 	close(bus.offline)
-	awaitReplicaStatus(t, p, func(s flint.AccessStatus) bool { return !s.BusConnected && s.BusLastError != "" })
-	store(2, flint.AccessManage)
+	awaitReplicaStatus(t, p, func(s access.Status) bool { return !s.BusConnected && s.BusLastError != "" })
+	store(2, access.Manage)
 	waitAccessGeneration(t, p, 2)
 	check("/admin/reports/edit", http.StatusForbidden)
 	check("/admin", http.StatusOK)
 
 	// Fail just the permission directory. Sessions and the application DB stay up.
 	source.current.Store(nil)
-	last := awaitReplicaStatus(t, p, func(s flint.AccessStatus) bool { return s.LastError != "" })
+	last := awaitReplicaStatus(t, p, func(s access.Status) bool { return s.LastError != "" })
 	if !last.Available || last.Generation != 2 || !p.Access().Ready() || last.LastError == errReplicaOffline.Error() {
 		t.Fatalf("unexpected warm snapshot after load failure: %+v", last)
 	}
 	check("/admin", http.StatusOK)
 	check("/admin/access", http.StatusServiceUnavailable)
-	if _, err := p.Access().Read(ctx); !errors.Is(err, flint.ErrAccessUnavailable) || !errors.Is(err, errReplicaOffline) {
+	if _, err := p.Access().Read(ctx); !errors.Is(err, access.ErrUnavailable) || !errors.Is(err, errReplicaOffline) {
 		t.Fatalf("authoritative management read: %v", err)
 	}
 	if maxAge > 0 {
-		expired := awaitReplicaStatus(t, p, func(s flint.AccessStatus) bool { return !s.Available })
+		expired := awaitReplicaStatus(t, p, func(s access.Status) bool { return !s.Available })
 		if expired.Age < maxAge || !expired.ObservedAt.Equal(last.ObservedAt) || p.Access().Ready() {
 			t.Fatalf("wrong expiry: %+v", expired)
 		}
 		check("/admin", http.StatusServiceUnavailable)
 		check("/admin/reports/edit", http.StatusServiceUnavailable)
-		if err := p.Access().Check(ctx, edit); !errors.Is(err, flint.ErrAccessUnavailable) || errors.Is(err, resource.ErrForbidden) {
+		if err := p.Access().Check(ctx, edit); !errors.Is(err, access.ErrUnavailable) || errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("expired permission lookup: %v", err)
 		}
 	} else {
 		check("/admin/reports/edit", http.StatusForbidden)
 	}
-	store(3, flint.AccessManage, edit)
+	store(3, access.Manage, edit)
 	waitAccessGeneration(t, p, 3)
 	if status := p.Access().Status(); !p.Access().Ready() || status.LastError != "" || status.BusConnected {
 		t.Fatalf("source failed to recover independently of the bus: %+v", status)

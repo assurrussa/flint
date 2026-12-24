@@ -21,10 +21,10 @@ full feature and SDK parity. Prebuilt client bundles live in the
 zero-dependency `github.com/assurrussa/flint-assets` module so Go-only apps need
 no Node.js build.
 
-[Install Flint `v1.0.0-rc.3`](docs/installation.md#install-the-go-module) (current
+[Install Flint `v1.0.0-rc.4`](docs/installation.md#install-the-go-module) (current
 pre-release candidate) and add only the
 [optional adapters](docs/integrations.md#install-matching-versions) you need on
-`v0.1.0-rc.3`.
+`v0.1.0-rc.4`.
 
 | Your starting point | First step |
 | --- | --- |
@@ -89,7 +89,7 @@ func Posts(create web.Handler, canPublish func(*web.Request) error) flint.Module
 `GetGrid` and `GetForm` render built-in Inertia screens without registering
 CRUD. `Menu` registers the sidebar entry, `Child` wires breadcrumbs and return
 links, and your POST handler owns request binding, validation and use cases.
-See [Posts with your own handlers](docs/standalone-forms.md).
+See [Posts with your own handlers](docs/forms.md).
 
 ## Optional model-backed CRUD
 
@@ -111,16 +111,16 @@ role-scoped forms.
 | Task | Guide |
 | --- | --- |
 | List records or render a form without CRUD | [DataGrid](docs/grids.md) and [Form](docs/forms.md) |
-| Add roles, scoped permissions and read-only role preview | [Access](docs/access.md) and [Staff profiles](docs/staff-profiles.md) |
+| Add roles, scoped permissions and read-only role preview | [Access](docs/access.md) and [Staff profiles](docs/admin-invitations-and-profiles.md) |
 | Hide or lock resource fields per role or record | [Dynamic field policies](docs/organization-fields.md) |
-| Add independent login, MFA, SSO and invitations | [Independent auth](docs/admin-auth.md) and [Invitations](docs/admin-invitations.md) |
-| Build dashboards, widgets and global search | [Dashboard](docs/dashboard.md) and [Navigation](docs/navigation-dashboard.md) |
-| Deliver inbox notifications and queued exports/imports | [Notification center](docs/notification-center.md) and [Background operations](docs/background-operations.md) |
-| Add file uploads, galleries and RichText | [Files and images](docs/resource-files.md) and [Rich text](docs/rich-text.md) |
-| Customize pages, fields or widgets with Vite HMR | [Custom pages](docs/custom-pages.md), [Client SDK](docs/sdk.md) and [Component gallery](docs/component-gallery.md) |
+| Add independent login, MFA, SSO and invitations | [Independent auth](docs/admin-auth.md) and [Invitations](docs/admin-invitations-and-profiles.md) |
+| Build dashboards, widgets and global search | [Dashboard](docs/ui-components.md) and [Navigation](docs/navigation.md) |
+| Deliver inbox notifications and queued exports/imports | [Notification center](docs/background-operations.md) and [Background operations](docs/background-operations.md) |
+| Add file uploads, galleries and RichText | [Files and images](docs/files-and-richtext.md) and [Rich text](docs/files-and-richtext.md) |
+| Customize pages, fields or widgets with Vite HMR | [Custom pages](docs/custom-pages.md), [Client SDK](docs/sdk.md) and [Component gallery](docs/ui-components.md) |
 | Scaffold code and check deployments via Artisan | [Artisan CLI commands](docs/cli.md) |
 | Call panel operations programmatically from Go | [Go API guide](docs/go-api.md#work-outside-a-page-request) |
-| Share a module or panel across applications | [Two hosts, one back office](docs/backoffice.md) |
+| Share a module or panel across applications | [Two hosts, one back office](docs/recipes.md) |
 
 Browse the [complete English guide](docs/index.md), the
 [Russian guide](docs/ru/index.md), [Artisan commands](docs/cli.md) and
@@ -139,7 +139,7 @@ The `@assurrussa/flint-react` and `@assurrussa/flint-vue` SDKs provide layout
 primitives, form and grid renderers, charts, overlays, icon registration and
 notification helpers so custom screens share the panel shell and styling. See
 [Client SDK](docs/sdk.md#prepare-and-build) and the
-[component gallery](docs/component-gallery.md).
+[component gallery](docs/ui-components.md).
 
 ## Call panel operations from Go
 

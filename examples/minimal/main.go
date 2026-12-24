@@ -84,7 +84,7 @@ func aboutModule() flint.Module {
 		Routes: []flint.Route{flint.Get("/about", func(r *web.Request) *web.Response {
 			return flint.Info(r, "About this panel", "This page is provided by an optional Go module in the host application.")
 		}).Renders(flint.InfoPage).Menu(id, "About").Icon("document")},
-		Widgets: []flint.DashboardWidget{
+		Widgets: []dashboard.Widget{
 			dashboard.Actions("links", "Quick links").Items(dashboard.Link(id, "About this panel")),
 		},
 	}

@@ -25,8 +25,6 @@ func demoCollections() flint.Registration {
 			fields.Integer("id", "ID", fields.Sortable()),
 			demoCatalogName("Collection name", "Название подборки", true),
 		},
-	}
-	options := flint.ModelOptions[Collection]{
 		Scope: demoCatalogScope[Collection], Authorize: authorizeCollection,
 		Relations: []flint.Relation[Collection]{
 			flint.BelongsTo[Collection](demoSellerKey, "Seller", demoSellerKey, availableDemoSellers,
@@ -41,8 +39,8 @@ func demoCollections() flint.Registration {
 			flint.DependentRelation(products, []string{demoSellerKey}, collectionProducts),
 		},
 	}
-	demoCatalogWriters(&options, "collection")
-	return flint.Model(definition.WithOptions(options))
+	demoCatalogWriters(&definition, "collection")
+	return flint.Model(definition)
 }
 
 func authorizeCollection(ctx context.Context, op resource.Operation, row *models.DemoCollection) error {
@@ -71,9 +69,9 @@ func canLinkCollectionProduct(_ context.Context, _ models.DemoCollection, produc
 // Both callbacks run with the product locked in the write transaction.
 // Attaching a product takes the same lock. A locking read sees links committed
 // while this write waited, even under MySQL's repeatable read isolation.
-func protectCollectionProducts(options *flint.ModelOptions[models.DemoProduct]) {
-	update := options.Update
-	options.Update = func(ctx context.Context, product *models.DemoProduct, changes db.Values) error {
+func protectCollectionProducts(res *flint.Resource[models.DemoProduct]) {
+	update := res.Update
+	res.Update = func(ctx context.Context, product *models.DemoProduct, changes db.Values) error {
 		if _, changingSeller := changes["seller_id"]; changingSeller {
 			if err := requireUnlinkedProduct(ctx, product.ID, demoSellerKey,
 				"Remove this product from its collections before changing the seller."); err != nil {
@@ -82,7 +80,7 @@ func protectCollectionProducts(options *flint.ModelOptions[models.DemoProduct]) 
 		}
 		return update(ctx, product, changes)
 	}
-	options.AfterWrite = func(ctx context.Context, op resource.Operation, product models.DemoProduct) error {
+	res.AfterWrite = func(ctx context.Context, op resource.Operation, product models.DemoProduct) error {
 		if op != resource.Delete {
 			return nil
 		}

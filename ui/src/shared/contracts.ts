@@ -88,6 +88,7 @@ export interface Filter {
   label: string
   labels?: Localized
   kind: string
+  inputType?: string
   defaultChecked?: boolean
   choices?: FieldChoice[]
 }
@@ -386,6 +387,7 @@ export interface RecordData {
 }
 
 export interface ListRecord extends RecordData {
+  viewUrl?: string
   detailUrl?: string
   exportContext?: string
   relationsUrl?: string
@@ -400,6 +402,7 @@ export interface ListRecord extends RecordData {
   rowActions?: BulkUpdateAction[]
   recordActions?: { key: string; url: string; disabled?: string; disabledLabels?: Localized; description?: RecordAction }[]
   values: Record<string, FieldValue>
+  richTextDocs?: Record<string, string>
   fieldTooltips?: Record<string, string>
   fieldLinks?: Record<string, string>
   fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video', size?: number }>

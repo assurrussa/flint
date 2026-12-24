@@ -1,6 +1,48 @@
-import { Node } from '@tiptap/core'
+import { Mark, Node } from '@tiptap/core'
+import {
+  headingLevels,
+  parseRichTextBlocks,
+  type RichTextDisplayBlock,
+  type RichTextInlineRun,
+  validateRichTextLinkHref,
+} from './richTextLinks.ts'
 
-export const headingLevels = [2, 3, 4, 5, 6] as const
+export {
+  headingLevels,
+  parseRichTextBlocks,
+  type RichTextDisplayBlock,
+  type RichTextInlineRun,
+  validateRichTextLinkHref,
+}
+
+export const LinkMark = Mark.create({
+  name: 'link',
+  inclusive: false,
+  addAttributes: () => ({
+    href: {
+      default: null,
+      parseHTML: element => {
+        const href = element.getAttribute('href') ?? ''
+        return validateRichTextLinkHref(href) || null
+      },
+      renderHTML: attributes => {
+        const href = validateRichTextLinkHref(String(attributes.href ?? ''))
+        if (!href) return {}
+        const external = href.toLowerCase().startsWith('https://')
+        return {
+          href,
+          rel: 'noopener noreferrer',
+          ...(external ? { target: '_blank' } : {}),
+        }
+      },
+    },
+  }),
+  parseHTML: () => [{ tag: 'a[href]' }],
+  renderHTML: ({ HTMLAttributes }) => {
+    if (!HTMLAttributes.href) return ['span', 0]
+    return ['a', HTMLAttributes, 0]
+  },
+})
 
 export const Heading = Node.create({
   name: 'heading',

@@ -6,9 +6,9 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-// Settings keeps the existing host policies when constructing the example options.
-func Settings[T any](old flint.ModelOptions[T], snapshot string) (flint.Config, flint.ModelOptions[T], resource.Mutation) {
+// Settings keeps the existing host policies when constructing the example resource.
+func Settings[T any](old flint.Resource[T], snapshot string) (flint.Config, flint.Resource[T], resource.Mutation) {
 	return flint.Config{BasePath: "/office", Client: flint.React},
-		flint.ModelOptions[T]{Scope: old.Scope, Authorize: old.Authorize},
+		flint.Resource[T]{Scope: old.Scope, Authorize: old.Authorize},
 		resource.Mutation{Snapshot: snapshot}
 }

@@ -8,11 +8,13 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 )
 
-func Module(options flint.ModelOptions[models.DemoSeller]) flint.Module {
-	sellers := flint.Model(flint.Resource[models.DemoSeller]{
+func Module(configure func(*flint.Resource[models.DemoSeller])) flint.Module {
+	res := flint.Resource[models.DemoSeller]{
 		Key: "sellers", Title: "Sellers", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{fields.Text("name", "Name", fields.Editable())},
-	}.WithOptions(options))
-
-	return flint.Module{ID: "shop.sellers", Resources: []flint.Registration{sellers}}
+	}
+	if configure != nil {
+		configure(&res)
+	}
+	return flint.Module{ID: "shop.sellers", Resources: []flint.Registration{flint.Model(res)}}
 }

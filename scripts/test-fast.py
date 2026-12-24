@@ -6,7 +6,7 @@ import sys
 import time
 
 from fixture_env import fixture_environment
-from go_modules import CHECK_MODULES, GO, ROOT, ensure_unfiltered, execute_tasks, worker_count
+from go_modules import CHECK_MODULES, GO, ROOT, ensure_unfiltered, execute_tasks, selected_modules, worker_count
 from release_modules import CORE
 
 
@@ -75,11 +75,12 @@ def check(module, paths, env):
 
 
 def fast(env):
-    workers = worker_count(os.environ, cap=4)
+    modules = selected_modules(os.environ, CHECK_MODULES)
+    workers = min(worker_count(os.environ, cap=4), len(modules))
     # Keep independent module graphs and Go's dependency-aware result cache.
     # A go.work would change version selection for the adapters under test.
-    env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 2) // workers)))
-    tasks = [(mod, lambda m=mod: check(m, packages(m, env), env)) for mod in CHECK_MODULES]
+    env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 2) // max(1, workers))))
+    tasks = [(mod, lambda m=mod: check(m, packages(m, env), env)) for mod in modules]
     return execute_tasks(tasks, workers)
 
 

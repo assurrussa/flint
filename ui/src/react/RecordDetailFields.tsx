@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
 import { GridImage } from '../datagrid/react/GridImage.tsx'
@@ -6,11 +6,69 @@ import type { Field, ListRecord, Resource } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import type { FieldDisplayProps } from '../shared/primitives.ts'
 import { recordFieldHref, recordFilePreviewURL, recordFileSize, recordMediaSource } from '../shared/recordDetail.ts'
+import { parseRichTextBlocks, type RichTextInlineRun } from '../shared/richTextLinks.ts'
 import { Tooltip } from './Controls.tsx'
 import { recordValue } from './IndexCell.tsx'
 import { useLocale } from './locale.ts'
 
 const displayRenderers = registeredFields as Record<string, ComponentType<FieldDisplayProps> | undefined>
+
+function renderRichTextRuns(runs: RichTextInlineRun[]) {
+  return runs.map((run, idx) => {
+    if (run.hardBreak) return <br key={idx} />
+    let node: ReactNode = run.text
+    if (run.italic) node = <em>{node}</em>
+    if (run.bold) node = <strong>{node}</strong>
+    if (run.href) {
+      const external = run.href.toLowerCase().startsWith('https://')
+      node = <a href={run.href} rel="noopener noreferrer" target={external ? '_blank' : undefined}>{node}</a>
+    }
+    return <span key={idx}>{node}</span>
+  })
+}
+
+function RichTextDetailView({ raw }: { raw: string }) {
+  const blocks = parseRichTextBlocks(raw)
+  if (!blocks) return null
+  return (
+    <div className="flint-richtext-detail">
+      {blocks.map((block, i) => {
+        if (block.type === 'codeBlock') return <pre key={i}><code>{block.runs.map(run => run.text).join('')}</code></pre>
+        if (block.type === 'blockquote') return <blockquote key={i}><p>{renderRichTextRuns(block.runs)}</p></blockquote>
+        if (block.type === 'heading') {
+          const Tag = `h${block.level ?? 2}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
+          return <Tag key={i}>{renderRichTextRuns(block.runs)}</Tag>
+        }
+        if (block.type === 'table' && block.rows?.length) {
+          const head = block.rows[0].every(cell => cell.header) ? block.rows[0] : undefined
+          const body = head ? block.rows.slice(1) : block.rows
+          return (
+            <table key={i}>
+              {head && (
+                <thead>
+                  <tr>{head.map((cell, ci) => <th key={ci}>{renderRichTextRuns(cell.runs)}</th>)}</tr>
+                </thead>
+              )}
+              {body.length > 0 && (
+                <tbody>
+                  {body.map((row, ri) => (
+                    <tr key={ri}>
+                      {row.map((cell, ci) => cell.header
+                        ? <th key={ci}>{renderRichTextRuns(cell.runs)}</th>
+                        : <td key={ci}>{renderRichTextRuns(cell.runs)}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              )}
+            </table>
+          )
+        }
+        if (block.type === 'listItem') return <p key={i}>{block.ordered ? '• ' : '– '}{renderRichTextRuns(block.runs)}</p>
+        return <p key={i}>{renderRichTextRuns(block.runs)}</p>
+      })}
+    </div>
+  )
+}
 
 export interface RecordDetailFieldsProps {
   resource: Resource
@@ -66,6 +124,8 @@ export function RecordDetailFields({
                 </div>
               ) : link ? (
                 <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
+              ) : field.kind === 'richtext' && viewed.richTextDocs?.[field.key] ? (
+                <RichTextDetailView raw={viewed.richTextDocs[field.key]!} />
               ) : recordValue(field, value, language)}
               {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
               {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}

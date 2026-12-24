@@ -26,6 +26,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
 	"github.com/assurrussa/flint/realtime"
@@ -188,14 +189,14 @@ func liveChannel(_ context.Context, channel string) (realtime.ChannelAccess, err
 	}
 	return realtime.ChannelAccess{
 		Permission: categoryLivePermission,
-		Scopes:     []flint.ScopeRef{{Kind: categoryScopeKind, ID: id}},
+		Scopes:     []access.ScopeRef{{Kind: categoryScopeKind, ID: id}},
 	}, nil
 }
 
 // categoryLiveAccess only applies when the pilot is enabled. The ordinary
 // category operations continue to use the starter's model-level policy.
-func categoryLiveAccess() *flint.AccessConfig {
-	return &flint.AccessConfig{
+func categoryLiveAccess() *access.Config {
+	return &access.Config{
 		Permissions: []string{categoryLivePermission},
 		VerifyBootstrapTarget: func(ctx context.Context, principal flint.Principal) error {
 			if _, err := livePrincipalID(principal); err != nil {
@@ -203,44 +204,46 @@ func categoryLiveAccess() *flint.AccessConfig {
 			}
 			return policies.PanelPrincipal(db.Writer(ctx), principal)
 		},
-		Policies: &flint.AccessPolicies{
-			Admission: func(ctx context.Context, request flint.AdmissionRequest, _ flint.SnapshotView) (flint.AdmissionDecision, error) {
+		Policies: &access.Policies{
+			Admission: func(
+				ctx context.Context, request access.AdmissionRequest, _ access.SnapshotView,
+			) (access.AdmissionDecision, error) {
 				observed := time.Now()
 				id, err := livePrincipalID(request.Principal)
 				if err != nil {
-					return flint.AdmissionDecision{}, err
+					return access.AdmissionDecision{}, err
 				}
 				user, err := model.Query[models.User]().WhereEq("id", id).First(db.Writer(ctx))
 				if db.IsNotFound(err) {
-					return flint.AdmissionDecision{}, resource.ErrForbidden
+					return access.AdmissionDecision{}, resource.ErrForbidden
 				}
-				return flint.AdmissionDecision{Allowed: user.Admin, ObservedAt: observed}, err
+				return access.AdmissionDecision{Allowed: user.Admin, ObservedAt: observed}, err
 			},
-			ByPermission: map[string]flint.BusinessAccessPolicy{categoryLivePermission: checkLiveCategory},
-			Default: func(_ context.Context, request flint.AccessRequest, _ flint.SnapshotView) (flint.AccessDecision, error) {
+			ByPermission: map[string]access.BusinessPolicy{categoryLivePermission: checkLiveCategory},
+			Default: func(_ context.Context, request access.Request, _ access.SnapshotView) (access.Decision, error) {
 				if request.Socket != nil {
-					return flint.AccessDecision{}, resource.ErrForbidden
+					return access.Decision{}, resource.ErrForbidden
 				}
-				return flint.AccessDecision{Mode: flint.AccessAll, ObservedAt: time.Now()}, nil
+				return access.Decision{Mode: access.All, ObservedAt: time.Now()}, nil
 			},
 			AllowColdStart: true,
 		},
 	}
 }
 
-func checkLiveCategory(ctx context.Context, request flint.AccessRequest, _ flint.SnapshotView) (flint.AccessDecision, error) {
+func checkLiveCategory(ctx context.Context, request access.Request, _ access.SnapshotView) (access.Decision, error) {
 	observed := time.Now()
 	if len(request.Scopes) != 1 || request.Scopes[0].Kind != categoryScopeKind {
-		return flint.AccessDecision{}, resource.ErrForbidden
+		return access.Decision{}, resource.ErrForbidden
 	}
 	id, err := liveID(request.Scopes[0].ID)
 	if err != nil {
-		return flint.AccessDecision{}, err
+		return access.Decision{}, err
 	}
 	if _, err := loadLiveCategory(ctx, request.Principal, id); err != nil {
-		return flint.AccessDecision{}, err
+		return access.Decision{}, err
 	}
-	return flint.AccessDecision{Mode: flint.AccessScopes, Scopes: request.Scopes, ObservedAt: observed}, nil
+	return access.Decision{Mode: access.Scopes, Scopes: request.Scopes, ObservedAt: observed}, nil
 }
 
 type liveCategory struct {

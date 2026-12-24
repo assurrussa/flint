@@ -132,6 +132,9 @@ func (s *store[T]) resolvedRow(ctx context.Context, rows []T, id string) (*T, er
 	if err := s.checkVisibility(ctx, &rows[0]); err != nil {
 		return nil, err
 	}
+	if err := s.authorize(ctx, resource.List, &rows[0]); err != nil {
+		return nil, err
+	}
 	return &rows[0], nil
 }
 
@@ -141,7 +144,43 @@ func (s *store[T]) FocusedRecord(ctx context.Context, id string) (resource.Recor
 	if err != nil {
 		return resource.Record{}, err
 	}
-	return s.listRecord(ctx, *row)
+	record, err := s.listRecord(ctx, *row)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	record.RichTextDocs = s.richTextDocsFor(ctx, *row)
+	return record, nil
+}
+
+func (s *store[T]) richTextDocsFor(ctx context.Context, row T) map[string]string {
+	fp, err := s.effectiveFieldPolicy(ctx, &row)
+	if err != nil {
+		return nil
+	}
+	rv := reflect.ValueOf(row)
+	var docs map[string]string
+	for _, field := range s.fields {
+		if field.field.Kind != resource.RichText || field.field.HideOnDetail || !fp.canRead(field.field) {
+			continue
+		}
+		fv, err := rv.FieldByIndexErr(field.index)
+		if err != nil {
+			continue
+		}
+		fv = reflect.Indirect(fv)
+		if !fv.IsValid() || fv.Kind() != reflect.String {
+			continue
+		}
+		canonical, _, err := canonicalRichText(fv.String())
+		if err != nil {
+			continue
+		}
+		if docs == nil {
+			docs = make(map[string]string)
+		}
+		docs[field.field.Key] = canonical
+	}
+	return docs
 }
 
 // ReadRecord shares the web projection without evaluating mutation policies

@@ -28,5 +28,15 @@ export function richTextFormattingLabels(language: Language) {
       close: t('Close'),
     },
     emptyImages: t('No images yet. If this record has Attachments, add an image there and return to the editor.'),
+    link: {
+      insert: t('Insert link'),
+      edit: t('Edit link'),
+      url: t('Link URL'),
+      hint: t('Allowed: https://, mailto:, or a local /path.'),
+      invalid: t('Enter a valid https://, mailto:, or local /path link.'),
+      apply: t('Save link'),
+      remove: t('Remove link'),
+      close: t('Close'),
+    },
   }
 }

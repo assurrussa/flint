@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -24,7 +25,7 @@ func TestIndependentAccountSecurityHonorsCurrentHostAdmission(t *testing.T) {
 			}
 			return resource.ErrForbidden
 		},
-	}, flint.IndependentAuth())
+	}, adminauth.Module())
 	setup := laraveltest.New(t, appearanceAppOptions(t, panel, "security_policy_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))

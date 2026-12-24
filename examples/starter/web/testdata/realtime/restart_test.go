@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/realtime"
 	"github.com/assurrussa/flint/resource"
 )
@@ -163,9 +164,9 @@ func (api *orderStateAPI) allow(next func(*web.Request) *web.Response) func(*web
 		ctx := flint.WithPrincipal(r, who(user))
 		if err := api.panel.Access().Check(ctx, "orders"); err != nil {
 			switch {
-			case errors.Is(err, flint.ErrAccessUnavailable):
+			case errors.Is(err, access.ErrUnavailable):
 				return web.Abort(http.StatusServiceUnavailable)
-			case errors.Is(err, resource.ErrForbidden), errors.Is(err, flint.ErrAccessDenied):
+			case errors.Is(err, resource.ErrForbidden), errors.Is(err, access.ErrDenied):
 				return web.Abort(http.StatusForbidden)
 			default:
 				return web.Abort(http.StatusServiceUnavailable)

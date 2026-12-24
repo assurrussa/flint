@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/database/migrations"
 	"github.com/assurrussa/flint/examples/starter/models"
@@ -284,8 +285,8 @@ func addDashboardMember(t *testing.T, app *laraveltest.Client, panel *flint.Pane
 		}
 		return flint.Principal{Namespace: panelmodel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}
 	}
-	_, err := panel.Access().Change(flint.WithPrincipal(ctx, principal(independentEmail)), flint.AccessChange{
-		Operation: flint.AccessAddMember, Principal: principal(email), ExpectedGeneration: panel.Access().Status().Generation,
+	_, err := panel.Access().Change(flint.WithPrincipal(ctx, principal(independentEmail)), access.Change{
+		Operation: access.AddMember, Principal: principal(email), ExpectedGeneration: panel.Access().Status().Generation,
 	})
 	if err != nil {
 		t.Fatal(err)

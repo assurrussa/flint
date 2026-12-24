@@ -4,10 +4,10 @@ Prebuilt React and Vue clients are available via
 `github.com/assurrussa/flint-assets/{react,vue}`. Use a custom client when
 you need your own Inertia pages, field components, widgets or slots.
 The host builds the selected SDK with its own extension code.
-Try the [component gallery](component-gallery.md) to copy a working example.
+Try the [component gallery](ui-components.md) to copy a working example.
 
 For a form or table in an existing application, [install the standalone
-components](components.md#prepare-the-client). They require only React or
+components](ui-components.md#prepare-the-client). They require only React or
 Vue and the ability to import CSS.
 
 ## Pick an entry point
@@ -97,28 +97,27 @@ precedence, and `flintBuild` splits pages and heavy editors such as
 | Goal | Host responsibility | Client API |
 | --- | --- | --- |
 | Add a work page | Register the component name, props and policy | [Page discovery and layouts](custom-pages.md) |
-| Show a list and form in your own app | Fetch authorized rows and handle submission | [Runnable Form and DataGrid example](components.md) |
+| Show a list and form in your own app | Fetch authorized rows and handle submission | [Runnable Form and DataGrid example](ui-components.md) |
 | Save only one part of a draft | Select writable fields, policy and conflict checks | [Section editor](resource-forms.md#independent-drafts-on-a-custom-page) |
-| Confirm a command | Authorize the operation again on receipt | [Command editor](command-editor.md) |
-| Pick related records | Scope initial labels and search | [ChoicePicker](relation-forms.md#use-the-picker-on-a-custom-page) or [TreePicker](tree-picker.md) |
-| Display a custom metric | Check the viewer and load typed data | [Widget registration](extensions.md#generate-a-page-or-dashboard-widget) |
-| Replace a header control | Pass only public authorized props | [Slots](modules.md#share-a-header-control) |
+| Confirm a command | Authorize the operation again on receipt | [Command editor](actions-and-data.md) |
+| Pick related records | Scope initial labels and search | [ChoicePicker](relations.md#use-the-picker-on-a-custom-page) or [TreePicker](relations.md) |
+| Display a custom metric | Check the viewer and load typed data | [Widget registration](modules-and-slots.md#generate-a-page-or-dashboard-widget) |
+| Replace a header control | Pass only public authorized props | [Slots](modules-and-slots.md#share-a-header-control) |
 
 Keep shared business rules and permission checks in Go. Use the
 [panel request helpers](custom-pages.md#connect-actions-to-the-shell)
 for protected interactions. Call `notify` for temporary feedback, and
-use the [inbox](notification-center.md) for events that need durable history.
+use the [inbox](background-operations.md) for events that need durable history.
 
 ## Style custom pages and reuse primitives
 
-Use `--flint-*` variables for the current theme. Both `@assurrussa/flint-react`
-and `@assurrussa/flint-vue` export identical layout primitives (`Columns`,
+Use `--flint-*` variables for the current theme. Both `@assurrussa/flint-react` and `@assurrussa/flint-vue` (and their
+standalone `@assurrussa/flint-{react,vue}-components/ui` entry points) export
+`RowActions` and `RowActionsProps` alongside layout primitives (`Columns`,
 `Stack`, `DescriptionList`), rich form editors (`FieldRenderer`,
 `MarkdownEditor`, `CodeEditor`, `ColorField`, `TagsField`, `KeyValueField`,
-`JSONRepeaterField`), Top-Layer overlays (`Popover`, `DropdownMenu`,
-`RowActions` using native `popover` with CSS Anchor Positioning and JS flip
-fallback), and client command-palette registration (`registerSearchCommands`).
-Open the [component gallery](component-gallery.md) for interactive controls,
+`JSONRepeaterField`), and Top-Layer overlays (`Popover`, `DropdownMenu`).
+Open the [component gallery](ui-components.md) for interactive controls,
 example markup and keyboard behavior. A custom sidebar receives
 `sidebarCollapsed` in its slot props; keep an accessible name on each
 destination when the sidebar only shows icons.

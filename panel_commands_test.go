@@ -148,6 +148,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -158,9 +159,9 @@ func TestHostAuthorization(t *testing.T) {
 	products := StockResource(
 		[]flint.Field{fields.Text("display_name", "Title", fields.Editable())},
 		flint.Concurrency{RevisionColumn: "version"},
-		flint.ModelOptions[models.Product]{
-			Scope: crud.ModelScope(func(q *model.Builder[models.Product]) *model.Builder[models.Product] { return q }),
-			Authorize: func(context.Context, resource.Operation, *models.Product) error { return resource.ErrForbidden },
+		func(res *flint.Resource[models.Product]) {
+			res.Scope = crud.ModelScope(func(q *model.Builder[models.Product]) *model.Builder[models.Product] { return q })
+			res.Authorize = func(context.Context, resource.Operation, *models.Product) error { return resource.ErrForbidden }
 		},
 	)
 	var allowed bool
@@ -203,7 +204,7 @@ func TestRegistration(t *testing.T) {
 			return flint.Principal{}, false, nil
 		},
 		Authorize: func(context.Context, flint.Principal) error { return nil },
-	}, flint.CRUD(InvoiceResource()), flint.Access(), BillingModule())
+	}, flint.CRUD(InvoiceResource()), access.Module(), BillingModule())
 	app, err := laravel.New(laravel.Options{
 		Env: config.NewEnv(map[string]string{"APP_ENV": "testing"}), Packages: []laravel.Package{panel},
 	})

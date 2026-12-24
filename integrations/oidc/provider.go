@@ -22,7 +22,7 @@ import (
 	"go.laravel.com/db"
 	"golang.org/x/oauth2"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 // Config identifies a confidential client. MFAAMR is an exact value the
@@ -31,8 +31,8 @@ type Config struct {
 	Issuer, ClientID, ClientSecret string
 	MFAAMR, FactorSettingsURL      string
 	// CheckSession optionally checks a live host policy on HTTP and realtime
-	// requests. Return flint.ErrSSOUnavailable for a temporary outage.
-	CheckSession func(context.Context, flint.SSOProof) error
+	// requests. Return adminauth.ErrSSOUnavailable for a temporary outage.
+	CheckSession func(context.Context, adminauth.SSOProof) error
 }
 
 // Provider is bound to one registered callback.
@@ -49,7 +49,7 @@ type client struct {
 	verifier *core.IDTokenVerifier
 }
 
-var _ flint.AdminSSOWithCallback = (*Provider)(nil)
+var _ adminauth.SSOWithCallback = (*Provider)(nil)
 
 var errDenied = errors.New("oidc: sign-in denied")
 
@@ -58,7 +58,7 @@ const lifetime = 5 * time.Minute
 func New(config Config) *Provider { return &Provider{config: config} }
 
 func (p *Provider) Validate(origin string, requireMFA bool) error {
-	return p.ValidateCallback(origin, flint.AdminSSOCallback, requireMFA)
+	return p.ValidateCallback(origin, adminauth.SSOCallback, requireMFA)
 }
 
 func httpsURL(value string) bool {
@@ -112,13 +112,13 @@ func (p *Provider) runtime(ctx context.Context) (*client, error) {
 		return p.client, nil
 	}
 	if p.callback == "" {
-		return nil, flint.ErrSSOUnavailable
+		return nil, adminauth.ErrSSOUnavailable
 	}
 	cfg := p.config
 	ctx = oidcContext(ctx)
 	issuer, err := core.NewProvider(ctx, cfg.Issuer)
 	if err != nil {
-		return nil, flint.ErrSSOUnavailable
+		return nil, adminauth.ErrSSOUnavailable
 	}
 	endpoints := issuer.Endpoint()
 	var discovery struct {
@@ -171,16 +171,16 @@ func (p *Provider) Begin(w http.ResponseWriter, r *http.Request, fresh bool) {
 	http.Redirect(w, r, c.AuthCodeURL(attempt.State, options...), http.StatusSeeOther)
 }
 
-func (p *Provider) Callback(w http.ResponseWriter, r *http.Request) (flint.SSOProof, error) {
+func (p *Provider) Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	proof, err := p.callbackProof(w, r)
 	if err != nil {
 		status := http.StatusForbidden
-		if errors.Is(err, flint.ErrSSOUnavailable) {
+		if errors.Is(err, adminauth.ErrSSOUnavailable) {
 			status = http.StatusServiceUnavailable
 		}
 		w.WriteHeader(status)
-		return flint.SSOProof{}, err
+		return adminauth.SSOProof{}, err
 	}
 	// Only a successful Flint admission may deliver the new session cookie.
 	// Discard removes this header on link callbacks or a denied admission.
@@ -188,36 +188,36 @@ func (p *Provider) Callback(w http.ResponseWriter, r *http.Request) (flint.SSOPr
 	return proof, nil
 }
 
-func (p *Provider) callbackProof(w http.ResponseWriter, r *http.Request) (flint.SSOProof, error) {
+func (p *Provider) callbackProof(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error) {
 	q := r.URL.Query()
 	state := q.Get("state")
 	if len(q["state"]) != 1 || len(state) != len(rand.Text()) || len(q["code"]) != 1 || q.Get("code") == "" || q.Has("error") ||
 		q.Has("iss") && (len(q["iss"]) != 1 || q.Get("iss") != p.config.Issuer) {
-		return flint.SSOProof{}, errDenied
+		return adminauth.SSOProof{}, errDenied
 	}
 	name := p.cookie + "-" + state
 	var attempt loginAttempt
 	if err := readPrivate(r, name, &attempt); err != nil || attempt.State != state {
-		return flint.SSOProof{}, errDenied
+		return adminauth.SSOProof{}, errDenied
 	}
 	setCookie(w, name, "")
 	c, err := p.runtime(r.Context())
 	if err != nil {
-		return flint.SSOProof{}, err
+		return adminauth.SSOProof{}, err
 	}
 	ctx := oidcContext(r.Context())
 	token, err := c.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(attempt.Verifier))
 	if err != nil {
 		var rejected *oauth2.RetrieveError
 		if errors.As(err, &rejected) && rejected.Response != nil && rejected.Response.StatusCode < 500 {
-			return flint.SSOProof{}, errDenied
+			return adminauth.SSOProof{}, errDenied
 		}
-		return flint.SSOProof{}, flint.ErrSSOUnavailable
+		return adminauth.SSOProof{}, adminauth.ErrSSOUnavailable
 	}
 	raw, _ := token.Extra("id_token").(string)
 	id, err := c.verifier.Verify(ctx, raw)
 	if err != nil || id.Issuer != p.config.Issuer || id.Subject == "" || id.Nonce != attempt.Nonce {
-		return flint.SSOProof{}, errDenied
+		return adminauth.SSOProof{}, errDenied
 	}
 	var claims struct {
 		AMR             []string `json:"amr"`
@@ -225,35 +225,35 @@ func (p *Provider) callbackProof(w http.ResponseWriter, r *http.Request) (flint.
 	}
 	if id.Claims(&claims) != nil || (len(id.Audience) > 1 || claims.AuthorizedParty != "") &&
 		claims.AuthorizedParty != p.config.ClientID {
-		return flint.SSOProof{}, errDenied
+		return adminauth.SSOProof{}, errDenied
 	}
 	mfa := p.config.MFAAMR != "" && slices.Contains(claims.AMR, p.config.MFAAMR)
 	if p.requireMFA && !mfa {
-		return flint.SSOProof{}, flint.ErrSSOMFA
+		return adminauth.SSOProof{}, adminauth.ErrSSOMFA
 	}
 	deadline := time.Now().Add(lifetime)
 	if id.Expiry.Before(deadline) {
 		deadline = id.Expiry
 	}
-	proof := flint.SSOProof{
+	proof := adminauth.SSOProof{
 		Issuer: id.Issuer, Subject: id.Subject, Login: rand.Text(), MFA: mfa, Deadline: deadline, Binding: p.cookie,
 	}
 	if err := writePrivate(w, r, p.cookie, proof); err != nil {
-		return flint.SSOProof{}, flint.ErrSSOUnavailable
+		return adminauth.SSOProof{}, adminauth.ErrSSOUnavailable
 	}
 	proof.ReturnPath = attempt.Target
 	return proof, nil
 }
 
-func (p *Provider) Verify(r *http.Request) (flint.SSOProof, error) {
-	var proof flint.SSOProof
+func (p *Provider) Verify(r *http.Request) (adminauth.SSOProof, error) {
+	var proof adminauth.SSOProof
 	if err := readPrivate(r, p.cookie, &proof); err != nil {
-		return flint.SSOProof{}, errDenied
+		return adminauth.SSOProof{}, errDenied
 	}
 	return proof, p.Check(r.Context(), proof)
 }
 
-func (p *Provider) Check(ctx context.Context, proof flint.SSOProof) error {
+func (p *Provider) Check(ctx context.Context, proof adminauth.SSOProof) error {
 	if proof.Issuer != p.config.Issuer || proof.Subject == "" || proof.Binding != p.cookie || proof.Login == "" ||
 		!time.Now().Before(proof.Deadline) || p.requireMFA && !proof.MFA {
 		return errDenied
@@ -264,7 +264,7 @@ func (p *Provider) Check(ctx context.Context, proof flint.SSOProof) error {
 	return nil
 }
 
-func (p *Provider) Discard(_ context.Context, proof flint.SSOProof) error {
+func (p *Provider) Discard(_ context.Context, proof adminauth.SSOProof) error {
 	headers, ok := proof.Transient.(http.Header)
 	if !ok {
 		return errDenied

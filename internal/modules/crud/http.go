@@ -27,6 +27,7 @@ const (
 	resourceProp  = "resource"
 	recordProp    = "record"
 	formComponent = "Flint/Resources/Form"
+	showComponent = "Flint/Resources/Show"
 )
 
 type resourceHandler struct {
@@ -164,6 +165,7 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 	if h.focused != nil {
 		items, _ := h.indexRows(r, []resource.Record{*h.focused}, definition, nil, false)
+		items[0].RichTextDocs = h.focused.RichTextDocs
 		h.putRelationLinks(r, items, nil)
 		props["openRecord"] = items[0]
 	}
@@ -341,6 +343,9 @@ func (h resourceHandler) indexRows(
 		}
 		h.putActionLinks(r, &row, record)
 		h.putHistoryLinks(r, &row, record)
+		if !record.Trashed && def.Presentation != nil && def.Presentation.View == resource.FullPage {
+			row.ViewURL = h.recordURL(r, record.ID) + "/view"
+		}
 		if record.CanUpdate {
 			row.EditURL = h.recordURL(r, record.ID) + "/edit"
 			h.inlineAction(r, &row, record)
@@ -855,9 +860,9 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 			response.Choices = h.wizardChoices(r, response.ErrorCodes)
 		}
 		notice := validationNotice(r, len(validation.Fields))
-		// A delete has no field to highlight. Return the one safe reason so
-		// the user can resolve the constraint without leaving the list.
-		if r.Method == http.MethodDelete && len(validation.Fields) == 1 {
+		// A delete or trash transition has no field to highlight. Return the one
+		// safe reason so the user can resolve the constraint without leaving the list.
+		if (r.Method == http.MethodDelete || isTrashTransitionPath(r.URL.Path)) && len(validation.Fields) == 1 {
 			for _, message := range validation.Fields {
 				if message != "" {
 					notice = panelweb.Notice(r, "warning", message)
@@ -890,6 +895,15 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 	default:
 		return web.Fail(err)
 	}
+}
+
+func isTrashTransitionPath(path string) bool {
+	for _, suffix := range []string{"/restore", "/force", "/bulk-trash", "/bulk-restore", "/bulk-force-delete"} {
+		if strings.HasSuffix(path, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func (h resourceHandler) mutationFailure(

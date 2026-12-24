@@ -23,6 +23,7 @@ import (
 	"go.laravel.com/queue"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/operations"
 )
 
 const (
@@ -61,7 +62,7 @@ func restartExportFixture(t *testing.T, root, key, disk string, interrupt bool) 
 	opts.Export.Scope(nil).AllowQueue()
 	panel := flint.New(flint.Config{
 		Journal: journal, Authorize: func(context.Context, flint.Principal) error { return nil },
-	}, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))), flint.BackgroundOperations(flint.OperationsConfig{
+	}, flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, opts))), operations.Module(operations.Config{
 		Connection: "database", Disk: disk,
 	}))
 	app := appearanceAppOptions(t, panel, "restart_")
@@ -128,8 +129,8 @@ func TestBackgroundExportWorkerRestart(t *testing.T) {
 	h.client.Command("migrate --force").AssertSuccessful()
 	seedReports(t, h.client.Context())
 	ctx := h.actor()
-	req := flint.QueueExportRequest{
-		IdempotencyKey: "restart", Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
+	req := operations.QueueExportRequest{
+		IdempotencyKey: "restart", Request: operations.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
 	}
 	op, err := h.panel.Operations().QueueExport(ctx, exportKey, req)
 	if err != nil {
@@ -148,11 +149,11 @@ func TestBackgroundExportWorkerRestart(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(restartObjects(root), files[0].Name(), "data")); err != nil || info.Size() == 0 {
 		t.Fatalf("worker did not finish the private PUT: %v", err)
 	}
-	if _, err := h.panel.Operations().OpenExport(ctx, op.ID); !errors.Is(err, flint.ErrOperationPending) {
+	if _, err := h.panel.Operations().OpenExport(ctx, op.ID); !errors.Is(err, operations.ErrPending) {
 		t.Fatalf("released an uncommitted file: %v", err)
 	}
 	// Move only the operation lease. The original queue reservation stays live.
-	if n, err := db.Table("restart_operations").WhereEq("id", op.ID).WhereEq("status", flint.OperationRunning).
+	if n, err := db.Table("restart_operations").WhereEq("id", op.ID).WhereEq("status", operations.Running).
 		Update(ctx, db.Values{"next_at": 0}); err != nil || n != 1 {
 		t.Fatalf("missing running lease: %d, %v", n, err)
 	}
@@ -164,7 +165,7 @@ func TestBackgroundExportWorkerRestart(t *testing.T) {
 	}
 	runExportWorker(t, root, key, "recover")
 	result, err := h.panel.Operations().QueueExport(ctx, exportKey, req)
-	if err != nil || result.ID != op.ID || result.Attempt != 2 || result.Status != flint.OperationReady {
+	if err != nil || result.ID != op.ID || result.Attempt != 2 || result.Status != operations.Ready {
 		t.Fatalf("expected one recovered operation, got %+v: %v", result, err)
 	}
 	// A new configuration must still open and clean up the original disk.

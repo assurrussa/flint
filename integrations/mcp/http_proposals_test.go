@@ -11,7 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	coremcp "github.com/assurrussa/flint/mcp"
 )
 
@@ -196,7 +196,7 @@ func TestRemoteProposalChallengeRequiresValidArguments(t *testing.T) {
 }
 
 func TestRemoteProposalFinalCheck(t *testing.T) {
-	p := &remoteProbe{probe: probe{update: true}, denial: flint.ErrAccessDenied}
+	p := &remoteProbe{probe: probe{update: true}, denial: access.ErrDenied}
 	e := testEndpoint(t, p)
 	e.verify = allowProposals
 	w := httptest.NewRecorder()

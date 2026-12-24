@@ -16,6 +16,8 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	panelidentity "github.com/assurrussa/flint/internal/panel"
 )
 
@@ -34,7 +36,7 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	const loginReturn = inviteLogin + "?return_to=%2Fpanel%2Faccess%2Fadministrators"
 	panel := flint.New(flint.Config{
 		BasePath: "/panel", Client: frontend,
-	}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Administrators: true}))
+	}, adminauth.Module(), access.Module(access.Config{Administrators: true}))
 	const prefix = "directory_trash_"
 	options := appearanceAppOptions(t, panel, prefix)
 	var events []any
@@ -56,12 +58,12 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 		}
 	}
 	options.Listeners = []laravel.Listener{
-		laravel.ListenAtDispatch(func(ctx context.Context, event flint.AdministratorTrashed) error {
+		laravel.ListenAtDispatch(func(ctx context.Context, event access.AdministratorTrashed) error {
 			checkCommitted(ctx, event.AdministratorID, event.ActorID, 1, true)
 			events = append(events, event)
 			return listenerErr
 		}),
-		laravel.Listen(func(ctx context.Context, event flint.AdministratorRestored) error {
+		laravel.Listen(func(ctx context.Context, event access.AdministratorRestored) error {
 			checkCommitted(ctx, event.AdministratorID, event.ActorID, 2, false)
 			events = append(events, event)
 			return nil
@@ -108,12 +110,12 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	// An ordinary access manager may read the directory and manage roles, but only
 	// the actual owner may enter the trash or invoke either lifecycle route.
 	manager := flint.Principal{Namespace: panelidentity.AdminNamespace, Subject: "2"}
-	changes := []flint.AccessChange{
-		{Operation: flint.AccessAddMember, Principal: manager},
-		{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
-			ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage},
+	changes := []access.Change{
+		{Operation: access.AddMember, Principal: manager},
+		{Operation: access.CreateRole, Role: access.Role{
+			ID: "manager", Name: "Manager", Permissions: []string{access.Manage},
 		}},
-		{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{Principal: manager, RoleID: "manager"}},
+		{Operation: access.AssignRole, Assignment: access.Assignment{Principal: manager, RoleID: "manager"}},
 	}
 	catalogue := send(owner, http.MethodGet, "/panel/access", "", token).AssertOK()
 	var snapshot struct {
@@ -126,7 +128,7 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	}
 	for offset, change := range changes {
 		payload, err := json.Marshal(struct {
-			flint.AccessChange
+			access.Change
 			Generation uint64 `json:"expectedGeneration,string"`
 		}{change, snapshot.Snapshot.Generation + uint64(offset)})
 		if err != nil {
@@ -146,7 +148,7 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	assertStatus(http.MethodDelete, path+"/1", `{"revision":"0"}`, token, http.StatusForbidden)
 	assertStatus(http.MethodDelete, path+"/2", `{}`, token, http.StatusBadRequest)
 	assertStatus(http.MethodDelete, path+"/2", `{"revision":"0"}`, "", 419)
-	wantTrash := flint.AdministratorTrashed{AdministratorID: 2, ActorID: 1}
+	wantTrash := access.AdministratorTrashed{AdministratorID: 2, ActorID: 1}
 	if len(events) != 0 {
 		t.Fatalf("rejected mutations dispatched events: %+v", events)
 	}
@@ -168,7 +170,7 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	}
 	assertStatus(http.MethodPatch, path+"/2/restore", `{"revision":"1"}`, token, http.StatusOK)
 	assertStatus(http.MethodPatch, path+"/2/restore", `{"revision":"1"}`, token, http.StatusConflict)
-	wantRestore := flint.AdministratorRestored{AdministratorID: 2, ActorID: 1}
+	wantRestore := access.AdministratorRestored{AdministratorID: 2, ActorID: 1}
 	if !slices.Equal(events, []any{wantTrash, wantRestore}) {
 		t.Fatalf("trash/restore events = %+v", events)
 	}

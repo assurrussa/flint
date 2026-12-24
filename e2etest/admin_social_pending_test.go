@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/resource"
@@ -48,13 +49,13 @@ func checkPendingSocialCode(t *testing.T, path, event string, confirm, retire bo
 		return nil
 	}}
 	box := make(accountRecoveryMailbox, 8)
-	settings := flint.AdminSecurityConfig{Mail: box}
+	settings := flintadminauth.SecurityConfig{Mail: box}
 	if path == realtimeFactorEndpoint {
-		settings.MFA, settings.EmailFactor = flint.MFARequired, true
+		settings.MFA, settings.EmailFactor = flintadminauth.MFARequired, true
 	} else {
-		settings.EmailVerification = flint.EmailVerificationRequired
+		settings.EmailVerification = flintadminauth.EmailVerificationRequired
 	}
-	provider := flint.SocialProvider{Driver: social.GitHub, Label: "GitHub"}
+	provider := flintadminauth.SocialProvider{Driver: social.GitHub, Label: "GitHub"}
 	app, ctx, account := sessionBackend{}.newSocialLoginBrowser(t, provider, cfg, settings, true)
 	client := app.Client.WithoutRedirects()
 	if path == realtimeFactorEndpoint {

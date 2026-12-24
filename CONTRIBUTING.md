@@ -47,7 +47,7 @@ make lint-install
 make browser-install
 ```
 
-`make lint-install` builds the pinned `golangci-lint` binary into `.cache/tools`.
+`make lint-install` installs the pinned, checksum-verified `golangci-lint` binary into `.cache/tools`.
 Run `make fmt` to apply the exact `gofumpt` + `gci` formatting checked by `make fmt-check`.
 Run `make ui-build` after editing `ui/src/` to refresh local `ui/dist/` and `ui/packages/`.
 
@@ -73,28 +73,31 @@ publishing.
 
 ### What CI checks
 
-[Flint checks](.github/workflows/fast.yml) uses one read-only Linux job on
-pull requests targeting `main` and pushes to `main`. It compares the PR
-merge tree with the base commit or a push with its previous tip.
+[Flint checks](.github/workflows/fast.yml) runs read-only Linux jobs in parallel on
+pull requests targeting `main` and pushes to `main`. A small `scope` job compares the
+PR merge tree with its base commit or a push with its previous tip. On `main`, runs
+never cancel each other so they finish warming shared caches for future pull requests.
 
-On a cold runner CI processes one Go module at a time so concurrent builds
-do not compile the same dependencies. Go can still build packages in parallel.
-Before linting, CI prepares the root module's export data, including test
-packages, in the Go build cache. This keeps compilation outside the linter's
-time budget. Every module still runs through both vet and lint.
+Go jobs share a module download cache (`GOMODCACHE`) and keep isolated per-job build
+and lint caches (`GOCACHE`, `GOLANGCI_LINT_CACHE`). `go-lint-*` runs `golangci-lint`
+from the verified prebuilt binary and then `make vet` against the same build cache.
+The `ui` job runs `make ui-build`, incremental full UI checks (`FLINT_UI_INCREMENTAL_TS=1 make test-ui`),
+and `scripts/test_flint_assets.py` once, restoring `ui/node_modules/.cache` after `npm ci`.
 
-| Changes | Checks |
+| Changes | Jobs and checks |
 | --- | --- |
-| Code | `make check-fast`, formatting, vet, lint and the Analytics dependency boundary |
-| UI, Starter web, packaging and release inputs | Also build React, Vue and all four SDKs, run the full UI suite and test the generated Go module |
-| Runner scripts, release policy fixtures, Starter web shell scripts, UI tools or package manifests | Build the assets first, then run `make check-scripts` with Node 24 against all four archives |
-| Documentation and site sources | `make docs-check-links`, including both languages |
+| Core Go, embedded UI (`ui/scaffold/`, `ui/src/native/`), `.golangci.yml` or scripts | `go-test-core` (fast tests + Analytics boundary) and `go-lint-core` (`fmt-check`, `lint`, `vet`) |
+| Starter Go or any adapter | `go-test-starter` and `go-lint-starter` |
+| Integrations or `examples/health` | `go-test-integrations` (affected modules + dependent adapters, plus Analytics boundary when Analytics changes) and `go-lint-integrations` |
+| UI, Starter web, packaging and release inputs | `ui` (`make ui-build`, `FLINT_UI_INCREMENTAL_TS=1 make test-ui`, `scripts/test_flint_assets.py`) |
+| Runner scripts, release policy fixtures, Starter web shell scripts, UI tools or package manifests | `scripts` (`make ui-build` and `make check-scripts` with Node 24 against all four archives) |
+| Documentation and site sources | `docs` (`make docs-deps docs-check-links`, including both languages and `gofmt`) |
 
 [The path selector](scripts/ci_scope.py) combines matching groups, includes
-both sides of renames and runs all groups for a workflow or Makefile change,
-manual dispatch or an unavailable comparison. Documentation alone can skip
-the code checks. The SQL/Redis matrix, browser journeys, accessibility,
-coverage, clean installs and upgrade rehearsal stay in local verification.
+both sides of renames and runs all jobs for a workflow or Makefile change,
+manual dispatch or an unavailable comparison. Documentation alone skips code
+and UI jobs. The SQL/Redis matrix, browser journeys, accessibility, coverage,
+clean installs and upgrade rehearsal stay in local verification.
 Tag checks use the same `make test-ui` entry point as a local build.
 [Publication](maintainers/local-release.md) requires an explicit local
 command on macOS. The publisher uses SSH for both GitHub repositories and
@@ -270,7 +273,7 @@ converts leading Go tabs to four spaces.
 <!-- source: testdata/docs/office/posts.go | func Posts -->
 ```
 
-See [the grid example](docs/grids.md) and [the two client examples](docs/components.md).
+See [the grid example](docs/grids.md) and [the two client examples](docs/ui-components.md).
 The markers guard against editing the guide without changing its runnable
 fixture. Add the fixture's test to `docs-test-examples`. A fragment without
 a marker may depend on the surrounding guide. The checker looks up known

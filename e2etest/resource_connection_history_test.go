@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/db/sqlite"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -106,7 +107,7 @@ func checkBusinessHistory(ctx, business context.Context, t *testing.T, h history
 		t.Fatalf("compare: %+v %v", diff, err)
 	}
 	reader := flint.WithPrincipal(ctx, flint.Principal{Namespace: "staff", Subject: "reader"})
-	cmd := flint.RestoreVersionCommand{Version: from, Revision: "4", Fields: []string{"name"}}
+	cmd := history.RestoreCommand{Version: from, Revision: "4", Fields: []string{"name"}}
 	if _, err = h.panel.History().Restore(reader, "products", "1", cmd); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("restore permission: %v", err)
 	}

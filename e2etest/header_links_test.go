@@ -89,7 +89,7 @@ func TestFilteredHeaderAndDashboardLinks(t *testing.T) {
 	}
 	actions := dashboard.Actions("teams", "Teams").Span(4).Items(dashboard.Filtered(selection, "Team tasks"))
 	shortcuts := flint.Module{
-		ID: "host.shortcuts", Widgets: []flint.DashboardWidget{actions},
+		ID: "host.shortcuts", Widgets: []dashboard.Widget{actions},
 		HeaderLinks: []flint.HeaderLink{{
 			ID: "tasks", Label: "Team tasks", Link: selection,
 			Count: func(*web.Request) (int, error) { calls++; return 0, nil },
@@ -97,7 +97,7 @@ func TestFilteredHeaderAndDashboardLinks(t *testing.T) {
 	}
 	cfg := panelConfig()
 	cfg.BasePath = "/office"
-	tasks := flint.Model(reviewResourceDefinition("tasks").WithOptions(options))
+	tasks := flint.Model(withOptions(reviewResourceDefinition("tasks"), options))
 	panel := flint.New(cfg, shortcuts, flint.Dashboard(), flint.CRUD(tasks))
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.Get("/office").AssertOK().
@@ -116,7 +116,7 @@ func TestFilteredHeaderAndDashboardLinks(t *testing.T) {
 func TestHeaderLinkValidation(t *testing.T) {
 	t.Parallel()
 	const missing crud.Key[string] = "missing"
-	tasks := flint.CRUD(flint.Model(reviewResourceDefinition("tasks").WithOptions(reviewResourceOptions())))
+	tasks := flint.CRUD(flint.Model(withOptions(reviewResourceDefinition("tasks"), reviewResourceOptions())))
 	home := flint.HeaderLink{ID: "home", Label: "Home", Destination: flint.HomeDestination}
 	for _, item := range []flint.HeaderLink{
 		home,
@@ -147,17 +147,17 @@ func TestHeaderLinkReportsCounterFailure(t *testing.T) {
 
 func TestFilteredDashboardValidation(t *testing.T) {
 	t.Parallel()
-	tasks := flint.CRUD(flint.Model(reviewResourceDefinition("tasks").WithOptions(reviewResourceOptions())))
+	tasks := flint.CRUD(flint.Model(withOptions(reviewResourceDefinition("tasks"), reviewResourceOptions())))
 	broken := flint.ResourceLink("tasks").Filters(crud.Key[string]("missing").Set("private"))
 	for _, link := range []flint.ResourceListLink{broken, flint.ResourceLink("unknown")} {
 		widget := dashboard.Actions("group", "Team").Span(4).Items(dashboard.Filtered(link, "Tasks"))
-		module := flint.Module{ID: "host.shortcuts", Widgets: []flint.DashboardWidget{widget}}
+		module := flint.Module{ID: "host.shortcuts", Widgets: []dashboard.Widget{widget}}
 		assertStartupError(t, flint.New(panelConfig(), flint.Dashboard(), tasks, module), "dashboard widget")
 	}
-	module := flint.Module{ID: "host.shortcuts", Widgets: []flint.DashboardWidget{{
-		Key: "dynamic", Title: "Team", Kind: flint.ActionsWidget, Span: 4,
-		Load: func(*web.Request) (flint.WidgetData, error) {
-			return flint.WidgetData{Items: []flint.WidgetItem{dashboard.Filtered(broken, "Private tasks")}}, nil
+	module := flint.Module{ID: "host.shortcuts", Widgets: []dashboard.Widget{{
+		Key: "dynamic", Title: "Team", Kind: dashboard.ActionsWidget, Span: 4,
+		Load: func(*web.Request) (dashboard.WidgetData, error) {
+			return dashboard.WidgetData{Items: []dashboard.WidgetItem{dashboard.Filtered(broken, "Private tasks")}}, nil
 		},
 	}}}
 	panel := flint.New(panelConfig(), flint.Dashboard(), tasks, module)

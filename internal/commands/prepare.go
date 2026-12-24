@@ -9,6 +9,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync/atomic"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
@@ -18,6 +19,34 @@ import (
 )
 
 const scaffoldDirectory = "flint-ui"
+
+var defaultScaffoldFS atomic.Pointer[fs.FS]
+
+// SetDefaultScaffoldFS registers the embedded ui/scaffold filesystem from root flint.
+func SetDefaultScaffoldFS(files fs.FS) struct{} {
+	if files != nil {
+		defaultScaffoldFS.CompareAndSwap(nil, &files)
+	}
+	return struct{}{}
+}
+
+// InstallDefault runs scaffolding using the registered embedded scaffold templates.
+func InstallDefault(ctx context.Context, cfg InstallConfig) ([]string, error) {
+	files := defaultScaffoldFS.Load()
+	if files == nil {
+		return nil, errors.New("flint: scaffold templates are not registered")
+	}
+	return RunInstall(ctx, cfg, *files)
+}
+
+// PrepareUIDefault materializes a Vite + npm SDK scaffold using the registered templates.
+func PrepareUIDefault(ctx context.Context, client panelweb.Client) error {
+	files := defaultScaffoldFS.Load()
+	if files == nil {
+		return errors.New("flint: scaffold templates are not registered")
+	}
+	return PrepareUI(ctx, client, *files)
+}
 
 // PrepareCommand creates the scaffold command for custom Flint client builds.
 func PrepareCommand(client panelweb.Client, files fs.FS) laravel.Command {

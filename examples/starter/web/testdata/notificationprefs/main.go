@@ -13,9 +13,12 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/policies"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/integrations/notifyhub"
+	"github.com/assurrussa/flint/profile"
 )
 
 type sink struct{}
@@ -32,13 +35,13 @@ func (sink) Submit(ctx context.Context, req transport.Request) (transport.Receip
 func main() {
 	env := config.ReadEnv(".")
 	opts := bootstrap.Options(env)
-	settings := flint.NotificationPreferencesConfig{
-		Kinds: []flint.NotificationKind{
+	settings := inbox.PreferencesConfig{
+		Kinds: []inbox.Kind{
 			{ID: "weekly-report", Title: "Weekly report", Channels: []string{"mail", "telegram"}, Default: "mail"},
 			{ID: "billing", Title: "Billing receipt", Required: true, Channels: []string{"mail"}, Default: "mail"},
 		},
-		VerifiedContacts: func(_ context.Context, p flint.Principal) (map[string]flint.NotificationContact, error) {
-			return map[string]flint.NotificationContact{
+		VerifiedContacts: func(_ context.Context, p flint.Principal) (map[string]inbox.Contact, error) {
+			return map[string]inbox.Contact{
 				"mail":     {Name: "mail", Value: mail.Addr("fixture-" + p.Subject + "@example.test")},
 				"telegram": {Name: notifyhub.Name, Value: notifyhub.Route{TelegramChatID: "synthetic:" + p.Subject}},
 			}, nil
@@ -50,15 +53,15 @@ func main() {
 	}
 	modules := []flint.Module{
 		flint.Dashboard(), flint.PersonalTheme(), flint.Settings(), flint.Sidebar(), flint.Breadcrumbs(),
-		flint.NotificationPreferences(settings),
+		inbox.Preferences(settings),
 		flint.ProjectAppearance(policies.AppearancePrincipal),
-		flint.Profile(flint.ProfileOptions{Identity: func(*web.Request) (flint.ProfileIdentity, error) {
-			return flint.ProfileIdentity{Name: "Synthetic fixture"}, nil
+		profile.Module(profile.Options{Identity: func(*web.Request) (profile.Identity, error) {
+			return profile.Identity{Name: "Synthetic fixture"}, nil
 		}}),
 	}
 	if env.Bool("FLINT_INDEPENDENT_AUTH", false) {
 		cfg.Authorize = nil
-		modules = append(modules, flint.IndependentAuth(flint.IndependentAuthConfig{
+		modules = append(modules, adminauth.Module(adminauth.Config{
 			FirstAdminSetupToken: env.String("FIRST_ADMIN_SETUP_TOKEN", ""),
 		}))
 	}

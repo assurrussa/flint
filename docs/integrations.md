@@ -11,7 +11,7 @@ needs. Register it alongside the application's existing modules.
 | Store a small uploaded file | [Resource fields](../reference/go/resource-fields.md) and a Laravel disk | Declare a field, directory and server-side rules. |
 | Resume a large upload after a disconnect | [GoUploads](../integrations/gouploads/README.md) | Install its module once. Keep a persistent spool. |
 | Produce image or video variants | [Media Resizer](../integrations/mediaresizer/README.md) | Attach a processor to GoUploads and select a named profile on the field. |
-| Give an assistant application metadata | [Developer MCP](developer-mcp.md) | Separate local credential and selected resource metadata. |
+| Give an assistant application metadata | [Developer MCP](mcp.md) | Separate local credential and selected resource metadata. |
 | Expose selected records to employees | [MCP integration](../integrations/mcp/README.md) | Choose local keys or remote OAuth. Configure read fields and proposals explicitly. |
 | Deliver and update notices | [NotifyHub](../integrations/notifyhub/README.md) and [realtime](../realtime/README.md) | Use the host's verified recipient and transport. |
 | Sign in with AuthHub | [AuthHub](../integrations/authhub/README.md) | Connect independent accounts to an AuthHub server. See [SSO](admin-auth.md#connect-independent-accounts-to-sso). |
@@ -21,22 +21,22 @@ needs. Register it alongside the application's existing modules.
 
 ## Install matching versions
 
-Install [Flint core `v1.0.0-rc.3`](installation.md#install-the-go-module)
+Install [Flint core `v1.0.0-rc.4`](installation.md#install-the-go-module)
 in your application first. Each adapter is a separate Go module on the matching
-pre-release channel `v0.1.0-rc.3` (`v0.1.0-rc.3` is the target RC set paired
-with `v1.0.0-rc.3`, distinct from the earlier published `v0.1.0-rc.1` tags for
+pre-release channel `v0.1.0-rc.4` (`v0.1.0-rc.4` is the target RC set paired
+with `v1.0.0-rc.4`, distinct from the earlier published `v0.1.0-rc.1` tags for
 `gouploads`, `mediaresizer`, `mcp`, and `analytics`). MediaResizer also depends on
 GoUploads. You can install these modules without a local checkout of Flint.
 
 ```sh
-go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.3
-go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0-rc.3
-go get github.com/assurrussa/flint/integrations/mcp@v0.1.0-rc.3
-go get github.com/assurrussa/flint/integrations/analytics@v0.1.0-rc.3
-go get github.com/assurrussa/flint/integrations/authhub@v0.1.0-rc.3
-go get github.com/assurrussa/flint/integrations/notifyhub@v0.1.0-rc.3
-go get github.com/assurrussa/flint/integrations/oidc@v0.1.0-rc.3
-go get github.com/assurrussa/flint/integrations/locks@v0.1.0-rc.3
+go get github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.4
+go get github.com/assurrussa/flint/integrations/mediaresizer@v0.1.0-rc.4
+go get github.com/assurrussa/flint/integrations/mcp@v0.1.0-rc.4
+go get github.com/assurrussa/flint/integrations/analytics@v0.1.0-rc.4
+go get github.com/assurrussa/flint/integrations/authhub@v0.1.0-rc.4
+go get github.com/assurrussa/flint/integrations/notifyhub@v0.1.0-rc.4
+go get github.com/assurrussa/flint/integrations/oidc@v0.1.0-rc.4
+go get github.com/assurrussa/flint/integrations/locks@v0.1.0-rc.4
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
@@ -54,7 +54,7 @@ first check the nested module at its own version. For example, run the
 following for GoUploads.
 
 ```sh
-go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.3
+go mod download -json github.com/assurrussa/flint/integrations/gouploads@v0.1.0-rc.4
 ```
 
 Check the returned module path, version and checksums. If the module
@@ -83,9 +83,9 @@ covers draft files, attachments, video, persistent storage and WebSockets.
 
 ## Connect a client safely
 
-Use [Developer MCP](developer-mcp.md) for questions about installed
+Use [Developer MCP](mcp.md) for questions about installed
 components, fields or pages. For data access, choose [local record
-tools](mcp.md) or [remote MCP](remote-mcp.md). Begin with the smallest
+tools](mcp.md) or [remote MCP](mcp.md). Begin with the smallest
 readable field set. Grant proposals explicitly and let the authorized
 employee review each change before it runs.
 

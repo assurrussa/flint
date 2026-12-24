@@ -19,6 +19,7 @@ import (
 	"github.com/assurrussa/flint"
 	flintreact "github.com/assurrussa/flint-assets/react"
 	flintvue "github.com/assurrussa/flint-assets/vue"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -50,7 +51,7 @@ func TestUpgrade(t *testing.T) {
 			}
 			for name, outage := range map[string]error{
 				"owner-directory-down":    errors.New("directory unavailable"),
-				"owner-check-unavailable": errors.Join(flint.ErrAccessDenied, flint.ErrAccessUnavailable),
+				"owner-check-unavailable": errors.Join(access.ErrDenied, access.ErrUnavailable),
 			} {
 				t.Run(name, func(t *testing.T) {
 					// The owner is also a stored member. A directory failure must never
@@ -196,17 +197,17 @@ func checkAccess(t *testing.T, panel *flint.Panel, ctx context.Context, fresh bo
 	editor := flint.Principal{Namespace: "laravel", Subject: ownerID}
 	reader := flint.Principal{Namespace: "laravel", Subject: readerID}
 	owner := flint.WithPrincipal(ctx, editor)
-	roles := []flint.AccessRole{
-		{ID: "editor", Name: "Editor", Permissions: []string{flint.ResourcePermission("items", resource.List), flint.ResourcePermission("items", resource.Update), flint.AppearanceUpdate}},
+	roles := []access.Role{
+		{ID: "editor", Name: "Editor", Permissions: []string{flint.ResourcePermission("items", resource.List), flint.ResourcePermission("items", resource.Update), access.AppearanceUpdate}},
 		{ID: "reader", Name: "Reader", Permissions: []string{flint.ResourcePermission("items", resource.List)}},
 	}
-	assignments := []flint.AccessAssignment{{Principal: editor, RoleID: "editor"}, {Principal: reader, RoleID: "reader"}}
+	assignments := []access.Assignment{{Principal: editor, RoleID: "editor"}, {Principal: reader, RoleID: "reader"}}
 	state, err := panel.Access().Read(owner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fresh {
-		gen, err := panel.Access().Change(owner, flint.AccessChange{ExpectedGeneration: state.Generation, Operation: flint.AccessAddMember, Principal: reader})
+		gen, err := panel.Access().Change(owner, access.Change{ExpectedGeneration: state.Generation, Operation: access.AddMember, Principal: reader})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,6 +1,6 @@
 # Independent administrator authentication
 
-Install `flint.IndependentAuth(...)` to give Flint its own accounts and
+Install `adminauth.Module(...)` to give Flint its own accounts and
 server-side sessions. Configure `IndependentAuthConfig.Security` for MFA, recovery and outgoing
 mail. Applications that use their own login continue to supply their
 existing identity and access policies. See the [React starter](../examples/starter/README.md)
@@ -9,7 +9,7 @@ for the Dokploy configuration and exact environment variables.
 ## Set up the first administrator
 
 For a [fresh Laravel Go project](installation.md#new-project-without-a-site-login)
-register `flint.IndependentAuth()` and use `panel.Run(bootstrap.Options())`.
+register `adminauth.Module()` and use `panel.Run(bootstrap.Options())`.
 Run these commands in the host application.
 
 ```sh
@@ -25,7 +25,7 @@ built-in Access module and running its migrations.
 
 Apply the panel migrations before serving requests. On an unused database,
 `FIRST_ADMIN_SETUP_TOKEN` in the starter enables the setup form at
-`/admin/auth/register`. The host supplies the token to `flint.IndependentAuthConfig.FirstAdminSetupToken`.
+`/admin/auth/register`. The host supplies the token to `adminauth.Config.FirstAdminSetupToken`.
 Use a random 32-byte hex token and remove it after setup. The same one-time
 operation also runs on the first `flint:admin:create EMAIL`. Account creation,
 system superuser status and the setup fence commit together.
@@ -81,13 +81,13 @@ code and only the replacement address is verified on success.
 
 ### Require two-factor authentication for independent sign-in
 
-Set the MFA policy when registering `flint.IndependentAuth` in the host
+Set the MFA policy when registering `adminauth.Module` in the host
 bootstrap. With an existing security configuration, change just its
 `MFA` field to preserve mail, recovery and expiry settings.
 
 ```go
-login := flint.IndependentAuth(flint.IndependentAuthConfig{
-    Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+login := adminauth.Module(adminauth.Config{
+    Security: adminauth.SecurityConfig{MFA: adminauth.MFARequired},
 })
 panel := flint.New(cfg, flint.Shell(login)...)
 ```
@@ -145,27 +145,27 @@ contain the password and authenticator controls available to the current session
 
 ### Add fields to the current user's profile
 
-Declare a `flint.ProfileEditor` to edit host-owned, single-line text fields
+Declare a `profile.Editor` to edit host-owned, single-line text fields
 on the stock React and Vue page at `<panel base>/settings/profile`. The
 application owns its table, migration, validation and write logic. Flint
 uses the verified session principal and accepts no account ID from the form.
 
 ```go
-editor := &flint.ProfileEditor{
-    Fields: flint.ProfileFieldsFromForm(
+editor := &profile.Editor{
+    Fields: profile.FieldsFromForm(
         form.Text("patronymic", "Patronymic"),
         form.Text("job_title", "Job title").Hint("Shown in internal directory."),
     ),
     Load: loadDetails, Validate: validateDetails, Save: saveDetails,
 }
 panel := flint.New(flint.Config{ClientFS: flintreact.FS()},
-    flint.IndependentAuth(flint.IndependentAuthConfig{Profile: editor}),
+    adminauth.Module(adminauth.Config{Profile: editor}),
     flint.Settings(),
 )
 ```
 
-`flint.ProfileFieldsFromForm(...)` and `flint.ProfileSectionFromForm(...)` reuse
-the standard `form.*` fluent builders directly; explicit `[]flint.ProfileField`
+`profile.FieldsFromForm(...)` and `profile.SectionFromForm(...)` reuse
+the standard `form.*` fluent builders directly; explicit `[]profile.Field`
 structs (including per-locale `Labels`) remain supported as well.
 
 For independent accounts Flint prepends the display name. It keeps an
@@ -175,7 +175,7 @@ commit together when `Save` uses the supplied transaction context on the
 panel database. A separate connection cannot join that transaction.
 
 For host login, set `Editor: editor` on your existing
-`flint.ProfileOptions` in `flint.Profile(...)`. The host owns the transaction.
+`profile.Options` in `profile.Module(...)`. The host owns the transaction.
 Declare a field with key `name` if users can change their display name and
 return the saved name from `Identity`. Without an editor the host profile
 remains read-only. Do not combine `Editor` with `UpdateName` or
@@ -243,7 +243,7 @@ are unchanged.
 Apply migrations before serving. With independent authentication,
 `panel.Run(options)` checks each configured SSO provider and starts one mail
 worker for the HTTP server. A host that calls `app.Serve` directly can wrap it
-in [`panel.RunServerRuntime`](modules.md#optional-server-services) for the same
+in [`panel.RunServerRuntime`](modules-and-slots.md#optional-server-services) for the same
 lifecycle. Both paths wait for the worker on shutdown. Use
 `panel.Auth().MailReady()` in readiness when mail is enabled.
 
@@ -271,7 +271,7 @@ Pass `authmail.Laravel("resend")`, `authmail.Laravel("ses")`,
 `MAIL_FROM_NAME` from Laravel config to an explicit non-logging `mail.Transport`,
 such as SMTP or local Mailpit), or `authmail.Transport(from, smtpTransport)`
 (explicit sender address + non-logging `mail.Transport`) to
-`flint.AdminSecurityConfig.Mail`. Logging transports (`mail.LogTransport`) are
+`adminauth.SecurityConfig.Mail`. Logging transports (`mail.LogTransport`) are
 rejected so secret codes never reach application logs. When `Auth().RunMail` starts, Flint uses
 the application's Laravel configuration to prepare the built-in transport
 and sender address. It bypasses the mailer registry, so a host override
@@ -284,7 +284,7 @@ Use a bare `MAIL_FROM_ADDRESS` and supply `RESEND_API_KEY` for Resend.
 A configuration error here stops the worker before it claims a message.
 SES can use the standard AWS credential chain. Restart the application
 with the new configuration after changing sender settings. To supply
-a custom sender, pass a ready `flint.AuthMailSender` directly.
+a custom sender, pass a ready `authmail.Sender` directly.
 
 For NotifyHub, configure `notifyhub.AuthMail` from `github.com/assurrussa/flint/integrations/notifyhub` with a gateway accepting
 `POST /v1/notifications`. Set `NOTIFYHUB_URL` to the gateway origin or its
@@ -301,7 +301,7 @@ Choose the length of new email codes with `AdminSecurityConfig.EmailDigits`
 (6 by default or 8). Authenticator apps continue to use six-digit TOTP. Flint allows three sends per
 challenge and recipient within five minutes, with at least 60 seconds between
 sends for an active challenge.
-The separate [host confirmation API](otp.md) is also available without
+The separate [host confirmation API](admin-invitations-and-profiles.md) is also available without
 independent administrator accounts.
 
 Flint renders security emails with Laravel Go Mail before it commits the encrypted
@@ -401,7 +401,7 @@ options.SocialProviders["company"] = social.OAuth2{
     Scopes: []string{"openid", "profile"},
     User: social.UserInfo(authority + "/userinfo"),
 }
-accounts.SocialProviders = []flint.SocialProvider{
+accounts.SocialProviders = []adminauth.SocialProvider{
     {Driver: "company", Label: "Company", Client: client, Source: authority},
 }
 ```
@@ -450,7 +450,7 @@ Check which provider type your application uses.
 
 ```sh
 go list -m github.com/assurrussa/flint
-go doc github.com/assurrussa/flint.SSOProvider
+go doc github.com/assurrussa/adminauth.SSOProvider
 ```
 
 To add a work login, [prepare existing links](#upgrade-existing-sso-links),
@@ -460,18 +460,18 @@ This keeps the original adapter, MFA, mail and recovery settings.
 
 <!-- source: e2etest/admin_sso_providers_test.go | func addWorkLogin -->
 ```go
-func addWorkLogin(accounts flint.IndependentAuthConfig, work flint.AdminSSO) flint.IndependentAuthConfig {
+func addWorkLogin(accounts flintadminauth.Config, work flintadminauth.SSO) flintadminauth.Config {
     accounts.Providers = append(slices.Clone(accounts.Providers),
-        flint.SSOProvider{Key: "work", Label: "Work account", Adapter: work},
+        flintadminauth.SSOProvider{Key: "work", Label: "Work account", Adapter: work},
     )
     return accounts
 }
 ```
 
-Use `flint.IndependentAuth(addWorkLogin(accounts, work))` in the same place
+Use `adminauth.Module(addWorkLogin(accounts, work))` in the same place
 as your existing login module. Keep the other modules and policies.
 For a panel mounted at `/office`, both adapters must implement
-`flint.AdminSSOWithCallback`. Register the exact HTTPS origin of your
+`adminauth.SSOWithCallback`. Register the exact HTTPS origin of your
 application with these callback paths.
 
 | Stable key | Callback path in this example |
@@ -482,7 +482,7 @@ application with these callback paths.
 Keys start with a lowercase ASCII letter and contain up to 48 lowercase
 letters, digits, underscores or hyphens. Labels must be distinct. You can
 change the labels or reorder the list. Keep the key and issuer stable. A
-named adapter implements `flint.AdminSSOWithCallback`, uses its assigned
+named adapter implements `adminauth.SSOWithCallback`, uses its assigned
 callback and returns an unpredictable OAuth state in the redirect. Use a
 separate adapter instance, cookie namespace and storage for each client.
 Do not share migration names between adapters.
@@ -511,7 +511,7 @@ Secure, HttpOnly cookies. Sign-in lasts at most five minutes and ends
 earlier if the ID token expires. Signing out at the issuer alone does
 not signal a local revocation. To enforce earlier withdrawal, supply
 `CheckSession` for HTTP and realtime checks or use an adapter with a live
-session store. Return `flint.ErrSSOUnavailable` for temporary failures.
+session store. Return `adminauth.ErrSSOUnavailable` for temporary failures.
 
 When an adapter reports temporary unavailability, a request that needs
 its proof fails closed. Other providers and password sign-in remain
@@ -529,9 +529,9 @@ migrations and network access. Invalid configuration fails registration.
    fields in Go configuration literals:
 
    ```go
-   accounts := flint.IndependentAuthConfig{
+   accounts := adminauth.Config{
        Security: security,
-       Providers: []flint.SSOProvider{
+       Providers: []adminauth.SSOProvider{
            {Key: "default", Label: "Single sign-on", Adapter: adapter},
        },
    }

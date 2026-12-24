@@ -22,7 +22,7 @@ func TestResourceListTitleAction(t *testing.T) {
 			calls := 0
 			def := connectionDefinition("reports")
 			def.Fields[0].Filter = true
-			registration := flint.Model(def.WithOptions(flint.ModelOptions[connectionRecord]{
+			registration := flint.Model(withOptions(def, modelOptions[connectionRecord]{
 				Scope: func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 				Authorize: func(_ context.Context, op resource.Operation, _ *connectionRecord) error {
 					if op == resource.List && list || op == resource.Create && create {
@@ -75,7 +75,7 @@ func TestResourceListTitleActionTrash(t *testing.T) {
 	cfg.ClientFS = nil
 	def := connectedDeleteDefinition("reports", true)
 	var captured resource.ListContext
-	reg := flint.Model(def.WithOptions(flint.ModelOptions[connectedTrashRow]{
+	reg := flint.Model(withOptions(def, modelOptions[connectedTrashRow]{
 		Scope: func(_ context.Context, q *model.Builder[connectedTrashRow]) *model.Builder[connectedTrashRow] {
 			return q
 		},

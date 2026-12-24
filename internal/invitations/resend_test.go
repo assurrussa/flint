@@ -21,6 +21,8 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/invitations"
 	"github.com/assurrussa/flint/workflows/admininvite"
@@ -115,8 +117,8 @@ func resendTestService(t *testing.T) (ctx context.Context, service *invitations.
 	t.Helper()
 	mail := adminauth.Settings{Mail: resendMailbox{}}
 	panel := flint.New(flint.Config{TablePrefix: resendTestPrefix},
-		flint.IndependentAuth(flint.IndependentAuthConfig{Invitations: true, Security: mail}),
-		flint.Settings(), flint.Access(flint.AccessConfig{Administrators: true}),
+		flintadminauth.Module(flintadminauth.Config{Invitations: true, Security: mail}),
+		flint.Settings(), access.Module(access.Config{Administrators: true}),
 	)
 	app := laraveltest.New(t, laravel.Options{
 		Env: config.NewEnv(map[string]string{

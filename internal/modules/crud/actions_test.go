@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -43,7 +44,7 @@ func TestRowActionAndModelRules(t *testing.T) {
 			fields.Integer("team_id", "Team", fields.Editable(), fields.HideOnIndex(), fields.HideOnDetail()),
 		},
 	}
-	opts := flint.ModelOptions[article]{
+	opts := modelOptions[article]{
 		Scope: func(_ context.Context, q *model.Builder[article]) *model.Builder[article] {
 			return q.WhereEq("team_id", 1)
 		},
@@ -84,7 +85,7 @@ func TestRowActionAndModelRules(t *testing.T) {
 			return nil
 		},
 	}
-	client := articleClient(t, flint.Model(def.WithOptions(opts)))
+	client := articleClient(t, flint.Model(withOptions(def, opts)))
 	for _, row := range []article{{Name: "Few", TeamID: 1, Revision: 1}, {Name: "Other", TeamID: 2, Revision: 1}} {
 		if err := model.Create(client.Context(), &row); err != nil {
 			t.Fatal(err)
@@ -166,7 +167,7 @@ func TestUnchangedRowActionIsSilent(t *testing.T) {
 		Key: "articles", Title: "Articles", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{fields.Boolean("active", "Active", fields.Editable())},
 	}
-	client := articleClient(t, flint.Model(def.WithOptions(flint.ModelOptions[article]{
+	client := articleClient(t, flint.Model(withOptions(def, modelOptions[article]{
 		Scope: func(_ context.Context, q *model.Builder[article]) *model.Builder[article] {
 			return q.WhereEq("team_id", 1)
 		},
@@ -201,13 +202,13 @@ func articleClient(t *testing.T, registration flint.Registration) *laraveltest.C
 	return articlePanelClient(t, nil, flint.CRUD(registration))
 }
 
-func articlePanelClient(t *testing.T, access *flint.AccessConfig, modules ...flint.Module) *laraveltest.Client {
+func articlePanelClient(t *testing.T, access *flintaccess.Config, modules ...flint.Module) *laraveltest.Client {
 	t.Helper()
 	return articlePanelAs(t, articleEditor, access, modules...)
 }
 
 func articlePanelAs(
-	t *testing.T, viewer func() flint.Principal, access *flint.AccessConfig, modules ...flint.Module,
+	t *testing.T, viewer func() flint.Principal, access *flintaccess.Config, modules ...flint.Module,
 ) *laraveltest.Client {
 	t.Helper()
 	if testing.Short() {
@@ -217,7 +218,7 @@ func articlePanelAs(
 	if access != nil {
 		accessCfg := *access
 		accessCfg.Headless = true
-		all = append(all, flint.Access(accessCfg))
+		all = append(all, flintaccess.Module(accessCfg))
 	}
 	all = append(all, modules...)
 	panel := flint.New(flint.Config{

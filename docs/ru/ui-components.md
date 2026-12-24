@@ -44,6 +44,10 @@ statusField := fields.Select("status", "Статус", orderStatuses,
   `donut` с мульти-сериями, тултипами, легендой и автоматической поддержкой
   светлой/тёмной темы.
 - **`<MetricCard>`** — KPI-карточка со значением, дельтой, тоном и иконкой.
+  В Go-пакете `github.com/assurrussa/flint/dashboard` доступны декларативные
+  агрегаты моделей `CountModel`, `SumModel`, `AvgModel`, `TrendCount` и
+  `TrendSum` с периодами `Last7Days`, `Last30Days`, `Last90Days`, `ThisMonth`
+  и бакетами `LastNDays`, `LastNWeeks`, `LastNMonths` (требуют явный `scope`).
 - **Примитивы раскладки:** `Columns` (адаптивная сетка 1–4 колонки), `Stack` и
   `DescriptionList`.
 - **Интерактивные примитивы и оверлеи:** `Card`, Top-Layer `Popover` /
@@ -140,5 +144,5 @@ function add() {
 ```
 
 Попробовать каждый компонент интерактивно и скопировать готовый код React/Vue
-можно в [галерее компонентов](../component-gallery.md) (или в стартере на
-`/admin/ui-gallery` при включённом `flint.UIGallery()`).
+можно в [галерее компонентов](../ui-components.md) (или в стартере на
+`/admin/ui-gallery` в демо-стартере).

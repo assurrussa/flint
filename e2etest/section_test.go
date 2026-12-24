@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -104,7 +105,7 @@ func TestEditSectionsOnCustomPage(t *testing.T) {
 	}
 	var reads int
 	var denied bool
-	options := flint.ModelOptions[historyProduct]{
+	options := modelOptions[historyProduct]{
 		Scope: func(ctx context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] {
 			if db.InTransaction(ctx) {
 				reads++
@@ -146,7 +147,7 @@ func TestEditSectionsOnCustomPage(t *testing.T) {
 	c.PatchJSON(cost.SaveURL, map[string]any{"snapshot": cost.Snapshot, "values": map[string]string{"price": "0"}}).AssertOK()
 }
 
-func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct], single bool) *laraveltest.Client {
+func sectionPageClient(t *testing.T, opts modelOptions[historyProduct], single bool) *laraveltest.Client {
 	t.Helper()
 	cfg := panelConfig()
 	cfg.BasePath = "/office"
@@ -158,7 +159,7 @@ func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct], si
 			"pages":["Flint/Root","Flint/Error","Flint/Resources/Index","Flint/Resources/Form","Host/Desk"]
 		}`)},
 	}
-	products := flint.Model(flint.Resource[historyProduct]{
+	products := flint.Model(withOptions(flint.Resource[historyProduct]{
 		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{
 			fields.Select("team", "Team", []resource.Choice{{Value: "north", Label: "North"}}, fields.Editable()),
@@ -174,7 +175,7 @@ func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct], si
 				{Key: "other", Title: "Other", Fields: []string{"secret"}, SaveIndependently: true},
 			},
 		}}}},
-	}.WithOptions(opts))
+	}, opts))
 	desk := flint.Page(flint.PageOptions{
 		ID: "desk", Path: "/desk/{id}", Title: "Desk", Component: "Host/Desk", Hidden: true,
 		Load: func(r *web.Request) (any, error) {
@@ -189,16 +190,16 @@ func sectionPageClient(t *testing.T, opts flint.ModelOptions[historyProduct], si
 		// Exercise the section guard even on a host-declared safe read.
 		desk.Routes[0].ReadOnlyView = true
 		actor := flint.Principal{Namespace: "test", Subject: "operator"}
-		source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		source := &accessFixtureSource{snapshot: access.Snapshot{
 			Generation: 1, Members: []flint.Principal{actor},
-			Roles: []flint.AccessRole{
+			Roles: []access.Role{
 				{ID: "editor", Name: "Editor", Permissions: []string{
 					flint.ResourcePermission("products", resource.List), flint.ResourcePermission("products", resource.Update),
 				}},
-				{ID: "preview", Name: "Preview", Permissions: []string{flint.AccessPreview}},
-			}, Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "editor"}, {Principal: actor, RoleID: "preview"}},
+				{ID: "preview", Name: "Preview", Permissions: []string{access.Preview}},
+			}, Assignments: []access.Assignment{{Principal: actor, RoleID: "editor"}, {Principal: actor, RoleID: "preview"}},
 		}}
-		modules = append(modules, flint.Access(flint.AccessConfig{Source: source, Headless: true}), flint.RolePreview())
+		modules = append(modules, access.Module(access.Config{Source: source, Headless: true}), flint.RolePreview())
 	}
 	panel := flint.New(cfg, modules...)
 	c := laraveltest.New(t, appearanceAppOptions(t, panel, "desk_"))
@@ -226,7 +227,7 @@ func TestSingleSectionOnCustomPage(t *testing.T) {
 		t.Fatalf("unverified request: %v", err)
 	}
 	denied := false
-	c := sectionPageClient(t, flint.ModelOptions[historyProduct]{
+	c := sectionPageClient(t, modelOptions[historyProduct]{
 		Scope: func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] {
 			return q.WhereEq("team", "north")
 		},

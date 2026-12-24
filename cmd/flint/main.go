@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/assurrussa/flint"
+	_ "github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/commands"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 func main() {
@@ -48,9 +50,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("flint install", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	var opts flint.InstallOptions
+	var opts commands.InstallConfig
 	var client string
-	fs.StringVar(&client, "client", string(flint.React), "UI stack: react or vue")
+	fs.StringVar(&client, "client", string(panelweb.React), "UI stack: react or vue")
 	fs.StringVar(&opts.Auth, "auth", "host", "Authentication mode: host or independent")
 	fs.StringVar(&opts.BasePath, "base-path", "/admin", "Panel mount path prefix")
 	fs.StringVar(&opts.Dir, "dir", "internal/panel", "Output directory for panel.go")
@@ -63,8 +65,8 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	if fs.NArg() > 0 {
 		return fmt.Errorf("flint install: unexpected argument %q", fs.Arg(0))
 	}
-	opts.Client = flint.Client(client)
-	lines, err := flint.Install(ctx, opts)
+	opts.Client = client
+	lines, err := commands.InstallDefault(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -77,14 +79,14 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) er
 func runPrepareUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("flint prepare-ui", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	client := fs.String("client", string(flint.React), "UI stack: react or vue")
+	client := fs.String("client", string(panelweb.React), "UI stack: react or vue")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf("flint prepare-ui: unexpected argument %q", fs.Arg(0))
 	}
-	if err := flint.PrepareUI(ctx, flint.Client(*client)); err != nil {
+	if err := commands.PrepareUIDefault(ctx, panelweb.Client(*client)); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(stdout, "Prepared flint-ui/%s.\n", *client)

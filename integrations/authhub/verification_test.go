@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 func TestVerificationHasABoundedLifetimeIndependentOfClientDisconnect(t *testing.T) {
@@ -30,7 +30,7 @@ func TestVerificationHasABoundedLifetimeIndependentOfClientDisconnect(t *testing
 		t.Fatal("missing SDK time limit")
 	}
 	r := httptest.NewRequestWithContext(parent, "GET", "https://panel.example.test/", nil)
-	if _, err := New(Config{}).Verify(r); !errors.Is(err, flint.ErrSSOUnavailable) {
+	if _, err := New(Config{}).Verify(r); !errors.Is(err, adminauth.ErrSSOUnavailable) {
 		t.Fatal("a canceled request must never be admitted")
 	}
 }

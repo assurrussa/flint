@@ -91,5 +91,5 @@ items := flint.Repeater[Order, OrderItem]("items", "Позиции заказа"
 - **Из кастомной страницы:** передайте `precognition: ['email']` в
   `panelRequest(url, { method: 'POST', body, precognition: ['email'] })`.
 
-Подробнее — в [Reactive forms (EN)](../reactive-forms.md) и
-[Precognition (EN)](../precognition.md).
+Подробнее — в [Reactive forms (EN)](../reactive-and-precognition.md) и
+[Precognition (EN)](../reactive-and-precognition.md).

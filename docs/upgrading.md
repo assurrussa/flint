@@ -1,6 +1,6 @@
 # Upgrading a host application
 
-These steps target Flint `v1.0.0-rc.3` (pre-release candidate on Go 1.27.5 and
+These steps target Flint `v1.0.0-rc.4` (pre-release candidate on Go 1.27.5 and
 Laravel Go `v0.5.0`). Record your running versions and take a verified database
 backup before modifying dependencies.
 
@@ -30,17 +30,33 @@ prefix, enabled optional adapters and custom UI workspace directory.
 Always use keyed struct literals (`flint.Config{BasePath: ...}`) rather than
 positional literals so newly added optional fields never break compilation.
 
+### Modular subpackage migration (RC.4)
+
+Domain modules moved out of the root `flint` package into focused subpackages
+with zero cycles. Update imports when upgrading existing callers:
+
+| Previous root symbol | New subpackage symbol |
+| --- | --- |
+| `flint.Access`, `flint.AccessConfig`, `flint.AccessPreview`, `flint.ScopeRef` | `access.Module`, `access.Config`, `access.Preview`, `access.ScopeRef` (`github.com/assurrussa/flint/access`) |
+| `flint.IndependentAuth`, `flint.IndependentAuthConfig`, `flint.SSOProvider` | `adminauth.Module`, `adminauth.Config`, `adminauth.SSOProvider` (`github.com/assurrussa/flint/adminauth`) |
+| `flint.Profile`, `flint.StaffProfiles`, `flint.ProfileFieldsFromForm` | `profile.Module`, `profile.StaffModule`, `profile.FieldsFromForm` (`github.com/assurrussa/flint/profile`) |
+| `flint.BackgroundOperations`, `flint.Export`, `flint.Import`, `flint.ExportFile` | `operations.Module`, `operations.Export`, `operations.Import`, `operations.ExportFile` (`github.com/assurrussa/flint/operations`) |
+| `flint.History`, `flint.AuditSource`, `flint.AuditLog` | `history.For`, `history.AuditSource`, `history.AuditModule` (`github.com/assurrussa/flint/history`) |
+| `flint.NotificationCenter`, `flint.NotificationPreferences`, `flint.InboxMessage` | `inbox.Module`, `inbox.Preferences`, `inbox.Message` (`github.com/assurrussa/flint/inbox`) |
+| `flint.QueueMonitor`, `flint.QueueMonitorTarget`, `flint.WorkflowMonitor`, `flint.ModelFields` | `monitor.Queues`, `monitor.QueueTarget`, `monitor.Workflows`, `monitor.ModelFields` (`github.com/assurrussa/flint/monitor`) |
+| `flint.DashboardWidget` | `dashboard.Widget` (`github.com/assurrussa/flint/dashboard`) |
+| `flint.ModelOptions[T]` / `flint.WithOptions(...)` | Unified `flint.Resource[T]` |
+
 ### Panel, model, MCP and mutation literals
 
-Use keyed fields on `flint.Config`, unified `flint.Resource[T]` (or
-`flint.ModelOptions[T]` when kept separate), `flint.Grid`, `flint.GridAction`,
-`flint.IndependentAuthConfig`, and `resource.Mutation`. Notice the two MCP
-packages have distinct roles:
+Use keyed fields on `flint.Config`, unified `flint.Resource[T]`, `flint.Grid`,
+`flint.GridAction`, `adminauth.Config`, and `resource.Mutation`. Notice the two
+MCP packages have distinct roles:
 
 - `github.com/assurrussa/flint/mcp` (part of the core module) holds the public
   projection, proposal and developer-metadata types (`mcp.Developer*`).
 - `github.com/assurrussa/flint/integrations/mcp` (separate optional adapter at
-  `v0.1.0-rc.3`) provides the stdio and Remote OAuth 2.1 MCP server module
+  `v0.1.0-rc.4`) provides the stdio and Remote OAuth 2.1 MCP server module
   (`flintmcp.New`, `flintmcp.Remote`, `flint:mcp`).
 
 Call `*flint.Panel` operations through its seven sub-facades (`Records()`,
@@ -51,17 +67,17 @@ custom build):
 
 ```go
 panel := flint.Config{BasePath: "/office", Client: flint.React, ClientFS: flintreact.FS()}
-options := flint.ModelOptions[Invoice]{Scope: scope, Authorize: authorize}
+res := flint.Resource[Invoice]{Key: "invoices", Scope: scope, Authorize: authorize}
 input := resource.Mutation{Snapshot: snapshot, Values: values}
 ```
 
 ### Workflow monitor callers
 
-RC.3 removes `List`, `Detail` and `Summary` from `flint.WorkflowMonitorConfig`.
+RC.3 removes `List`, `Detail` and `Summary` from `monitor.WorkflowConfig`.
 Even `rows, err := cfg.Summary(ctx, conn, from, through)` needs migration.
 The internal functions are private to Flint.
 
-For operator screens, register [`flint.WorkflowMonitor(cfg)`](workflow-monitor.md)
+For operator screens, register [`monitor.Workflows(cfg)`](monitoring-and-observability.md)
 with Access. To show totals, enable `DefaultJournalSummary` only with the
 built-in, unprefixed SQL journal and no `AllowRun` callback.
 
@@ -76,9 +92,9 @@ policy in place if required and omit the aggregate.
 
 <!-- source: testdata/docs/guides/workflow.go | func WorkflowTotal -->
 ```go
-func WorkflowTotal(ctx context.Context, cfg flint.WorkflowMonitorConfig, journal *db.DB, name string, from, through time.Time) (int, error) {
+func WorkflowTotal(ctx context.Context, cfg monitor.WorkflowConfig, journal *db.DB, name string, from, through time.Time) (int, error) {
     if _, ok := cfg.Scenarios[name]; !ok || !cfg.DefaultJournalSummary || cfg.AllowRun != nil {
-        return 0, flint.ErrAccessDenied
+        return 0, access.ErrDenied
     }
     q := db.Table("workflow_runs").On(journal.Writer()).
         WhereEq("workflow", name).WhereGe("created_at", from).WhereLe("created_at", through)
@@ -111,12 +127,12 @@ resource.GridPresentation{
 
 ### Independent sign-in
 
-Pass SSO providers through keyed `Providers` entries on `flint.IndependentAuthConfig`:
+Pass SSO providers through keyed `Providers` entries on `adminauth.Config`:
 
 ```go
-flint.IndependentAuthConfig{
+adminauth.Config{
     Security:  security,
-    Providers: []flint.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}},
+    Providers: []adminauth.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}},
 }
 ```
 
@@ -137,16 +153,16 @@ the full command list and breaking-change migration notes.
 ## Update the Go modules
 
 1. Upgrade `go.laravel.com` to `v0.5.0`, then update Flint and `flint-assets`
-   together (keep versions aligned on `v1.0.0-rc.3`):
+   together (keep versions aligned on `v1.0.0-rc.4`):
    ```sh
    go get go.laravel.com@v0.5.0
-   go get github.com/assurrussa/flint@v1.0.0-rc.3
-   go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
+   go get github.com/assurrussa/flint@v1.0.0-rc.4
+   go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
    ```
-   Until `v1.0.0-rc.3` is tagged and published, resolve it from a local checkout
+   Until `v1.0.0-rc.4` is tagged and published, resolve it from a local checkout
    or staged module proxy rather than `@v1.0.0`.
 2. Update any [optional adapters](integrations.md#install-matching-versions)
-   used by your application to `v0.1.0-rc.3` (including `authhub`, `notifyhub`,
+   used by your application to `v0.1.0-rc.4` (including `authhub`, `notifyhub`,
    `oidc` and `locks` if migrating from older root imports).
 3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
    remain.
@@ -165,11 +181,11 @@ coexist with existing `flint.Route` declarations and `flint.CRUD(...)`. Note:
 ## Refresh an existing custom client
 
 Skip this section if you use prebuilt `flint-assets/{react,vue}`. For
-standalone components, see [React and Vue components](components.md#update-a-standalone-package).
+standalone components, see [React and Vue components](ui-components.md#update-a-standalone-package).
 
 Flint publishes compiled ESM + `.d.ts` SDK packages to npm
 (`@assurrussa/flint-react` and `@assurrussa/flint-vue`, pre-release tag
-`1.0.0-rc.3` on the `next` dist-tag; `--tag latest` is reserved for stable
+`1.0.0-rc.4` on the `next` dist-tag; `--tag latest` is reserved for stable
 `v1.0.0`) with relaxed SemVer peer ranges (`vite: ^8.0.0`) and local Vite HMR
 (`npm run dev`). Use `flint:upgrade` to detect legacy `file:flint-sdk.tgz`
 references and apply safe updates automatically, and move headless controller
@@ -187,12 +203,12 @@ from `@assurrussa/flint-react-components/ui` (or `vue-components/ui`) instead.
 ```sh
 go run . flint:upgrade --apply
 cd flint-ui/react
-npm install @assurrussa/flint-react@1.0.0-rc.3
+npm install @assurrussa/flint-react@1.0.0-rc.4
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.3`. Keep your
+For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.4`. Keep your
 `vite.config.ts` and custom pages/fields/widgets; you can enable
 `fieldsDir: './fields'`, `cellsDir: './cells'`, and `widgetsDir: './widgets'` in
 `flintBuild` for automatic discovery alongside `pagesDir`. Deploy the complete
@@ -202,14 +218,14 @@ For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.3`. Keep your
 
 The `upgradeFrom` list in `testdata/release/versions.json` accepts stable tags
 of the same major release only. It stays empty until the first stable release.
-The default local matrix currently starts at commit `d8ec20ff`.
+The default local matrix currently starts at commit `55403faf`.
 
-After RC.3 is published, fetch its tag and run the following from a later
+After RC.4 is published, fetch its tag and run the following from a later
 checkout of the same series. This separate rehearsal uses the local Git tag
 and builds the two SDK versions independently.
 
 ```sh
-make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3
+make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.4
 ```
 
 The source must be RC.3 or later and an ancestor of the target. The target

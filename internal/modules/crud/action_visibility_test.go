@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -36,7 +37,7 @@ func TestActionVisibility(t *testing.T) {
 			return nil
 		}).Writes("active").Handle(a.activate),
 	}
-	c := articleClient(t, flint.Model(def.WithOptions(opts)))
+	c := articleClient(t, flint.Model(withOptions(def, opts)))
 	seedActionArticles(t, c)
 	for _, tc := range []struct {
 		denial error
@@ -56,8 +57,8 @@ func TestActionVisibility(t *testing.T) {
 		}
 	}
 	for _, err := range []error{
-		errors.Join(flint.ErrAccessUnavailable, resource.ErrForbidden),
-		errors.Join(flint.ErrAccessUnavailable, resource.ErrNotFound),
+		errors.Join(access.ErrUnavailable, resource.ErrForbidden),
+		errors.Join(access.ErrUnavailable, resource.ErrNotFound),
 		errors.Join(resource.ErrForbidden, context.DeadlineExceeded),
 		fmt.Errorf("nested: %w", errors.Join(resource.ErrNotFound, context.Canceled)),
 	} {

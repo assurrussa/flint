@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -138,13 +139,13 @@ func TestCustomPagePermissions(t *testing.T) {
 	cfg.ResolvePrincipal = func(r *web.Request) (flint.Principal, bool, error) {
 		return flint.Principal{Namespace: "staff", Subject: r.Header.Get("X-Viewer")}, true, nil
 	}
-	access := flint.Access(flint.AccessConfig{Headless: true, Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	access := flintaccess.Module(flintaccess.Config{Headless: true, Source: &accessFixtureSource{snapshot: flintaccess.Snapshot{
 		Generation: 1, Members: []flint.Principal{reader, writer, editor},
-		Roles: []flint.AccessRole{
+		Roles: []flintaccess.Role{
 			{ID: "reader", Name: "Reader", Permissions: []string{read}},
 			{ID: "writer", Name: "Writer", Permissions: []string{write}},
 		},
-		Assignments: []flint.AccessAssignment{
+		Assignments: []flintaccess.Assignment{
 			{Principal: reader, RoleID: "reader"},
 			{Principal: writer, RoleID: "writer"},
 			{Principal: editor, RoleID: "reader"},

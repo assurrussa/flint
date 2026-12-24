@@ -1,8 +1,15 @@
 # Установка и быстрый старт
 
-Руководство рассчитано на предрелизный кандидат Flint `v1.0.0-rc.3`, Go `1.27.5` и
+Руководство рассчитано на предрелизный кандидат Flint `v1.0.0-rc.4`, Go `1.27.5` и
 Laravel Go `v0.5.0` (более ранний опубликованный тег — `v1.0.0-rc.1` для
 Laravel Go `v0.4.0`). Выберите подходящий сценарий старта:
+
+| Компонент | Проверенная версия |
+| --- | --- |
+| Go | `1.27.5` |
+| Laravel Go (`go.laravel.com`) | `v0.5.0` |
+| Node.js (для кастомного клиента) | `24` |
+| Vite (для кастомного клиента) | `8` (`^8.0.0`) |
 
 | Задача | Что потребуется |
 | --- | --- |
@@ -26,7 +33,7 @@ make deps ui-build
 make minimal-vue
 ```
 
-После публикации тега `v1.0.0-rc.3` можно добавить `--branch v1.0.0-rc.3` в
+После публикации тега `v1.0.0-rc.4` можно добавить `--branch v1.0.0-rc.4` в
 `git clone`. Для React выполните `make minimal-react`. В консоли появятся
 локальный адрес и
 временный пароль. Полный демо-проект с ролями, каталогом, очередями и загрузками
@@ -87,18 +94,18 @@ go run . key:generate
 Установите модули Flint и `flint-assets` в каталоге проекта.
 
 ```sh
-go get github.com/assurrussa/flint@v1.0.0-rc.3
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
+go get github.com/assurrussa/flint@v1.0.0-rc.4
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
 go list -m github.com/assurrussa/flint go.laravel.com
 ```
 
-Ожидаемые версии: `github.com/assurrussa/flint v1.0.0-rc.3` и
-`go.laravel.com v0.5.0`. `v1.0.0-rc.3` — целевой предрелизный кандидат (в
+Ожидаемые версии: `github.com/assurrussa/flint v1.0.0-rc.4` и
+`go.laravel.com v0.5.0`. `v1.0.0-rc.4` — целевой предрелизный кандидат (в
 отличие от уже опубликованного тега `v1.0.0-rc.1` для Laravel Go `v0.4.0`, где
 ещё не было модуля `flint-assets`; до публикации тега используйте локальный
 checkout или прокси). Опциональные адаптеры (GoUploads, MediaResizer, MCP,
 Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются отдельно на теге
-`v0.1.0-rc.3` ([подробнее об интеграциях](integrations.md)).
+`v0.1.0-rc.4` ([подробнее об интеграциях](integrations.md)).
 
 ### Регистрация панели с независимым входом
 
@@ -123,6 +130,7 @@ import (
     "app/bootstrap"
 
     "github.com/assurrussa/flint"
+    "github.com/assurrussa/flint/adminauth"
     flintreact "github.com/assurrussa/flint-assets/react"
     flintvue "github.com/assurrussa/flint-assets/vue"
 )
@@ -137,7 +145,7 @@ func main() {
         Client:   client,
         ClientFS: assets,
         BasePath: os.Getenv("FLINT_BASE_PATH"),
-    }, flint.IndependentAuth(), flint.Dashboard())
+    }, adminauth.Module(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {
         log.Fatal(err)
     }
@@ -170,7 +178,7 @@ FLINT_CLIENT=vue FLINT_BASE_PATH=/office SERVER_HOST=127.0.0.1 go run . serve
 ## Существующий сайт с политикой сотрудников
 
 Если у сайта уже есть собственная форма входа и сессия Laravel Go, не
-подключайте `flint.IndependentAuth()`. Передайте в `flint.Config` маршрут входа
+подключайте `adminauth.Module()`. Передайте в `flint.Config` маршрут входа
 сайта (`LoginURL`) и политику допуска (`Authorize`):
 
 ```go
@@ -228,5 +236,5 @@ go run . flint:doctor --strict --json
 | `no client assets configured` при старте | Не передан `Config.ClientFS` вне исходников Flint | Подключите `flintreact.FS()` / `flintvue.FS()` или `os.DirFS("flint-ui/react/dist")`. |
 | Редирект на несуществующий `/login` | Не указан `Config.LoginURL` | Задайте маршрут входа вашего сайта в `LoginURL`. |
 | Авторизованный пользователь видит 403 | Политика `Authorize` отклонила `flint.Principal` | Проверьте `Namespace`, `Subject` и проверку роли сотрудника в политике хоста. |
-| `flint:admin:create is unavailable` | Включён режим логина хоста | Войдите через сайт или подключите `flint.IndependentAuth()` и прогоните миграции. |
-| Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | Обновите `@assurrussa/flint-{react,vue}@1.0.0-rc.3` (`@next` для предрелизов) и пересоберите `dist/`. |
+| `flint:admin:create is unavailable` | Включён режим логина хоста | Войдите через сайт или подключите `adminauth.Module()` и прогоните миграции. |
+| Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | Обновите `@assurrussa/flint-{react,vue}@1.0.0-rc.4` (`@next` для предрелизов) и пересоберите `dist/`. |

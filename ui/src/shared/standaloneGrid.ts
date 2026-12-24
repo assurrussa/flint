@@ -112,11 +112,22 @@ export function visitGrid(router: Pick<Router, 'visit'>, url: string, control?: 
 export function gridControls(grid: StandaloneGrid, t: Translate) {
   const values = grid.selection?.filters ?? {}
   const fields = (grid.filters ?? []).map(field => ({
-    ...field, label: t(field.label), choices: field.choices?.map(choice => ({ ...choice, label: t(choice.label) })),
+    ...field,
+    kind: field.inputType === 'date' ? 'date' : field.kind === 'checkbox' ? 'toggle' : field.kind,
+    label: t(field.label),
+    choices: field.choices?.map(choice => ({ ...choice, label: t(choice.label) })),
   }))
-  const applied = fields.filter(field => values[field.key]).map(({ key, label, choices }) => ({
-    key, label, value: choices?.find(choice => choice.value === values[key])?.label ?? values[key],
-  }))
+  const applied = fields.filter(field => values[field.key]).map(({ key, kind, label, choices }) => {
+    const raw = values[key]!
+    let value = raw
+    if (kind === 'toggle') value = raw === 'true' ? t('Yes') : raw === 'false' ? t('No') : raw
+    else if (kind === 'multiselect') {
+      value = raw.split(',').filter(Boolean).map(item => choices?.find(choice => choice.value === item)?.label ?? item).join(', ')
+    } else if (choices) {
+      value = choices.find(choice => choice.value === raw)?.label ?? raw
+    }
+    return { key, label, value }
+  })
   return {
     fields, values, applied, search: grid.selection?.search ?? '',
     searchURL: (term: string) => changeSelection(grid, { 'filter.search': term.trim() }),

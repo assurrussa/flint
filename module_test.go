@@ -20,6 +20,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/flinttest"
 	"github.com/assurrussa/flint/resource"
 )
@@ -195,9 +197,9 @@ func TestCleanV1PanelComposition(t *testing.T) {
 }
 
 func TestDuplicateBuiltInFeatureModulesRejected(t *testing.T) {
-	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), flint.IndependentAuth()), "duplicate IndependentAuth")
-	assertStartupError(t, flint.New(flint.Config{}, flint.Access(), flint.Access()), "duplicate Access")
-	assertStartupError(t, flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, Administrators: true})),
+	assertStartupError(t, flint.New(flint.Config{}, adminauth.Module(), adminauth.Module()), "duplicate IndependentAuth")
+	assertStartupError(t, flint.New(flint.Config{}, access.Module(), access.Module()), "duplicate Access")
+	assertStartupError(t, flint.New(flint.Config{}, access.Module(access.Config{Headless: true, Administrators: true})),
 		"Headless and Administrators")
 	assertStartupError(t, flint.New(panelConfig(), flint.Workspace(flint.WorkspaceOptions{}, flint.WorkspaceOptions{})),
 		"at most one WorkspaceOptions")

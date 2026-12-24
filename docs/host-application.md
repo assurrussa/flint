@@ -37,7 +37,7 @@ resource links. A standard breadcrumb to the parent also serves as the
 return link on built-in info and standalone form pages.
 
 An application that already owns the Laravel lifecycle can register
-`panel` in `laravel.Options.Packages`. See the [module lifecycle](modules.md)
+`panel` in `laravel.Options.Packages`. See the [module lifecycle](modules-and-slots.md)
 before adding services that start and stop with the HTTP process.
 
 ## Declare a section once
@@ -58,7 +58,7 @@ func Module() flint.Module {
                 Menu(id, "Sales").Under("reports").Icon("document"),
             flint.Get("/{id}/totals", totals).API(),
         ).Policy(viewSales),
-        Widgets: []flint.DashboardWidget{
+        Widgets: []dashboard.Widget{
             dashboard.Actions("shortcuts", "Quick links").Items(
                 dashboard.Link(id, "Sales"),
             ),
@@ -94,12 +94,12 @@ func index(r *web.Request) *web.Response {
 
 | Application need | Entry point | Application responsibility |
 | --- | --- | --- |
-| A dashboard card or shortcut | [Dashboard builders](navigation-dashboard.md) | Choose the data source and scope it to the viewer |
-| A list and a form over existing handlers | [RenderGrid and RenderForm](standalone-forms.md) | Requests, validation, DTOs, use cases and responses |
+| A dashboard card or shortcut | [Dashboard builders](navigation.md) | Choose the data source and scope it to the viewer |
+| A list and a form over existing handlers | [RenderGrid and RenderForm](forms.md) | Requests, validation, DTOs, use cases and responses |
 | Conventional model management | [Model and CRUD](../README.md#optional-model-backed-crud) | Model, fields, access, scopes and write lifecycle |
 | A custom Inertia screen | [PageWith or Get and Renders](custom-pages.md) | Supply the component and its data |
 | A static custom Inertia screen | `flint.Inertia("/help", "App/Help")` | Register the component in the chosen client |
-| A notification history | [NotificationCenter](notification-center.md) | Choose recipients, delivery and retention |
+| A notification history | [NotificationCenter](background-operations.md) | Choose recipients, delivery and retention |
 
 `Renders` registers the component dependency even when the route has no
 menu entry. Reserve `Module.Pages` for extra components selected dynamically
@@ -114,7 +114,7 @@ commands and joins the services before closing the app. Only a serving HTTP
 host starts them. Migrations, console commands and queue workers do not.
 
 If the application calls `app.Serve` directly, wrap it once with
-[`panel.RunServerRuntime`](modules.md#optional-server-services). Both paths
+[`panel.RunServerRuntime`](modules-and-slots.md#optional-server-services). Both paths
 manage Access, the independent login mail worker and SSO readiness when
 configured. Starting those services again in the host would duplicate work.
 
@@ -147,9 +147,9 @@ operation and its data scope on the server for every write.
 
 The [host tests](../routes_test.go) exercise both root and nested mounts,
 ordinary Laravel links, menu filtering and direct requests with only one
-of the two required permissions. [My posts](standalone-forms.md) shows
+of the two required permissions. [My posts](forms.md) shows
 the whole write flow with both clients. Its list and forms reuse their route
-titles. [One host catalog](standalone-forms.md#translate-the-host-screens)
+titles. [One host catalog](forms.md#translate-the-host-screens)
 also translates the navigation, dashboard headings and shortcuts, field
 labels and Laravel error messages. Lists and dashboard feeds keep their
 record values unchanged.

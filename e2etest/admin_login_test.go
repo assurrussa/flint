@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 func TestIndependentAuthRejectsConflictingConfiguration(t *testing.T) {
@@ -59,7 +60,7 @@ func TestIndependentAuthRejectsConflictingConfiguration(t *testing.T) {
 			if scenario.modify != nil {
 				scenario.modify(&cfg)
 			}
-			modules := []flint.Module{flint.IndependentAuth()}
+			modules := []flint.Module{adminauth.Module()}
 			if scenario.module.ID != "" {
 				modules = append(modules, scenario.module)
 			}

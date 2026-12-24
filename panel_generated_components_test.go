@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 )
 
 // Compile the actual Artisan output and exercise host, RBAC and panel admission.
@@ -21,7 +21,7 @@ func TestGeneratedComponentPolicies(t *testing.T) {
 	}
 	work := t.TempDir()
 	t.Chdir(work)
-	cli := newSettingsClient(t, flint.Access(flint.AccessConfig{Headless: true}))
+	cli := newSettingsClient(t, access.Module(access.Config{Headless: true}))
 	for _, item := range []struct{ auth, page, widget string }{
 		{"host", "Insights", "Pulse"},
 		{"rbac", "Forecast", "Stats"},
@@ -45,6 +45,7 @@ func TestGeneratedComponentPolicies(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(),
+		"FLINT_REPO_ROOT="+root,
 		"FLINT_GENERATED_APP="+work,
 		"FLINT_GENERATED_WEB="+filepath.Join(root, "examples/starter/web"),
 		"FLINT_GENERATED_UI="+filepath.Join(root, "ui"),

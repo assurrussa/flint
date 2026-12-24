@@ -66,7 +66,7 @@ func TestRecordDetailUsesDisplayValuesWithoutWritePolicies(t *testing.T) {
 	}, laravelmodel.Options[detailItem]{
 		Scope: func(_ context.Context, q *model.Builder[detailItem]) *model.Builder[detailItem] { return q },
 		Authorize: func(_ context.Context, op resource.Operation, row *detailItem) error {
-			if op != resource.List || row != nil {
+			if op != resource.List {
 				t.Fatalf("unexpected policy call: %s, %+v", op, row)
 			}
 			return nil

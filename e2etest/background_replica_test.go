@@ -17,10 +17,11 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 )
 
-func queuedReplicaFixture(t *testing.T, scope flint.OperationScope) (historyFixture, context.Context) {
+func queuedReplicaFixture(t *testing.T, scope operations.Scope) (historyFixture, context.Context) {
 	t.Helper()
 	url := "sqlite://" + filepath.Join(t.TempDir(), "replica.sqlite")
 	replica, err := db.Open(db.Config{URL: url}, sqlite.Driver)
@@ -47,8 +48,8 @@ func queuedReplicaFixture(t *testing.T, scope flint.OperationScope) (historyFixt
 	}
 	def, opts := reportDefinition(10_000, nil, func(context.Context) error { return nil })
 	opts.Export.AllowQueue()
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
-		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Scope: scope}))
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, opts))),
+		operations.Module(operations.Config{Connection: "database", Scope: scope}))
 	app := appearanceAppOptions(t, p, "replica_")
 	app.Env = app.Env.With(map[string]string{
 		"DB_READ_HOSTS": url, "DB_STICKY": "false", "QUEUE_CONNECTION": "database",
@@ -78,10 +79,10 @@ func queuedReplicaFixture(t *testing.T, scope flint.OperationScope) (historyFixt
 
 func queueReplicaExport(t *testing.T, h historyFixture, key string) string {
 	t.Helper()
-	op, err := h.panel.Operations().QueueExport(db.TrackWrites(h.actor()), exportKey, flint.QueueExportRequest{
-		IdempotencyKey: key, Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
+	op, err := h.panel.Operations().QueueExport(db.TrackWrites(h.actor()), exportKey, operations.QueueExportRequest{
+		IdempotencyKey: key, Request: operations.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}},
 	})
-	if err != nil || op.Status != flint.OperationQueued {
+	if err != nil || op.Status != operations.Queued {
 		t.Fatalf("queue: %+v, %v", op, err)
 	}
 	return op.ID
@@ -145,7 +146,7 @@ func TestQueuedExportChecksStaffOnWriter(t *testing.T) {
 	pending := queueReplicaExport(t, h, "pending")
 	revokeStaffOnWriter(t, h)
 
-	req := flint.QueueExportRequest{IdempotencyKey: "revoked", Request: flint.ExportRequest{Format: excel.CSV}}
+	req := operations.QueueExportRequest{IdempotencyKey: "revoked", Request: operations.ExportRequest{Format: excel.CSV}}
 	if _, err := h.panel.Operations().QueueExport(
 		db.TrackWrites(h.actor()), exportKey, req,
 	); !errors.Is(err, resource.ErrForbidden) {
@@ -166,7 +167,7 @@ func TestQueuedExportChecksStaffOnWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	op, err := h.panel.Operations().Read(db.TrackWrites(h.actor()), pending)
-	if err != nil || op.Status != flint.OperationFailed || op.Code != "forbidden" || op.Rows != 0 {
+	if err != nil || op.Status != operations.Failed || op.Code != "forbidden" || op.Rows != 0 {
 		t.Fatalf("worker with stale grant: %+v, %v", op, err)
 	}
 }

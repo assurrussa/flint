@@ -16,14 +16,16 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/authmail"
 	"github.com/assurrussa/flint/resource"
 )
 
-type accountRecoveryMailbox chan flint.AuthMailDelivery
+type accountRecoveryMailbox chan authmail.Delivery
 
 func (accountRecoveryMailbox) Validate() error { return nil }
 
-func (m accountRecoveryMailbox) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+func (m accountRecoveryMailbox) Send(ctx context.Context, delivery authmail.Delivery) error {
 	select {
 	case m <- delivery:
 		return nil
@@ -32,7 +34,7 @@ func (m accountRecoveryMailbox) Send(ctx context.Context, delivery flint.AuthMai
 	}
 }
 
-func (m accountRecoveryMailbox) requireEvent(t *testing.T, event string) flint.AuthMailDelivery {
+func (m accountRecoveryMailbox) requireEvent(t *testing.T, event string) authmail.Delivery {
 	t.Helper()
 	timeout := time.NewTimer(5 * time.Second)
 	defer timeout.Stop()
@@ -53,11 +55,11 @@ func startAccountRecoveryTest(t *testing.T) (*laraveltest.Client, accountRecover
 	return startVerificationTest(t, "")
 }
 
-func startVerificationTest(t *testing.T, policy flint.EmailVerificationPolicy) (*laraveltest.Client, accountRecoveryMailbox) {
+func startVerificationTest(t *testing.T, policy adminauth.EmailVerificationPolicy) (*laraveltest.Client, accountRecoveryMailbox) {
 	t.Helper()
 	mailbox := make(accountRecoveryMailbox, 8)
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security: flint.AdminSecurityConfig{Mail: mailbox, EmailVerification: policy},
+	panel := flint.New(flint.Config{}, adminauth.Module(adminauth.Config{
+		Security: adminauth.SecurityConfig{Mail: mailbox, EmailVerification: policy},
 	}))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "recovery_forms_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
@@ -184,7 +186,7 @@ func TestPasswordResetRetryKeepsBearerOutOfURLAndHTML(t *testing.T) {
 }
 
 func TestIndependentEmailBeforeAdmission(t *testing.T) {
-	for _, mode := range []flint.EmailVerificationPolicy{flint.EmailVerificationNew, flint.EmailVerificationRequired} {
+	for _, mode := range []adminauth.EmailVerificationPolicy{adminauth.EmailVerificationNew, adminauth.EmailVerificationRequired} {
 		t.Run(string(mode), func(t *testing.T) {
 			app, mailbox := startVerificationTest(t, mode)
 			client := app.Client.WithoutRedirects()
@@ -212,9 +214,9 @@ func TestIndependentEmailBeforeAdmission(t *testing.T) {
 
 func TestEmailPolicyUpgradeWithSession(t *testing.T) {
 	t.Parallel()
-	initialPanel := flint.New(flint.Config{}, flint.IndependentAuth())
+	initialPanel := flint.New(flint.Config{}, adminauth.Module())
 	options := appearanceAppOptions(t, initialPanel, "email_upgrade_")
-	var binding flint.IndependentRealtimeSession
+	var binding adminauth.RealtimeSession
 	initialOptions := options
 	initialOptions.Routes.Bare = func(router *routing.Router, _ *config.Config) {
 		group := router.Middleware(web.MiddlewareFunc(initialPanel.Auth().SessionMiddleware))
@@ -238,17 +240,18 @@ func TestEmailPolicyUpgradeWithSession(t *testing.T) {
 	page := sendAdminCookieRequest(t, browser, http.MethodGet, "/admin", nil, cookie).AssertOK()
 	form := url.Values{"_token": {page.Request.Session().Token()}}
 	sendAdminCookieRequest(t, browser, http.MethodPost, realtimeAuthEndpoint, form, cookie).AssertNoContent()
-	for _, mode := range []flint.EmailVerificationPolicy{
-		flint.EmailVerificationNew, flint.EmailVerificationOff, flint.EmailVerificationNew, flint.EmailVerificationRequired,
+	for _, mode := range []adminauth.EmailVerificationPolicy{
+		adminauth.EmailVerificationNew, adminauth.EmailVerificationOff,
+		adminauth.EmailVerificationNew, adminauth.EmailVerificationRequired,
 	} {
-		panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-			Security: flint.AdminSecurityConfig{EmailVerification: mode, Mail: make(accountRecoveryMailbox, 1)},
+		panel := flint.New(flint.Config{}, adminauth.Module(adminauth.Config{
+			Security: adminauth.SecurityConfig{EmailVerification: mode, Mail: make(accountRecoveryMailbox, 1)},
 		}))
 		options.Packages = []laravel.Package{panel}
 		app := laraveltest.New(t, options, env)
 		// Check delivery before the HTTP guard can invalidate the old session.
 		current, err := panel.Auth().ReadRealtimeSession(app.Context(), binding.SessionRef)
-		if mode == flint.EmailVerificationRequired {
+		if mode == adminauth.EmailVerificationRequired {
 			if !errors.Is(err, resource.ErrForbidden) {
 				t.Fatalf("unverified realtime session under required policy: got %v, want forbidden", err)
 			}
@@ -256,7 +259,7 @@ func TestEmailPolicyUpgradeWithSession(t *testing.T) {
 			t.Fatalf("existing realtime session changed under %q policy: %v", mode, err)
 		}
 		res := sendAdminCookieRequest(t, app.Client.WithoutRedirects(), http.MethodGet, "/admin", nil, cookie)
-		if mode == flint.EmailVerificationRequired {
+		if mode == adminauth.EmailVerificationRequired {
 			res.AssertRedirect(recoveryLogin)
 		} else {
 			res.AssertOK()

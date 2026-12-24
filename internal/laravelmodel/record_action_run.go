@@ -262,6 +262,7 @@ func (s *store[T]) validateActionCandidate(ctx context.Context, a *boundAction[T
 			return s.actionGrant(ctx, a, prospective)
 		}
 	}
+	opts.IsPatch = true
 	_, err := s.evaluateUpdateCandidate(ctx, row, changes, opts)
 	return err
 }

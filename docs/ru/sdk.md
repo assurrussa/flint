@@ -42,13 +42,13 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
 Оба пакета `@assurrussa/flint-{react,vue}-components` предоставляют 4 subpath-точки
 входа, не зависящие от Inertia и ядра панели:
 
-- `@assurrussa/flint-react-components/ui` (или `vue`): 27 UI-примитивов и
-  компонентов раскладки (`Alert`, `Badge`, `Button`, `Card`, `Chart`, `Checkbox`,
+- `@assurrussa/flint-react-components/ui` (или `vue`): UI-примитивы и
+  компоненты раскладки (`Alert`, `Badge`, `Button`, `Card`, `Chart`, `Checkbox`,
   `ChoicePicker`, `Columns`, `DescriptionList`, `Drawer`, `DropdownMenu`,
   `EmptyState`, `FormField`, `Icon`, `IconButton`, `Input`, `MetricCard`,
-  `Modal`, `Panel`, `Popover`, `Rating`, `Select`, `Skeleton`, `Stack`, `Tabs`,
-  `Tooltip`, `TreePicker`), открытые SVG-иконки (`registerIcons`) и автономные
-  хелперы `notify` (с поддержкой кнопки **Undo**) / `confirmAction`.
+  `Modal`, `Panel`, `Popover`, `Rating`, `RowActions`, `Select`, `Skeleton`,
+  `Stack`, `Tabs`, `Tooltip`, `TreePicker`), тип `RowActionsProps`, открытые
+  SVG-иконки (`registerIcons`) и автономные хелперы `notify` / `confirmAction`.
 - В основных SDK `@assurrussa/flint-{react,vue}` дополнительно доступны
   `FieldRenderer`, богатые редакторы (`MarkdownEditor`, `CodeEditor`,
   `ColorField`, `TagsField`, `KeyValueField`, `JSONRepeaterField`),
@@ -91,21 +91,21 @@ import { Form } from '@assurrussa/flint-vue-components/form'
 ## Обновление SDK
 
 При обновлении версии Flint в `go.mod` синхронизируйте npm-пакет на том же
-канале (для предрелизного кандидата `1.0.0-rc.3` используется dist-tag `next`;
+канале (для предрелизного кандидата `1.0.0-rc.4` используется dist-tag `next`;
 `@latest` зарезервирован для стабильного `v1.0.0`):
 
 ```sh
 go run . flint:upgrade --apply
 cd flint-ui/react
-npm install @assurrussa/flint-react@1.0.0-rc.3
+npm install @assurrussa/flint-react@1.0.0-rc.4
 npm run typecheck:extensions
 npm run build
 ```
 
-Для Vue укажите `flint-ui/vue` и `@assurrussa/flint-vue@1.0.0-rc.3`.
+Для Vue укажите `flint-ui/vue` и `@assurrussa/flint-vue@1.0.0-rc.4`.
 
 Полный перечень экспортов доступен в справочниках
 [React SDK](../../reference/sdk/react.md) и [Vue SDK](../../reference/sdk/vue.md),
 подробный гид по примитивам и кастомным ячейкам — в
 [UI-компонентах и ячейках](ui-components.md), а интерактивные примеры — в
-[галерее компонентов](../component-gallery.md).
+[галерее компонентов](../ui-components.md).

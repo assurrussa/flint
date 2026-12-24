@@ -84,20 +84,27 @@ func (h resourceHandler) detailValues(r *web.Request) *web.Response {
 	}
 	files := h.fileLinks(r, &record, true)
 	values := make(map[string]any)
+	var richTextDocs map[string]string
 	for _, f := range def.Fields {
-		if _, detail := laravelmodel.BrowserVisibility(def.Fields, &f); detail {
-			if value, exists := record.Values[f.Key]; exists {
-				values[f.Key] = value
-			}
-		} else {
+		if _, detail := laravelmodel.BrowserVisibility(def.Fields, &f); !detail {
 			delete(files, f.Key)
 			delete(record.FieldLinks, f.Key)
 			delete(record.FieldTooltips, f.Key)
+			continue
+		}
+		if value, exists := record.Values[f.Key]; exists {
+			values[f.Key] = value
+		}
+		if doc, exists := record.RichTextDocs[f.Key]; exists {
+			if richTextDocs == nil {
+				richTextDocs = make(map[string]string)
+			}
+			richTextDocs[f.Key] = doc
 		}
 	}
 	detail := panelweb.ResourceListRow{
 		ID: record.ID, Values: values, FileInfo: files, FieldLinks: record.FieldLinks,
-		FieldTooltips: record.FieldTooltips,
+		FieldTooltips: record.FieldTooltips, RichTextDocs: richTextDocs,
 	}
 	return web.JSON(detail).WithHeader("Cache-Control", "private, no-store")
 }

@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -177,14 +178,14 @@ func TestMiddlewareSkippedInRolePreviewAndRejectsNilAtStartup(t *testing.T) {
 		subject := r.Header.Get("X-Test-Subject")
 		return who(subject), subject != "", nil
 	}
-	accessCfg := flint.AccessConfig{
+	accessCfg := access.Config{
 		Headless:        true,
 		RefreshInterval: time.Hour,
-		Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Source: &accessFixtureSource{snapshot: access.Snapshot{
 			Generation: 1,
 			Members:    []flint.Principal{owner},
 			Superusers: []flint.Principal{owner},
-			Roles: []flint.AccessRole{
+			Roles: []access.Role{
 				{ID: "reader", Name: "Reader", Permissions: []string{"reports.view"}},
 			},
 		}},
@@ -210,7 +211,7 @@ func TestMiddlewareSkippedInRolePreviewAndRejectsNilAtStartup(t *testing.T) {
 		},
 	}
 
-	panel := flint.New(cfg, flint.Access(accessCfg), flint.RolePreview(), mod)
+	panel := flint.New(cfg, access.Module(accessCfg), flint.RolePreview(), mod)
 	client := laraveltest.New(t, laravel.Options{
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
@@ -242,7 +243,7 @@ func TestMiddlewareSkippedInRolePreviewAndRejectsNilAtStartup(t *testing.T) {
 	t.Run("guarded home", func(t *testing.T) {
 		mod.RootPage = "Host/Report"
 		mod.Routes = nil
-		home := flint.New(cfg, flint.Access(accessCfg), flint.RolePreview(), mod)
+		home := flint.New(cfg, access.Module(accessCfg), flint.RolePreview(), mod)
 		app := laraveltest.New(t, laravel.Options{
 			Env: config.NewEnv(map[string]string{
 				"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),

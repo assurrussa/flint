@@ -65,7 +65,7 @@ func (m ManyRelation[T, R]) PivotFields(pivotFields ...resource.Field) ManyRelat
 	return m
 }
 
-// Build finalizes a relation for ModelOptions.Relations. Missing grants deny that change.
+// Build finalizes a relation for Resource.Relations. Missing grants deny that change.
 func (m ManyRelation[T, R]) Build() Relation[T] {
 	if m.field.Required && m.field.MinItems == 0 {
 		m.field.MinItems = 1

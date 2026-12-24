@@ -67,14 +67,15 @@ class DevelopmentChecks(unittest.TestCase):
 
     def test_full_ui_rejects_effective_options_from_npm(self):
         # The npm script can receive options from a user .npmrc after Python's preflight.
-        for options in ('--test-name-pattern=no_such_test',
-                        r'--test-sk"i\p-pa"ttern=Unicode', r'"--test-\only"',
-                        """--title='case --test-na"me-pa"ttern=Unicode --title=label'"""):
-            env = dict(os.environ, NODE_OPTIONS=options)
-            proc = subprocess.run(['node', 'ui/tools/check.mjs'], cwd=check_fast.ROOT, env=env,
-                                  text=True, capture_output=True)
-            self.assertNotEqual(proc.returncode, 0)
-            self.assertIn('NODE_OPTIONS can change test selection', proc.stderr)
+        for incremental in ('0', '1'):
+            for options in ('--test-name-pattern=no_such_test',
+                            r'--test-sk"i\p-pa"ttern=Unicode', r'"--test-\only"',
+                            """--title='case --test-na"me-pa"ttern=Unicode --title=label'"""):
+                env = dict(os.environ, NODE_OPTIONS=options, FLINT_UI_INCREMENTAL_TS=incremental)
+                proc = subprocess.run(['node', 'ui/tools/check.mjs'], cwd=check_fast.ROOT, env=env,
+                                      text=True, capture_output=True)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn('NODE_OPTIONS can change test selection', proc.stderr)
 
     def test_zero_exit_requires_complete_nonempty_node_summary_before_caching(self):
         passed = '# tests 541\n# pass 541\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'

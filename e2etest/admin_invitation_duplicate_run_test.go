@@ -18,6 +18,8 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/invitations"
 	"github.com/assurrussa/flint/internal/panelstore"
@@ -50,12 +52,12 @@ func checkDuplicateInvitationRuns(t *testing.T, driver db.Driver, dsn string) {
 	t.Helper()
 	const prefix, email = "dupe_invite_", "duplicate-run@example.test"
 	panel := flint.New(flint.Config{BasePath: "/panel"},
-		flint.IndependentAuth(flint.IndependentAuthConfig{
+		flintadminauth.Module(flintadminauth.Config{
 			Invitations: true,
-			Security:    flint.AdminSecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
+			Security:    flintadminauth.SecurityConfig{Mail: make(accountRecoveryMailbox, 1)},
 		}),
 		flint.Settings(),
-		flint.Access(flint.AccessConfig{Administrators: true}),
+		access.Module(access.Config{Administrators: true}),
 	)
 	options := appearanceAppOptions(t, panel, prefix)
 	env := map[string]string{

@@ -43,15 +43,15 @@ with `sqlite.Driver` added in `bootstrap/app.go` as shown in
 [Installation](installation.md#new-project-without-a-site-login)) or an empty
 PostgreSQL database, set `APP_URL=http://127.0.0.1:8000` and
 `SESSION_DRIVER=database`, generate the application key once and install Flint
-and its prebuilt client assets (`v1.0.0-rc.3` targets this pre-release
+and its prebuilt client assets (`v1.0.0-rc.4` targets this pre-release
 candidate on Laravel Go `v0.5.0`, distinct from the earlier published
 `v1.0.0-rc.1` release):
 
 ```sh
 go mod tidy
 go run . key:generate
-go get github.com/assurrussa/flint@v1.0.0-rc.3
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
+go get github.com/assurrussa/flint@v1.0.0-rc.4
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
 ```
 
 Replace `main.go` with this entry point.
@@ -67,6 +67,7 @@ import (
     "app/bootstrap"
 
     "github.com/assurrussa/flint"
+    "github.com/assurrussa/flint/adminauth"
     flintreact "github.com/assurrussa/flint-assets/react"
     flintvue "github.com/assurrussa/flint-assets/vue"
 )
@@ -81,7 +82,7 @@ func main() {
         Client:   client,
         ClientFS: assets,
         BasePath: os.Getenv("FLINT_BASE_PATH"),
-    }, flint.IndependentAuth(), flint.Dashboard())
+    }, adminauth.Module(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {
         log.Fatal(err)
     }
@@ -172,7 +173,7 @@ go run . flint:make:resource Post --model app/models.Post --revision-column revi
 Inspect `internal/panel/resources/post.go`. It denies access until you
 supply a policy. Run `go test ./internal/panel/resources` to check that
 an unassigned staff member cannot list or create posts.
-The [generator guide](resource-modules.md)
+The [generator guide](resources.md)
 shows how to adapt that file. For this walkthrough leave it unregistered.
 The complete registration below includes editing, deletion and publication.
 
@@ -325,7 +326,7 @@ panel := flint.New(cfg, modules...)
 If the site currently passes `flint.Shell()...` inline, give it a name
 with `modules := flint.Shell()` first. If it already has `flint.CRUD(...)`,
 append `posts()` to that call. For the new project, keep
-`flint.IndependentAuth()` and `flint.Dashboard()` and add
+`adminauth.Module()` and `flint.Dashboard()` and add
 `flint.Sidebar(), flint.CRUD(posts())` after them.
 
 The resource supplies its own routes and menu link.
@@ -481,6 +482,6 @@ func TestPublishPost(t *testing.T) {
 - For multiple organizations, scope the query to the verified membership
   and authorize every write. The shared table above assumes a single team.
 - For an existing create or publish command, follow
-  [My posts](standalone-forms.md). Your HTTP handler receives the ordinary
+  [My posts](forms.md). Your HTTP handler receives the ordinary
   Laravel request, validates input and calls the application's use case.
   The standalone grid and form work without a CRUD registration.

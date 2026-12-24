@@ -25,7 +25,7 @@ cookie or private record data in a prompt.
 ## Ask for a specific change
 
 Start with the task and name the part of the application you want to keep.
-Here is a request for the [posts walkthrough](standalone-forms.md).
+Here is a request for the [posts walkthrough](forms.md).
 
 ```text
 Use Context7 /assurrussa/flint for Laravel Go.
@@ -37,7 +37,7 @@ Cite the Flint guide and verify the Go signature.
 
 A useful answer should use [`flint.RenderForm`](../reference/go/flint.md#renderform)
 with a panel-relative destination. The existing Laravel Go handler still
-[validates the request](requests.md) and authorizes the write. Registering
+[validates the request](authorization.md) and authorizes the write. Registering
 a model resource is optional. Compare the example with the
 [starter routes](../examples/starter/bootstrap/posts.go) and
 [HTTP handlers](../examples/starter/posts/handlers.go).
@@ -90,8 +90,8 @@ does not register a version in Context7.
 | Goal | Tool | Data available |
 | --- | --- | --- |
 | Understand the public Flint API | [Context7](https://context7.com/assurrussa/flint) | Published guides, examples and reference material |
-| Inspect the pages and components registered by a specific application | [Developer MCP](developer-mcp.md) | Application metadata through `flint:mcp-dev` |
-| Read permitted records as an employee | [Local record tools](mcp.md) or [Remote MCP](remote-mcp.md) | Host-authorized data with separate credentials and consent |
+| Inspect the pages and components registered by a specific application | [Developer MCP](mcp.md) | Application metadata through `flint:mcp-dev` |
+| Read permitted records as an employee | [Local record tools](mcp.md) or [Remote MCP](mcp.md) | Host-authorized data with separate credentials and consent |
 
 ## Work without a live index
 

@@ -19,6 +19,8 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
@@ -67,7 +69,7 @@ func TestRemoteMCPConsent(t *testing.T) {
 	f.scope.current = "south"
 	f.post(t, f.cookie, remotePath, body).AssertStatus(http.StatusConflict)
 	f.scope.current = "north"
-	f.scope.listErr = flint.ErrAccessDenied
+	f.scope.listErr = access.ErrDenied
 	f.post(t, f.cookie, remotePath, body).AssertStatus(http.StatusConflict)
 	f.scope.listErr = nil
 	f.post(t, f.cookie, remotePath, remoteBody).AssertStatus(http.StatusConflict)
@@ -82,7 +84,7 @@ func TestRemoteMCPUpdatedFieldsRequireConsent(t *testing.T) {
 	stale := f.remoteForm(t)
 	panel := testMCPPanel(f.scope, mcp.Resource{
 		Key: exportKey, List: []string{"id", "name", "price"}, Detail: []string{"id", "price"}, Filters: []string{"name"},
-	}, flint.AdminSecurityConfig{})
+	}, adminauth.SecurityConfig{})
 	opts.Packages = []laravel.Package{panel}
 	f.app = laraveltest.New(t, opts)
 	f.p = panel
@@ -99,7 +101,7 @@ func TestRemoteMCPActiveResources(t *testing.T) {
 	f.permissions(t, mcp.Use, mcp.Remote, "reports.related", flint.ResourcePermission("private-reports", resource.List))
 	form := strings.Replace(f.remoteForm(t), `["reports"]`, `["reports","private-reports"]`, 1)
 	f.post(t, f.cookie, remotePath, form).AssertOK()
-	f.scope.listErr = flint.ErrAccessDenied
+	f.scope.listErr = access.ErrDenied
 	page := sendAdminCookieRequest(t, f.app.Client.WithoutRedirects(), http.MethodGet, remotePath, nil, f.cookie).AssertOK()
 	var screen struct {
 		Props struct {
@@ -276,7 +278,7 @@ func TestRemoteMCPIdentity(t *testing.T) {
 			t.Fatal("accepted invalid identity")
 		}
 	}
-	p := testMCPPanel(f.scope, mcp.Resource{Key: exportKey, List: []string{"id", "name", "price"}}, flint.AdminSecurityConfig{})
+	p := testMCPPanel(f.scope, mcp.Resource{Key: exportKey, List: []string{"id", "name", "price"}}, adminauth.SecurityConfig{})
 	opts.Packages = []laravel.Package{p}
 	app := laraveltest.New(t, opts)
 	app.Travel(5 * time.Second)
@@ -337,10 +339,10 @@ func TestMCPEmailVerificationPolicy(t *testing.T) {
 	key := f.issue(t)
 	_, token := f.remoteIssue(t)
 	mailbox := make(accountRecoveryMailbox, 8)
-	restart := func(policy flint.EmailVerificationPolicy) {
+	restart := func(policy adminauth.EmailVerificationPolicy) {
 		t.Helper()
 		f.p = testMCPPanel(f.scope, mcp.Resource{Key: exportKey, List: []string{"id"}},
-			flint.AdminSecurityConfig{EmailVerification: policy, Mail: mailbox})
+			adminauth.SecurityConfig{EmailVerification: policy, Mail: mailbox})
 		opts.Packages = []laravel.Package{f.p}
 		f.app = laraveltest.New(t, opts)
 		f.app.Travel(5 * time.Second)
@@ -354,9 +356,9 @@ func TestMCPEmailVerificationPolicy(t *testing.T) {
 			t.Errorf("remote grant: got %v, want %v", err, remote)
 		}
 	}
-	restart(flint.EmailVerificationNew)
+	restart(adminauth.EmailVerificationNew)
 	check(nil, nil)
-	restart(flint.EmailVerificationRequired)
+	restart(adminauth.EmailVerificationRequired)
 	check(flint.ErrUnauthenticated, resource.ErrForbidden)
 
 	startInvitationTestAccess(t, f.app.Context(), f.p)
@@ -400,7 +402,7 @@ func TestRemoteMCPMappingAndMFA(t *testing.T) {
 	}
 	mapping = token.Subject
 	p := testMCPPanel(f.scope, mcp.Resource{Key: exportKey, List: []string{"id"}},
-		flint.AdminSecurityConfig{MFA: flint.MFARequired})
+		adminauth.SecurityConfig{MFA: adminauth.MFARequired})
 	opts.Packages = []laravel.Package{p}
 	app := laraveltest.New(t, opts)
 	app.Travel(5 * time.Second)
@@ -421,7 +423,7 @@ func TestRemoteMCPStartup(t *testing.T) {
 		cfg := remoteConfig()
 		cfg.Clients = clients
 		panel := testMCPPanel(&mcpPartition{remote: cfg},
-			mcp.Resource{Key: exportKey, List: []string{"id"}}, flint.AdminSecurityConfig{})
+			mcp.Resource{Key: exportKey, List: []string{"id"}}, adminauth.SecurityConfig{})
 		assertStartupError(t, panel, "remote MCP")
 	}
 }

@@ -20,6 +20,8 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/profile"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -30,17 +32,17 @@ const (
 	profileExtraValue = "profileForm.fields.1.value"
 )
 
-func profileEditorFixture() *flint.ProfileEditor {
-	return &flint.ProfileEditor{
-		Fields: []flint.ProfileField{{Key: profileExtraKey, Label: "Patronymic", Labels: map[string]string{"ru": "Отчество"}}},
-		Load: func(ctx context.Context, p flint.Principal) (flint.ProfileValues, error) {
+func profileEditorFixture() *profile.Editor {
+	return &profile.Editor{
+		Fields: []profile.Field{{Key: profileExtraKey, Label: "Patronymic", Labels: map[string]string{"ru": "Отчество"}}},
+		Load: func(ctx context.Context, p flint.Principal) (profile.Values, error) {
 			value, err := db.SelectOne[string](ctx, "SELECT extra FROM profile_extras WHERE account = ?", p.Subject)
 			if db.IsNotFound(err) {
 				return nil, nil
 			}
-			return flint.ProfileValues{profileExtraKey: value}, err
+			return profile.Values{profileExtraKey: value}, err
 		},
-		Validate: func(_ context.Context, _ flint.Principal, values flint.ProfileValues) (map[string]string, error) {
+		Validate: func(_ context.Context, _ flint.Principal, values profile.Values) (map[string]string, error) {
 			if raw, ok := values.String(profileExtraKey); ok {
 				values[profileExtraKey] = strings.TrimSpace(raw)
 				if raw == "bad" {
@@ -52,7 +54,7 @@ func profileEditorFixture() *flint.ProfileEditor {
 			}
 			return map[string]string{}, nil
 		},
-		Save: func(ctx context.Context, p flint.Principal, values flint.ProfileValues) (bool, error) {
+		Save: func(ctx context.Context, p flint.Principal, values profile.Values) (bool, error) {
 			if p.Namespace != "flint-admin" || !db.InTransaction(ctx) || len(values) != 1 {
 				return false, errors.New("expected the independent profile transaction")
 			}
@@ -77,7 +79,7 @@ func TestIndependentProfileEditor(t *testing.T) {
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			editor := profileEditorFixture()
-			panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{Profile: editor}))
+			panel := flint.New(flint.Config{}, adminauth.Module(adminauth.Config{Profile: editor}))
 			// The panel owns the form definition after construction.
 			editor.Fields[0].Labels["ru"] = "changed"
 			editor.Fields[0].Key = "id"
@@ -161,29 +163,29 @@ func nonNativeProfileClients(client *webtest.Client) []*webtest.Client {
 	}
 }
 
-func profileTestIdentity(*web.Request) (flint.ProfileIdentity, error) {
-	return flint.ProfileIdentity{Name: "Profile owner"}, nil
+func profileTestIdentity(*web.Request) (profile.Identity, error) {
+	return profile.Identity{Name: "Profile owner"}, nil
 }
 
 func TestHostProfileEditor(t *testing.T) {
 	const path = "/office/settings/profile"
 	user := flint.Principal{Namespace: "staff", Subject: "42"}
-	stored := make(map[flint.Principal]flint.ProfileValues)
+	stored := make(map[flint.Principal]profile.Values)
 	editor := profileEditorFixture()
-	editor.Fields = append([]flint.ProfileField{{Key: "name", Label: "Name", Required: true}}, editor.Fields...)
+	editor.Fields = append([]profile.Field{{Key: "name", Label: "Name", Required: true}}, editor.Fields...)
 	loads := 0
 	validations := 0
 	saves := 0
 	validate := editor.Validate
-	editor.Validate = func(ctx context.Context, p flint.Principal, values flint.ProfileValues) (map[string]string, error) {
+	editor.Validate = func(ctx context.Context, p flint.Principal, values profile.Values) (map[string]string, error) {
 		validations++
 		return validate(ctx, p, values)
 	}
-	editor.Load = func(_ context.Context, p flint.Principal) (flint.ProfileValues, error) {
+	editor.Load = func(_ context.Context, p flint.Principal) (profile.Values, error) {
 		loads++
 		return stored[p], nil
 	}
-	editor.Save = func(_ context.Context, p flint.Principal, values flint.ProfileValues) (bool, error) {
+	editor.Save = func(_ context.Context, p flint.Principal, values profile.Values) (bool, error) {
 		saves++
 		stored[p] = values
 		return true, nil
@@ -201,7 +203,7 @@ func TestHostProfileEditor(t *testing.T) {
 			return nil
 		},
 	}
-	panel := flint.New(cfg, flint.Profile(flint.ProfileOptions{Identity: profileTestIdentity, Editor: editor}))
+	panel := flint.New(cfg, profile.Module(profile.Options{Identity: profileTestIdentity, Editor: editor}))
 	opts := appearanceAppOptions(t, panel, policyPrefix)
 	opts.Env = opts.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
 	client := laraveltest.New(t, opts).WithoutRedirects()
@@ -254,7 +256,7 @@ func TestHostProfileEditor(t *testing.T) {
 func TestProfileEditorGuardrails(t *testing.T) {
 	editor := profileEditorFixture()
 	module := func() flint.Module {
-		return flint.Profile(flint.ProfileOptions{Identity: profileTestIdentity, Editor: editor})
+		return profile.Module(profile.Options{Identity: profileTestIdentity, Editor: editor})
 	}
 	cfg := panelConfig()
 	cfg.ResolvePrincipal = nil
@@ -262,7 +264,7 @@ func TestProfileEditorGuardrails(t *testing.T) {
 	client := laraveltest.New(t, appearanceAppOptions(t, p, policyPrefix)).WithoutRedirects()
 	client.Get(profileEditorPath).AssertRedirect("/login")
 	client.Post(profileEditorPath, url.Values{profileExtraKey: {"test"}}).AssertRedirect("/login")
-	assertStartupError(t, flint.New(cfg, flint.IndependentAuth(flint.IndependentAuthConfig{Profile: editor}), module()),
+	assertStartupError(t, flint.New(cfg, adminauth.Module(adminauth.Config{Profile: editor}), module()),
 		"IndependentAuth.Profile requires")
 	cfg = panelConfig()
 	editor.Fields[0].Key = "id"
@@ -279,44 +281,44 @@ func TestTypedProfileSectionsAndJSONPatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := flint.ProfileValues{
+	state := profile.Values{
 		"bio":        "Initial bio",
 		"work_mode":  "remote",
 		"on_call":    true,
 		"start_date": initialDate,
 		"untouched":  "keep-me",
 	}
-	var lastSaved flint.ProfileValues
-	editor := &flint.ProfileEditor{
-		Sections: []flint.ProfileSection{
+	var lastSaved profile.Values
+	editor := &profile.Editor{
+		Sections: []profile.Section{
 			{
 				Key:   "work",
 				Title: "Work",
-				Fields: []flint.ProfileField{
-					{Key: "work_mode", Kind: flint.ProfileSelect, Label: "Work mode", Options: []flint.ProfileOption{
+				Fields: []profile.Field{
+					{Key: "work_mode", Kind: profile.Select, Label: "Work mode", Options: []profile.Option{
 						{Value: "remote", Label: "Remote"},
 						{Value: "hybrid", Label: "Hybrid"},
 					}},
-					{Key: "on_call", Kind: flint.ProfileBoolean, Label: "On call"},
-					{Key: "start_date", Kind: flint.ProfileDate, Label: "Start date"},
+					{Key: "on_call", Kind: profile.Boolean, Label: "On call"},
+					{Key: "start_date", Kind: profile.Date, Label: "Start date"},
 				},
 			},
 			{
 				Key:   "notes",
 				Title: "Notes",
-				Fields: []flint.ProfileField{
-					{Key: "bio", Kind: flint.ProfileTextarea, Label: "Bio"},
-					{Key: "untouched", Kind: flint.ProfileText, Label: "Untouched"},
+				Fields: []profile.Field{
+					{Key: "bio", Kind: profile.Textarea, Label: "Bio"},
+					{Key: "untouched", Kind: profile.Text, Label: "Untouched"},
 				},
 			},
 		},
-		Load: func(context.Context, flint.Principal) (flint.ProfileValues, error) {
+		Load: func(context.Context, flint.Principal) (profile.Values, error) {
 			return state.Clone(), nil
 		},
-		Validate: func(context.Context, flint.Principal, flint.ProfileValues) (map[string]string, error) {
+		Validate: func(context.Context, flint.Principal, profile.Values) (map[string]string, error) {
 			return map[string]string{}, nil
 		},
-		Save: func(_ context.Context, _ flint.Principal, values flint.ProfileValues) (bool, error) {
+		Save: func(_ context.Context, _ flint.Principal, values profile.Values) (bool, error) {
 			lastSaved = values.Clone()
 			for k, v := range values {
 				state[k] = v
@@ -332,7 +334,7 @@ func TestTypedProfileSectionsAndJSONPatch(t *testing.T) {
 		},
 		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}
-	panel := flint.New(cfg, flint.Profile(flint.ProfileOptions{Identity: profileTestIdentity, Editor: editor}))
+	panel := flint.New(cfg, profile.Module(profile.Options{Identity: profileTestIdentity, Editor: editor}))
 	opts := appearanceAppOptions(t, panel, policyPrefix)
 	opts.Env = opts.Env.With(map[string]string{"SESSION_DRIVER": "memory"})
 	client := laraveltest.New(t, opts).WithoutRedirects()

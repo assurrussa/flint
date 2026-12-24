@@ -210,7 +210,7 @@ func (p *proposalPlan[T]) preview(
 		if op == resource.Create {
 			err = s.checkCreateValues(ctx, row, values)
 		} else {
-			_, err = s.evaluateUpdateCandidate(ctx, row, values, candidateOptions[T]{SkipAssign: true})
+			_, err = s.evaluateUpdateCandidate(ctx, row, values, candidateOptions[T]{SkipAssign: true, IsPatch: true})
 		}
 	}
 	if err != nil {

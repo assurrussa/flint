@@ -27,6 +27,7 @@ const pages = {
   'Flint/Monitor/Workflows': { react: ['MonitorPage.tsx', 'MonitorPage'], vue: ['MonitorPage.vue', 'default'] },
   'Flint/Resources/Form': { react: ['FormPage.tsx', 'FormPage'], vue: ['FormPage.vue', 'default'] },
   'Flint/Resources/Index': { react: ['IndexPage.tsx', 'IndexPage'], vue: ['IndexPage.vue', 'default'] },
+  'Flint/Resources/Show': { react: ['ShowPage.tsx', 'ShowPage'], vue: ['ShowPage.vue', 'default'] },
   'Flint/Settings/Appearance': { react: ['AppearancePage.tsx', 'AppearancePage'], vue: ['AppearancePage.vue', 'default'] },
   'Flint/Settings/Index': { react: ['SettingsPage.tsx', 'SettingsPage'], vue: ['SettingsPage.vue', 'default'] },
   'Flint/Settings/AdminInvitations': { react: ['InvitationSettingsPage.tsx', 'InvitationSettingsPage'], vue: ['InvitationSettingsPage.vue', 'default'] },
@@ -483,7 +484,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
                 name: 'richtext-tiptap',
                 // The React/Vue shells, upload adapter and labels are used by
                 // ordinary forms. Only group the dynamically mounted engines here.
-                test: /@tiptap|prosemirror|\/shared\/(?:richText(?!(?:Upload|FormattingLabels)\.(?:ts|js)$)[^/]*|htmlEditor|editHistory)\.(?:ts|js)$/,
+                test: /@tiptap|prosemirror|\/shared\/(?:richText(?!(?:Upload|FormattingLabels|Links)\.(?:ts|js)$)[^/]*|htmlEditor|editHistory)\.(?:ts|js)$/,
                 priority: 40,
               },
               {

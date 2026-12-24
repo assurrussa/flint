@@ -33,12 +33,12 @@ productFields := fields.Merge(
 
 ```go
 Presentation: flint.Presentation{
-    EditLayout: &flint.FormLayout{
-        Tabs: []flint.FormTab{
+    EditLayout: &resource.FormLayout{
+        Tabs: []resource.FormTab{
             {
                 Key:   "main",
                 Title: "Основное",
-                Sections: []flint.FormSection{
+                Sections: []resource.FormSection{
                     {Key: "identity", Title: "Карточка", Fields: []string{"sku", "name", "price"}},
                     {Key: "details", Title: "Описание", Fields: []string{"description"}},
                 },
@@ -46,7 +46,7 @@ Presentation: flint.Presentation{
             {
                 Key:   "seo",
                 Title: "SEO",
-                Sections: []flint.FormSection{
+                Sections: []resource.FormSection{
                     {Key: "meta", Title: "Метаданные", Fields: []string{"meta_title", "meta_description"}},
                 },
             },
@@ -87,6 +87,16 @@ flint.Inline("note", "Заметка менеджера", "internal_note")
   `<SectionEditor>` в React/Vue.
 
 ## Пошаговый мастер создания (`Wizard`)
+
+### Полностраничная карточка просмотра (`flint.ModeFullPage`)
+
+Укажите `Presentation: resource.Presentation{View: flint.ModeFullPage}` на
+ресурсе, чтобы открывать запись на отдельной странице `Flint/Resources/Show`
+(`GET /{key}/{id}/view`) вместо дровера или модалки. Ссылка возврата в
+`PageHeader` сохраняет фильтры списка (`KeepQuery`). На странице доступны
+вкладки, секции `ColSpan`, кастомные `DisplayComponent`, `RelationManagers`,
+`Gallery` и `History` (или пользовательский слот
+`flint.resource.<key>.detail`).
 
 Чтобы превратить вкладки `CreateLayout` в пошаговый мастер с финальным экраном
 проверки перед созданием записи, включите `Wizard` на ресурсе:

@@ -12,7 +12,7 @@ Flint позволяет безопасно подключать AI-агенто
   проекций, предложений изменений (`mcp.Proposal`), разрешений и метаданных
   разработчика (`mcp.DeveloperModule`).
 - **`github.com/assurrussa/flint/integrations/mcp`** (опциональный адаптер
-  `v0.1.0-rc.3`) — готовые серверы для локального `stdio` (`flint:mcp`) и удалённого
+  `v0.1.0-rc.4`) — готовые серверы для локального `stdio` (`flint:mcp`) и удалённого
   HTTPS с OAuth 2.1 (`Remote`).
 
 ## Локальный `stdio` MCP (`flint:mcp`)
@@ -73,4 +73,4 @@ go run . flint:mcp
 без доступа к производственным данным в БД.
 
 Подробные примеры настройки — в [MCP (EN)](../mcp.md),
-[Remote MCP (EN)](../remote-mcp.md) и [Developer MCP (EN)](../developer-mcp.md).
+[Remote MCP (EN)](../mcp.md) и [Developer MCP (EN)](../mcp.md).

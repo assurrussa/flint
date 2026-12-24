@@ -47,7 +47,7 @@ func checkImportTargets(ctx context.Context, prefix string, targets []importTarg
 		}
 		if problem != "" {
 			check.Status = statusFail
-			check.Message += fmt.Sprintf(" requires flint.ImportMigrations(%q) on the resource writer. Check %s", prefix, problem)
+			check.Message += fmt.Sprintf(" requires operations.ImportMigrations(%q) on the resource writer. Check %s", prefix, problem)
 		}
 		checks = append(checks, check)
 	}

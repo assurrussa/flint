@@ -83,7 +83,7 @@ func TestInstallCommandScaffoldsPanelAndOptionalUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(indGo), "flint.IndependentAuth") || !strings.Contains(outInd, ".NewPanel().Run(options)") {
+	if !strings.Contains(string(indGo), "adminauth.Module") || !strings.Contains(outInd, ".NewPanel().Run(options)") {
 		t.Fatalf("unexpected independent install output:\n%s\n%s", outInd, indGo)
 	}
 }

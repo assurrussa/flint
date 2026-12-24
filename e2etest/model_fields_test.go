@@ -20,6 +20,7 @@ import (
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/mcp"
+	"github.com/assurrussa/flint/monitor"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -49,7 +50,7 @@ func TestModelFieldsRegistrationFailure(t *testing.T) {
 	cfg.ClientFS = nil
 	assertStartupError(t, flint.New(cfg, flint.CRUD(diagnosticInvoice("invoices", "previous_subject"))),
 		`resource invoices: field "title": column "previous_subject" is not mapped by the Laravel model`)
-	assertStartupError(t, flint.New(cfg, flint.ModelFields(nil)), "require an explicit resource policy")
+	assertStartupError(t, flint.New(cfg, monitor.ModelFields(nil)), "require an explicit resource policy")
 }
 
 func TestModelFieldsDoctorAndPanel(t *testing.T) {
@@ -60,7 +61,7 @@ func TestModelFieldsDoctorAndPanel(t *testing.T) {
 	var granted atomic.Bool
 	panel := flint.New(cfg, flint.Dashboard(),
 		flint.CRUD(diagnosticInvoice("invoices", "subject"), diagnosticInvoice("internal-bills", "subject")),
-		flint.ModelFields(func(_ *web.Request, key string) bool { return key == "invoices" && granted.Load() }))
+		monitor.ModelFields(func(_ *web.Request, key string) bool { return key == "invoices" && granted.Load() }))
 	var reads atomic.Int64
 	client := laraveltest.New(t, laravel.Options{
 		Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver},
@@ -126,7 +127,7 @@ func TestModelFieldsDoNotExpandDeveloperMCP(t *testing.T) {
 	const key = "invoices"
 	access := mcp.DeveloperAccess{Subject: "test", Resources: []string{key}, ClientContract: true}
 	panel := flint.New(cfg, flint.CRUD(diagnosticInvoice(key, "subject")),
-		flint.ModelFields(func(*web.Request, string) bool { return true }),
+		monitor.ModelFields(func(*web.Request, string) bool { return true }),
 		developerModule(&access, key))
 	ctx := developerApp(t, panel)
 	session, err := ext.MCP(panel).OpenDeveloper(ctx, "key")

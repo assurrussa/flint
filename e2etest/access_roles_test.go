@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 )
 
 func TestTypedAccessRoleOperations(t *testing.T) {
@@ -27,9 +28,9 @@ func TestTypedAccessRoleOperations(t *testing.T) {
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			t.Parallel()
-			panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+			panel := flint.New(flint.Config{}, access.Module(access.Config{
 				Headless: true, Permissions: []string{"reports.view"}, VerifyBootstrapTarget: bootstrapStaff("owner"),
-				Policies: &flint.AccessPolicies{Admission: allowRoleTestStaff},
+				Policies: &access.Policies{Admission: allowRoleTestStaff},
 			}))
 			options := appearanceAppOptions(t, panel, "typed_roles_")
 			if fixture.env != "" {
@@ -63,28 +64,28 @@ func testTypedAccessRoles(t *testing.T, panel *flint.Panel, app *laraveltest.Cli
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen, err := panel.Access().Change(owner, flint.AccessChange{
-		ExpectedGeneration: catalogue.Generation, Operation: flint.AccessAddMember, Principal: member,
+	gen, err := panel.Access().Change(owner, access.Change{
+		ExpectedGeneration: catalogue.Generation, Operation: access.AddMember, Principal: member,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	role := flint.AccessRole{ID: "reader", Name: "Reader", Permissions: []string{"reports.view"}}
-	assignment := flint.AccessAssignment{Principal: member, RoleID: role.ID, Scope: flint.ScopeRef{Kind: "store", ID: "42"}}
-	if _, err := panel.Access().CreateRole(operator, gen, role); !errors.Is(err, flint.ErrAccessDenied) {
+	role := access.Role{ID: "reader", Name: "Reader", Permissions: []string{"reports.view"}}
+	assignment := access.Assignment{Principal: member, RoleID: role.ID, Scope: access.ScopeRef{Kind: "store", ID: "42"}}
+	if _, err := panel.Access().CreateRole(operator, gen, role); !errors.Is(err, access.ErrDenied) {
 		t.Fatalf("create by non-manager: %v", err)
 	}
 	created, err := panel.Access().CreateRole(owner, gen, role)
 	if err != nil || created != gen+1 {
 		t.Fatalf("create = %d, %v", created, err)
 	}
-	if _, err := panel.Access().CreateRole(owner, created, role); !errors.Is(err, flint.ErrAccessRoleExists) {
+	if _, err := panel.Access().CreateRole(owner, created, role); !errors.Is(err, access.ErrRoleExists) {
 		t.Fatalf("duplicate create: %v", err)
 	}
-	if _, err := panel.Access().AssignRole(operator, created, assignment); !errors.Is(err, flint.ErrAccessDenied) {
+	if _, err := panel.Access().AssignRole(operator, created, assignment); !errors.Is(err, access.ErrDenied) {
 		t.Fatalf("assign by non-manager: %v", err)
 	}
-	if _, err := panel.Access().AssignRole(owner, gen, assignment); !errors.Is(err, flint.ErrAccessConflict) {
+	if _, err := panel.Access().AssignRole(owner, gen, assignment); !errors.Is(err, access.ErrConflict) {
 		t.Fatalf("assign from stale generation: %v", err)
 	}
 	assigned, err := panel.Access().AssignRole(owner, created, assignment)
@@ -99,13 +100,13 @@ func testTypedAccessRoles(t *testing.T, panel *flint.Panel, app *laraveltest.Cli
 	if err := panel.Access().Check(operator, "reports.view", assignment.Scope); err != nil {
 		t.Fatalf("assigned store denied: %v", err)
 	}
-	if err := panel.Access().Check(operator, "reports.view", flint.ScopeRef{Kind: "store", ID: "43"}); err == nil {
+	if err := panel.Access().Check(operator, "reports.view", access.ScopeRef{Kind: "store", ID: "43"}); err == nil {
 		t.Fatal("role granted access to another store")
 	}
 }
 
 func allowRoleTestStaff(
-	_ context.Context, request flint.AdmissionRequest, _ flint.SnapshotView,
-) (flint.AdmissionDecision, error) {
-	return flint.AdmissionDecision{Allowed: request.Principal.Namespace == "staff"}, nil
+	_ context.Context, request access.AdmissionRequest, _ access.SnapshotView,
+) (access.AdmissionDecision, error) {
+	return access.AdmissionDecision{Allowed: request.Principal.Namespace == "staff"}, nil
 }

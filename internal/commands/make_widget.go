@@ -42,7 +42,6 @@ var (
 import (
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/dashboard"{{if .Host}}
 	"github.com/assurrussa/flint/resource"{{end}}
 )
@@ -55,7 +54,7 @@ type {{.DataStruct}} struct {
 }
 
 // {{.FuncName}} declares the {{.Title}} custom dashboard widget.
-func {{.FuncName}}({{if .Host}}authorize func(*web.Request) error{{end}}) flint.DashboardWidget {
+func {{.FuncName}}({{if .Host}}authorize func(*web.Request) error{{end}}) dashboard.Widget {
 {{if .Host}}	if authorize == nil {
 		authorize = func(*web.Request) error { return resource.ErrForbidden }
 	}

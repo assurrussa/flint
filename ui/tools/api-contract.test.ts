@@ -282,3 +282,16 @@ test('reference rejects mixed channels even without a selected SDK version', () 
   pair[1].bundle.sdkVersion = '1.0.0'
   assert.throws(() => referenceVersion(pair), /Mismatched SDK version for vue/)
 })
+
+test('React and Vue SDK entry points export RowActions and RowActionsProps', () => {
+  for (const rel of [
+    'src/react/index.tsx',
+    'src/react/ui.ts',
+    'src/vue/index.ts',
+    'src/vue/ui.ts',
+  ]) {
+    const content = readFileSync(join(ui, rel), 'utf8')
+    assert.match(content, /\bRowActions\b/, `${rel} must export RowActions`)
+    assert.match(content, /\bRowActionsProps\b/, `${rel} must export RowActionsProps`)
+  }
+})
