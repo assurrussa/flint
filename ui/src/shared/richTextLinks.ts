@@ -34,11 +34,17 @@ export interface RichTextInlineRun {
   hardBreak?: boolean
 }
 
+export interface RichTextTableCell {
+  header: boolean
+  runs: RichTextInlineRun[]
+}
+
 export interface RichTextDisplayBlock {
-  type: 'paragraph' | 'heading' | 'blockquote' | 'codeBlock' | 'listItem'
+  type: 'paragraph' | 'heading' | 'blockquote' | 'codeBlock' | 'listItem' | 'table'
   level?: number
   ordered?: boolean
   runs: RichTextInlineRun[]
+  rows?: RichTextTableCell[][]
 }
 
 interface RawRichTextNode {
@@ -106,6 +112,27 @@ function pushDisplayBlocks(node: RawRichTextNode, out: RichTextDisplayBlock[], o
         }
       }
       break
+    case 'table': {
+      const rows: RichTextTableCell[][] = []
+      for (const row of node.content ?? []) {
+        if (row.type !== 'tableRow') continue
+        const cells: RichTextTableCell[] = []
+        for (const cell of row.content ?? []) {
+          if (cell.type !== 'tableHeader' && cell.type !== 'tableCell') continue
+          const runs: RichTextInlineRun[] = []
+          for (const child of cell.content ?? []) {
+            if (child.type === 'paragraph') {
+              if (runs.length) runs.push({ text: '', hardBreak: true })
+              runs.push(...collectInlineRuns(child.content, true))
+            }
+          }
+          cells.push({ header: cell.type === 'tableHeader', runs })
+        }
+        if (cells.length) rows.push(cells)
+      }
+      if (rows.length) out.push({ type: 'table', runs: [], rows })
+      break
+    }
     default:
       if (ordered) return
   }

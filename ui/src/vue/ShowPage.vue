@@ -11,7 +11,7 @@ import { recordTitle } from '../shared/presentation.ts'
 import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import {
   loadRecordAttachments, loadRecordFileSizes, recordAttachmentsURL,
-  recordDetailProps, recordDetailSlot, type RecordAttachments,
+  recordDetailProps, recordDetailSlot, showBreadcrumbs, type RecordAttachments,
 } from '../shared/recordDetail.ts'
 import { recordLanguagesView } from '../shared/recordLanguages.ts'
 import ActionButtons from './ActionButtons.vue'
@@ -62,7 +62,9 @@ const listCtx = computed<ListProps>(() => ({
   pageSize: 1,
   total: 1,
 }))
-const actions = createListActions(router)
+const actions = createListActions(router, {
+  onDeleted: location => router.visit(props.backUrl || location),
+})
 const state = shallowRef(actions.getState())
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const blocked = computed(() => state.value.busy || state.value.needsRefresh)
@@ -107,7 +109,8 @@ function refreshRecord() {
 </script>
 
 <template>
-  <Shell v-bind="pageShell(props)" :title="heading" :active="resource.url">
+  <Shell v-bind="pageShell(props)" :breadcrumbs="showBreadcrumbs(props.breadcrumbs, resource.url, backUrl, heading)"
+         :title="heading" :active="resource.url">
     <PageHeader :title="heading" :hint="`${title} #${record.id}`" :back="{ url: backUrl, label: t('Back to list') }">
       <ActionButtons :controls="recordActionControls(catalog, record, locale.language)" :blocked="blocked" @start="startAction" />
       <Link v-if="record.editUrl" :href="record.editUrl + formSuffix" class="flint-button">

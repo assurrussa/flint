@@ -560,7 +560,7 @@ Inertia props of an application screen registered with flint.Page.
 
 ### RecordDetailProps
 
-`interface RecordDetailProps { id: string; values: Readonly<Record<string, FieldValue>>; }` · [type source](../../ui/src/shared/recordDetail.ts#L39)
+`interface RecordDetailProps { id: string; values: Readonly<Record<string, FieldValue>>; }` · [type source](../../ui/src/shared/recordDetail.ts#L49)
 
 Only the row's readable values reach a host detail component.
 

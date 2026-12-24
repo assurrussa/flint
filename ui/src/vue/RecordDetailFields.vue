@@ -1,15 +1,30 @@
 <script setup lang="ts">
-import { computed, type Component } from 'vue'
+import { computed, h, type Component, type VNodeChild } from 'vue'
 import registeredFields from 'virtual:flint-fields'
 
 import GridImage from '../datagrid/vue/GridImage.vue'
 import type { Field, ListRecord, Resource } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { recordFieldHref, recordFilePreviewURL, recordFileSize, recordMediaSource } from '../shared/recordDetail.ts'
-import { parseRichTextBlocks } from '../shared/richTextLinks.ts'
+import { parseRichTextBlocks, type RichTextInlineRun } from '../shared/richTextLinks.ts'
 import { useLocale } from './locale.ts'
 import RecordValue from './RecordValue.vue'
 import Tooltip from './Tooltip.vue'
+
+function RichTextRuns(props: { runs: RichTextInlineRun[] }): VNodeChild {
+  return props.runs.map((run, idx) => {
+    if (run.hardBreak) return h('br', { key: idx })
+    let node: VNodeChild = run.text
+    if (run.italic) node = h('em', null, node)
+    if (run.bold) node = h('strong', null, node)
+    if (run.href) {
+      const external = run.href.toLowerCase().startsWith('https://')
+      node = h('a', { href: run.href, rel: 'noopener noreferrer', target: external ? '_blank' : undefined }, node)
+    }
+    return h('span', { key: idx }, node)
+  })
+}
+RichTextRuns.props = ['runs']
 
 const props = defineProps<{
   resource: Resource
@@ -73,33 +88,23 @@ const items = computed(() => props.fields.map(field => {
         <div v-else-if="item.richTextBlocks" class="flint-richtext-detail">
           <template v-for="(block, bi) in item.richTextBlocks" :key="bi">
             <pre v-if="block.type === 'codeBlock'"><code>{{ block.runs.map(r => r.text).join('') }}</code></pre>
-            <blockquote v-else-if="block.type === 'blockquote'"><p>
-              <span v-for="(run, ri) in block.runs" :key="ri">
-                <br v-if="run.hardBreak" />
-                <a v-else-if="run.href" :href="run.href" rel="noopener noreferrer" :target="run.href.toLowerCase().startsWith('https://') ? '_blank' : undefined">{{ run.text }}</a>
-                <strong v-else-if="run.bold">{{ run.text }}</strong>
-                <em v-else-if="run.italic">{{ run.text }}</em>
-                <template v-else>{{ run.text }}</template>
-              </span>
-            </p></blockquote>
-            <component :is="'h' + (block.level ?? 2)" v-else-if="block.type === 'heading'">
-              <span v-for="(run, ri) in block.runs" :key="ri">
-                <br v-if="run.hardBreak" />
-                <a v-else-if="run.href" :href="run.href" rel="noopener noreferrer" :target="run.href.toLowerCase().startsWith('https://') ? '_blank' : undefined">{{ run.text }}</a>
-                <strong v-else-if="run.bold">{{ run.text }}</strong>
-                <em v-else-if="run.italic">{{ run.text }}</em>
-                <template v-else>{{ run.text }}</template>
-              </span>
-            </component>
+            <blockquote v-else-if="block.type === 'blockquote'"><p><RichTextRuns :runs="block.runs" /></p></blockquote>
+            <component :is="'h' + (block.level ?? 2)" v-else-if="block.type === 'heading'"><RichTextRuns :runs="block.runs" /></component>
+            <table v-else-if="block.type === 'table' && block.rows?.length">
+              <thead v-if="block.rows[0].every(cell => cell.header)">
+                <tr>
+                  <th v-for="(cell, ci) in block.rows[0]" :key="ci"><RichTextRuns :runs="cell.runs" /></th>
+                </tr>
+              </thead>
+              <tbody v-if="(block.rows[0].every(cell => cell.header) ? block.rows.slice(1) : block.rows).length">
+                <tr v-for="(row, ri) in (block.rows[0].every(cell => cell.header) ? block.rows.slice(1) : block.rows)" :key="ri">
+                  <component :is="cell.header ? 'th' : 'td'" v-for="(cell, ci) in row" :key="ci"><RichTextRuns :runs="cell.runs" /></component>
+                </tr>
+              </tbody>
+            </table>
             <p v-else>
               <template v-if="block.type === 'listItem'">{{ block.ordered ? '• ' : '– ' }}</template>
-              <span v-for="(run, ri) in block.runs" :key="ri">
-                <br v-if="run.hardBreak" />
-                <a v-else-if="run.href" :href="run.href" rel="noopener noreferrer" :target="run.href.toLowerCase().startsWith('https://') ? '_blank' : undefined">{{ run.text }}</a>
-                <strong v-else-if="run.bold">{{ run.text }}</strong>
-                <em v-else-if="run.italic">{{ run.text }}</em>
-                <template v-else>{{ run.text }}</template>
-              </span>
+              <RichTextRuns :runs="block.runs" />
             </p>
           </template>
         </div>

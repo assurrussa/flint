@@ -10,7 +10,7 @@ import { recordTitle } from '../shared/presentation.ts'
 import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import {
   loadRecordAttachments, loadRecordFileSizes, recordAttachmentsURL,
-  recordDetailProps, recordDetailSlot, type RecordAttachments, type RecordDetailProps,
+  recordDetailProps, recordDetailSlot, showBreadcrumbs, type RecordAttachments, type RecordDetailProps,
 } from '../shared/recordDetail.ts'
 import { recordLanguagesView } from '../shared/recordLanguages.ts'
 import { DetailLayout } from './DetailLayout.tsx'
@@ -56,7 +56,9 @@ export function ShowPage(props: ShowPageProps) {
     pageSize: 1,
     total: 1,
   }), [props, record])
-  const [actions] = useState(() => createListActions(router))
+  const [actions] = useState(() => createListActions(router, {
+    onDeleted: location => router.visit(backUrl || location),
+  }))
   const { busy, error, message, needsRefresh, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
   const blocked = busy || needsRefresh
   const catalog = useMemo(() => actionCatalog(listCtx), [props.recordActions, record])
@@ -113,7 +115,8 @@ export function ShowPage(props: ShowPageProps) {
   const refreshRecord = () => { void router.reload({ preserveState: true, preserveScroll: true } as never) }
 
   return (
-    <Shell {...pageShell(props)} title={heading} active={resource.url}>
+    <Shell {...pageShell(props)} breadcrumbs={showBreadcrumbs(props.breadcrumbs, resource.url, backUrl, heading)}
+      title={heading} active={resource.url}>
       <PageHeader title={heading} hint={`${title} #${record.id}`} back={{ url: backUrl, label: t('Back to list') }}>
         {actionButtons(recordActionControls(catalog, record, language))}
         {record.editUrl && (
