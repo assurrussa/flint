@@ -106,7 +106,10 @@ function pushDisplayBlocks(node: RawRichTextNode, out: RichTextDisplayBlock[], o
         if (item.type === 'listItem') {
           const runs: RichTextInlineRun[] = []
           for (const child of item.content ?? []) {
-            if (child.type === 'paragraph') runs.push(...collectInlineRuns(child.content, true))
+            if (child.type === 'paragraph') {
+              if (runs.length) runs.push({ text: '', hardBreak: true })
+              runs.push(...collectInlineRuns(child.content, true))
+            }
           }
           out.push({ type: 'listItem', ordered: node.type === 'orderedList', runs })
         }

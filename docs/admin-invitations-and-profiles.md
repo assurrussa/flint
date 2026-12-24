@@ -208,14 +208,14 @@ profile.StaffModule(profile.StaffOptions{
 
 Both personal `profile.Editor` (under host login or `IndependentAuth`) and delegated `profile.StaffModule` share the typed profile schema:
 
-- **Field kinds (`flint.ProfileFieldKind`)**:
-  - `flint.ProfileText` (default when `Kind` is empty)
-  - `flint.ProfileTextarea` (`Rows` optional)
-  - `flint.ProfileSelect` (validated server-side against declared `Options []flint.ProfileOption`)
-  - `flint.ProfileBoolean` (`bool`)
-  - `flint.ProfileDate` (`go.laravel.com/date.Date`, wire format `YYYY-MM-DD`)
+- **Field kinds (`profile.FieldKind`)**:
+  - `profile.Text` (default when `Kind` is empty)
+  - `profile.Textarea` (`Rows` optional)
+  - `profile.Select` (validated server-side against declared `Options []profile.Option`)
+  - `profile.Boolean` (`bool`)
+  - `profile.Date` (`go.laravel.com/date.Date`, wire format `YYYY-MM-DD`)
 - **Sections (`profile.Section`)**: declare either flat `Fields` or grouped `Sections` (never both). Duplicate keys and reserved credential keys are rejected across all sections at startup.
-- **Exact patch semantics (`flint.ProfileValues`)**:
+- **Exact patch semantics (`profile.Values`)**:
   - `PATCH /settings/profile` (personal profile) and `PATCH <path>/{id}` (delegated staff profiles) preserve exact JSON patch semantics: omitted keys stay absent (`values.Has(k) == false`), JSON `null` clears (`values.IsNull(k) == true`), `false` stays `bool(false)`, and `""` stays empty `string`.
   - Native `POST /settings/profile` (`application/x-www-form-urlencoded`) remains supported for personal profiles alongside JSON `PATCH /settings/profile`.
 - **Shared SDK v2 `<ProfileForm>`**: React and Vue both export `ProfileForm` from `@assurrussa/flint-react` / `@assurrussa/flint-vue` and `createProfileForm` (plus `diffProfileValues`, `formatProfileValue`, `groupProfileFields`) from `@assurrussa/flint-react/controllers` / `@assurrussa/flint-vue/controllers`, used by stock `ProfilePage`, `StaffProfilesPage`, and custom `ClientFS` bundles.
@@ -231,11 +231,11 @@ Both personal `profile.Editor` (under host login or `IndependentAuth`) and deleg
    - `List` and `Load` filter returned maps strictly to declared, authorized field keys.
 3. **Per-Request Re-Authorization & CAS**:
    - `PATCH <path>/{id}` re-runs `Authorize(ctx, actor, targetID)` on every save. If the employee moved to another department, the actor lost permission, or `targetID` was swapped to another employee with the same version, the write is rejected (`403`/`404`) and nothing changes.
-   - `Save` enforces optimistic compare-and-swap against `ExpectedVersion` (`flint.ErrStaffVersionConflict` → `409 Conflict` with fresh authorized values).
+   - `Save` enforces optimistic compare-and-swap against `ExpectedVersion` (`profile.ErrStaffVersionConflict` → `409 Conflict` with fresh authorized values).
    - `RolePreview` forces all fields read-only and blocks `PATCH` with `403`.
 4. **PII-Free Auditing & Events**:
    - When `Config.Journal` is configured, successful updates append a `staff_profile.updated` entry containing **only** `Actor`, `RecordID` (`TargetID`), `Revision`, and `Metadata["changed_keys"]` — `Before` and `After` snapshots are never populated.
-   - Successful updates dispatch `flint.StaffProfileUpdated{ModuleID, Actor, TargetID, ChangedKeys}` via `go.laravel.com/event` with zero personal field values.
+   - Successful updates dispatch `profile.StaffUpdated{ModuleID, Actor, TargetID, ChangedKeys}` via `go.laravel.com/event` with zero personal field values.
 
 
 ## Confirm an application action by email
@@ -249,7 +249,7 @@ single-use confirmation.
 
 Pass `authmail.Laravel("resend")`, `authmail.Laravel("ses")`,
 `authmail.FromConfig(smtpTransport)`, `authmail.Transport(from, smtpTransport)` or your own
-`flint.AuthMailSender` as `authmail.OTPConfig.Sender`. Logging transports are rejected. The [Laravel mail
+`authmail.Sender` as `authmail.OTPConfig.Sender`. Logging transports are rejected. The [Laravel mail
 settings](admin-auth.md#configure-mail-and-server-services) apply to both the panel and host. You can
 share a sender and keep separate outboxes. See the [combined example](../e2etest/auth_mail_laravel_test.go)
 for a host confirmation and administrator email MFA in one application.

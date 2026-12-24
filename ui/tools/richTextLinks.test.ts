@@ -113,3 +113,32 @@ test('parseRichTextBlocks parses tables and preserves nested bold, italic, and s
   assert.equal(linked.href, 'https://example.com/flint')
   assert.equal(blocks[0].rows[1][1].runs[0].href, undefined)
 })
+
+test('parseRichTextBlocks separates multiple paragraphs inside a listItem with hardBreak', () => {
+  const raw = JSON.stringify({
+    type: 'doc',
+    content: [
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: 'First line' }] },
+              { type: 'paragraph', content: [{ type: 'text', text: 'Second line' }] },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const blocks = parseRichTextBlocks(raw)
+  assert.ok(blocks)
+  assert.equal(blocks.length, 1)
+  assert.equal(blocks[0].type, 'listItem')
+  assert.deepEqual(blocks[0].runs, [
+    { text: 'First line' },
+    { text: '', hardBreak: true },
+    { text: 'Second line' },
+  ])
+})

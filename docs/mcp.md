@@ -415,7 +415,7 @@ migrations after enabling the module. Route application logs to stderr
 when launching the command. Only protocol messages may go to stdout.
 
 For tenant-specific data, set `flintmcp.Config{Scope: scope}` with a
-`flint.OperationScope`. At issuance, `Current` returns the trusted nonempty
+`operations.Scope`. At issuance, `Current` returns the trusted nonempty
 partition for the authenticated principal. On every call, `Restore` must
 verify membership and derive a child of the supplied context with the same
 identity, cancellation and deadline. Flint compares `Current` with the stored

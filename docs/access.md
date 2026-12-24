@@ -399,8 +399,8 @@ The outage test uses a switchable access source and a real independent browser s
 ## Observe administrator trash and restore
 
 Register typed handlers in the host's Laravel `Options.Listeners`, for example
-`laravel.Listen(func(ctx context.Context, e flint.AdministratorTrashed) error { ... })`
-and a separate handler for `flint.AdministratorRestored`. Both events carry
+`laravel.Listen(func(ctx context.Context, e access.AdministratorTrashed) error { ... })`
+and a separate handler for `access.AdministratorRestored`. Both events carry
 only the local `AdministratorID` and `ActorID`. Flint dispatches them after
 the built-in directory commits a successful state change, never for a denied
 or stale request. This is separate from Laravel model observers and does not

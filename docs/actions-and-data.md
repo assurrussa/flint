@@ -819,7 +819,7 @@ stores the report and internal record IDs for reauthorization. Each successful
 new import removes up to 100 expired receipts.
 
 An expired or mismatched confirmation, changed record or seller lookup,
-or a concurrent uniqueness conflict can return `flint.ErrImportStale`
+or a concurrent uniqueness conflict can return `operations.ErrImportStale`
 (HTTP 409). Preview again and review the current result before confirming.
 Flint never silently changes a planned creation into an update.
 
@@ -843,8 +843,8 @@ Flint never silently changes a planned creation into an update.
   journal event. An apply error can include a report with zero writes,
   statuses `conflict`, `invalid` or `not_applied` and up to 100 errors.
   When errors are present, `errorCount` counts all of them.
-- An invalid file or mapping (`flint.ErrInvalidImport`, HTTP 422) or a
-  limit violation (`flint.ErrImportLimit`, HTTP 413) discards partial
+- An invalid file or mapping (`operations.ErrInvalidImport`, HTTP 422) or a
+  limit violation (`operations.ErrImportLimit`, HTTP 413) discards partial
   results. Handle `flint.ErrOperationUnavailable` for an unregistered
   operation and `resource.ErrForbidden` for denied access.
 
@@ -979,8 +979,8 @@ Omit `RecordIDs` to export all matches. Omit `Fields` for all declared
 columns. Each slice can be set independently. Use unique canonical string IDs
 and public field keys. Explicit empty slices, duplicates and invalid values
 return `resource.ErrInvalidQuery`. Exceeding the selection cap returns
-`flint.ErrExportLimit`. An explicit selection with no accessible matches
-returns `flint.ErrExportSelectionEmpty`.
+`operations.ErrExportLimit`. An explicit selection with no accessible matches
+returns `operations.ErrExportSelectionEmpty`.
 
 The file provides `Name`, `ContentType`, `Size` in bytes, `Rows` excluding
 the header and `Skipped` for unavailable selections. A missing ID, a row
@@ -990,9 +990,9 @@ permission, a policy failure or a row outside the exact scope returned by
 the SQL adapter rejects the entire download.
 
 Handle `flint.ErrOperationUnavailable`, `resource.ErrForbidden`,
-`resource.ErrInvalidQuery` and `flint.ErrExportLimit` according to your
+`resource.ErrInvalidQuery` and `operations.ErrExportLimit` according to your
 transport. With a journal, call outside an existing transaction to avoid
-`flint.ErrExportTransaction`. A caller must not be able to roll back the
+`operations.ErrExportTransaction`. A caller must not be able to roll back the
 event after gaining access to the bytes.
 
 ### Browser requests
@@ -1054,7 +1054,7 @@ all changes together. Both operations run synchronously.
 A standalone DataGrid does not register a Flint resource. Its host can call
 `Panel.Records().ExportRows(ctx, source, format)` from its own authenticated route. No
 routes, navigation entries, grid controls, or CRUD permissions are installed.
-The server-controlled `flint.StandaloneExport` declares a stable audit and
+The server-controlled `operations.StandaloneExport` declares a stable audit and
 filename key, ordered headers, permitted CSV/XLSX formats, and explicit
 `Authorize` and `Rows` callbacks.
 
@@ -1292,7 +1292,7 @@ require the application pool.
 
 When a resource's audit trail already lives in an external service, an archive,
 or a host-managed store, attach a read-only
-`flint.HistorySource` without configuring `Config.Journal`:
+`history.Source` without configuring `Config.Journal`:
 
 ```go
 options.History = history.For[Invoice]().
@@ -1310,7 +1310,7 @@ options.History = history.For[Invoice]().
   `Masked` keys, drops events whose `Scope` does not match the current record
   scope, caps pages at 50 events, caps snapshots at 64 KiB per event, and
   validates opaque UTF-8 string cursors (max 256 bytes).
-- **Optional comparison and restore**: implement `flint.HistoryVersionFinder`
+- **Optional comparison and restore**: implement `history.VersionFinder`
   to enable version comparison (`CompareURL` is omitted otherwise). Combining
   `AllowRestore()` with `ExternalSource` requires `HistoryVersionFinder`,
   `AuthorizeRestore`, a `RevisionColumn`, and `ExternalHistoryEntry.CompleteSnapshot == true`;
@@ -1334,7 +1334,7 @@ nulls. A missing field in a partial snapshot does not mean it was cleared.
 Masking in either snapshot excludes that field or collection from comparison.
 
 `History().PreviewRestore` returns eligible differences and the current revision.
-`History().Restore` takes a `flint.RestoreVersionCommand` with the source
+`History().Restore` takes a `history.RestoreCommand` with the source
 event ID in `Version`, the preview's `Revision` and selected `Fields`. The
 server resolves values again, verifies the source under the row lock, and
 uses the normal update operation. A stale preview returns a conflict. Refresh

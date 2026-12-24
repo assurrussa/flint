@@ -23,7 +23,7 @@ Activity displays events in their supplied order.
 
 ### AvgModel
 
-`func AvgModel[T any](s MetricSpec, valueCol string, timeCol string, period Period, format func(float64) string, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L225)
+`func AvgModel[T any](s MetricSpec, valueCol string, timeCol string, period Period, format func(float64) string, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L227)
 
 AvgModel averages valueCol on rows of T matching scope within period's current window and computes the delta badge against the preceding equal-length window.
 
@@ -35,7 +35,7 @@ Chart displays numeric points in their supplied order.
 
 ### CountModel
 
-`func CountModel[T any](s MetricSpec, timeCol string, period Period, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L148)
+`func CountModel[T any](s MetricSpec, timeCol string, period Period, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L150)
 
 CountModel counts rows of T matching scope within period's current window and computes the delta badge against the preceding equal-length window. Scope is required to keep viewer/tenant authorization explicit.
 
@@ -53,7 +53,7 @@ Custom starts a custom widget rendered by componentID from the client slot regis
 
 ### CustomPeriod
 
-`func CustomPeriod(from time.Time, to time.Time) Period` · [Source](../../dashboard/metrics.go#L49)
+`func CustomPeriod(from time.Time, to time.Time) Period` · [Source](../../dashboard/metrics.go#L50)
 
 CustomPeriod compares &#91;from, to) against the immediately preceding window of equal duration.
 
@@ -77,37 +77,37 @@ Labels supplies translations of a shortcut's label.
 
 ### Last30Days
 
-`func Last30Days() Period` · [Source](../../dashboard/metrics.go#L40)
+`func Last30Days() Period` · [Source](../../dashboard/metrics.go#L41)
 
 Last30Days returns a rolling 30-day window compared to the preceding 30 days.
 
 ### Last7Days
 
-`func Last7Days() Period` · [Source](../../dashboard/metrics.go#L37)
+`func Last7Days() Period` · [Source](../../dashboard/metrics.go#L38)
 
 Last7Days returns a rolling 7-day window compared to the preceding 7 days.
 
 ### Last90Days
 
-`func Last90Days() Period` · [Source](../../dashboard/metrics.go#L43)
+`func Last90Days() Period` · [Source](../../dashboard/metrics.go#L44)
 
 Last90Days returns a rolling 90-day window compared to the preceding 90 days.
 
 ### LastNDays
 
-`func LastNDays(n int) TrendBuckets` · [Source](../../dashboard/metrics.go#L288)
+`func LastNDays(n int) TrendBuckets` · [Source](../../dashboard/metrics.go#L290)
 
 LastNDays builds n daily buckets ending with today.
 
 ### LastNMonths
 
-`func LastNMonths(n int) TrendBuckets` · [Source](../../dashboard/metrics.go#L294)
+`func LastNMonths(n int) TrendBuckets` · [Source](../../dashboard/metrics.go#L296)
 
 LastNMonths builds n monthly buckets ending with the current month.
 
 ### LastNWeeks
 
-`func LastNWeeks(n int) TrendBuckets` · [Source](../../dashboard/metrics.go#L291)
+`func LastNWeeks(n int) TrendBuckets` · [Source](../../dashboard/metrics.go#L293)
 
 LastNWeeks builds n weekly buckets (Monday start) ending with the current week.
 
@@ -137,13 +137,13 @@ Monitor displays status details or numeric readings.
 
 ### SumModel
 
-`func SumModel[T any](s MetricSpec, valueCol string, timeCol string, period Period, format func(float64) string, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L185)
+`func SumModel[T any](s MetricSpec, valueCol string, timeCol string, period Period, format func(float64) string, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L187)
 
 SumModel sums valueCol on rows of T matching scope within period's current window and computes the delta badge against the preceding equal-length window.
 
 ### ThisMonth
 
-`func ThisMonth() Period` · [Source](../../dashboard/metrics.go#L46)
+`func ThisMonth() Period` · [Source](../../dashboard/metrics.go#L47)
 
 ThisMonth returns the current calendar month compared to the previous month.
 
@@ -155,13 +155,13 @@ Tooltip sets plain text help for a shortcut.
 
 ### TrendCount
 
-`func TrendCount[T any](s RowsSpec, seriesName string, timeCol string, buckets TrendBuckets, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L420)
+`func TrendCount[T any](s RowsSpec, seriesName string, timeCol string, buckets TrendBuckets, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L428)
 
 TrendCount groups scoped rows of T into zero-filled day/week/month count buckets compatible across SQLite, PostgreSQL, and MySQL.
 
 ### TrendSum
 
-`func TrendSum[T any](s RowsSpec, seriesName string, valueCol string, timeCol string, buckets TrendBuckets, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L429)
+`func TrendSum[T any](s RowsSpec, seriesName string, valueCol string, timeCol string, buckets TrendBuckets, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L437)
 
 TrendSum groups scoped rows of T into zero-filled day/week/month sum buckets compatible across SQLite, PostgreSQL, and MySQL.
 
@@ -256,14 +256,14 @@ MetricSpec declares a single display value.
 
 ### Period
 
-`type Period struct` · [Source](../../dashboard/metrics.go#L21)
+`type Period struct` · [Source](../../dashboard/metrics.go#L22)
 
 Period defines a current time window and its equal-length previous window for declarative dashboard metric comparisons.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`In`](../../dashboard/metrics.go#L54) | `In(loc *time.Location) Period` In sets the timezone used to compute period boundaries (defaults to time.UTC). |
-| [`WithNow`](../../dashboard/metrics.go#L60) | `WithNow(now func() time.Time) Period` WithNow overrides the clock source for deterministic tests. |
+| [`In`](../../dashboard/metrics.go#L55) | `In(loc *time.Location) Period` In sets the timezone used to compute period boundaries (defaults to time.UTC). |
+| [`WithNow`](../../dashboard/metrics.go#L61) | `WithNow(now func() time.Time) Period` WithNow overrides the clock source for deterministic tests. |
 
 ### RowsSpec
 
@@ -286,23 +286,23 @@ RowsSpec declares a widget populated with labeled rows.
 
 ### TrendBuckets
 
-`type TrendBuckets struct` · [Source](../../dashboard/metrics.go#L280)
+`type TrendBuckets struct` · [Source](../../dashboard/metrics.go#L282)
 
 TrendBuckets configures a zero-filled sequence of time-series buckets.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Interval`](../../dashboard/metrics.go#L281) | `TrendInterval` |
-| [`Count`](../../dashboard/metrics.go#L282) | `int` |
+| [`Interval`](../../dashboard/metrics.go#L283) | `TrendInterval` |
+| [`Count`](../../dashboard/metrics.go#L284) | `int` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`In`](../../dashboard/metrics.go#L297) | `In(loc *time.Location) TrendBuckets` In sets the timezone used to compute bucket boundaries (defaults to time.UTC). |
-| [`WithNow`](../../dashboard/metrics.go#L303) | `WithNow(now func() time.Time) TrendBuckets` WithNow overrides the clock source for deterministic tests. |
+| [`In`](../../dashboard/metrics.go#L299) | `In(loc *time.Location) TrendBuckets` In sets the timezone used to compute bucket boundaries (defaults to time.UTC). |
+| [`WithNow`](../../dashboard/metrics.go#L305) | `WithNow(now func() time.Time) TrendBuckets` WithNow overrides the clock source for deterministic tests. |
 
 ### TrendInterval
 
-`type TrendInterval string` · [Source](../../dashboard/metrics.go#L271)
+`type TrendInterval string` · [Source](../../dashboard/metrics.go#L273)
 
 TrendInterval selects the bucket granularity for time-series chart helpers.
 
@@ -415,15 +415,15 @@ WidgetKind selects a built-in or custom widget renderer in both clients.
 
 ### ByDay
 
-`const ByDay TrendInterval = "day"` · [Source](../../dashboard/metrics.go#L274)
+`const ByDay TrendInterval = "day"` · [Source](../../dashboard/metrics.go#L276)
 
 ### ByMonth
 
-`const ByMonth TrendInterval = "month"` · [Source](../../dashboard/metrics.go#L276)
+`const ByMonth TrendInterval = "month"` · [Source](../../dashboard/metrics.go#L278)
 
 ### ByWeek
 
-`const ByWeek TrendInterval = "week"` · [Source](../../dashboard/metrics.go#L275)
+`const ByWeek TrendInterval = "week"` · [Source](../../dashboard/metrics.go#L277)
 
 ### ChartWidget
 

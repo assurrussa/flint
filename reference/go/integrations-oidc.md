@@ -28,7 +28,7 @@ Config identifies a confidential client. MFAAMR is an exact value the issuer doc
 | [`ClientSecret`](../../integrations/oidc/provider.go#L31) | `string` |
 | [`MFAAMR`](../../integrations/oidc/provider.go#L32) | `string` |
 | [`FactorSettingsURL`](../../integrations/oidc/provider.go#L32) | `string` |
-| [`CheckSession`](../../integrations/oidc/provider.go#L35) | `func(context.Context, adminauth.SSOProof) error` CheckSession optionally checks a live host policy on HTTP and realtime requests. Return flint.ErrSSOUnavailable for a temporary outage. |
+| [`CheckSession`](../../integrations/oidc/provider.go#L35) | `func(context.Context, adminauth.SSOProof) error` CheckSession optionally checks a live host policy on HTTP and realtime requests. Return adminauth.ErrSSOUnavailable for a temporary outage. |
 
 ### Provider
 

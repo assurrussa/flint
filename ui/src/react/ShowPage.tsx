@@ -56,8 +56,10 @@ export function ShowPage(props: ShowPageProps) {
     pageSize: 1,
     total: 1,
   }), [props, record])
+  const backUrlRef = useRef(backUrl)
+  backUrlRef.current = backUrl
   const [actions] = useState(() => createListActions(router, {
-    onDeleted: location => router.visit(backUrl || location),
+    onDeleted: location => router.visit(backUrlRef.current || location),
   }))
   const { busy, error, message, needsRefresh, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
   const blocked = busy || needsRefresh

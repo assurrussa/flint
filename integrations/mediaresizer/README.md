@@ -25,7 +25,7 @@ modules := append(flint.StandardModules(), uploads.Module(), catalog.Module())
 panel := flint.New(config, modules...)
 ```
 
-`media.Preset` is from `github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer`. For resumable MP4, start with `uploads.Video()`, then assign a video profile to `Processing`. An automatic profile applies to new eligible uploads. A manual video profile lets the author choose compression in the upload form. If the model can disappear from normal use when its parent is trashed, define the same query predicate in `ModelOptions.MediaScope` so in-flight source reads and promotion respect that lifecycle without requiring a request.
+`media.Preset` is from `github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer`. For resumable MP4, start with `uploads.Video()`, then assign a video profile to `Processing`. An automatic profile applies to new eligible uploads. A manual video profile lets the author choose compression in the upload form. If the model can disappear from normal use when its parent is trashed, define the same query predicate in `Resource.MediaScope` so in-flight source reads and promotion respect that lifecycle without requiring a request.
 
 The resource and the managed processor must share a writer pool.
 Flint admits the file and queues the job inside the resource transaction.

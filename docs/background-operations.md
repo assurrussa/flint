@@ -108,7 +108,7 @@ if err != nil {
 }
 ```
 
-Pass `op.ID` to `Operations().Read`. Use `Operations().List(ctx, flint.OperationQuery{})`
+Pass `op.ID` to `Operations().Read`. Use `Operations().List(ctx, operations.Query{})`
 to read the newest 25 operations and `After: page.Next` for the next page.
 The maximum page size is 100. Call `Operations().MarkRead` to acknowledge a result.
 The states are `queued`, `running`, `ready`, `failed` and `expired`.
@@ -321,7 +321,7 @@ required and limited to 255 UTF-8 bytes. The message may contain up to
 16,384 bytes. Give each event a stable key of at most 255 bytes and a kind
 such as `review.created`. Repeating the same event preserves its original
 read state. Changing the content under the same key returns
-`flint.ErrInboxConflict`.
+`inbox.ErrConflict`.
 
 Flint scopes the delivery key to the principal's namespace, subject and
 optional application partition. The tables store a hash of this identity
@@ -333,7 +333,7 @@ membership, restore that partition for the worker and preserve the Laravel
 application and panel database. Choose stable keys across restarts.
 
 `Inbox().Notify` uses the native [Laravel Go notification channel](https://laravel.com/go/docs/notifications)
-named `flint.NotificationInbox`. On the panel database, pass the transaction
+named `inbox.Inbox`. On the panel database, pass the transaction
 context to deliver atomically with a write. See the
 [moderation handler](../examples/starter/web/testdata/consumer/reviews.go).
 With a [separate resource connection](resource-forms.md#use-a-separate-database-for-ordinary-forms),
@@ -412,7 +412,7 @@ preserves the open list's read boundary. No socket connection is required.
 ### Preferences and My operations
 
 `Inbox().Notify` and `Inbox().Queue` explicitly select the inbox. To let an
-administrator choose the channel, add `flint.NotificationInbox` to the
+administrator choose the channel, add `inbox.Inbox` to the
 event's allowed channels in [notification preferences](background-operations.md).
 In `VerifiedContacts`, obtain `panel.Inbox().Contact(ctx)` for the verified
 recipient and include it under that key. Follow the resolved choice,
@@ -472,7 +472,7 @@ The map keys are **preferences**. `Name` is the registered Laravel channel; `Val
 
 Set `NotificationPreferencesConfig.Headless: true` to keep preference storage and `Panel.Inbox().ResolvePreference` without the built-in routes, settings section, or test button. `Settings()` is not required; combining headless with `TelegramTest` is a configuration error. Migration names and existing choices are unchanged when switching between the two modes.
 
-A host-owned form can call `panel.Inbox().SetPreference(ctx, id, choice)` with the verified **acting account** bound to the panel application context. The host must enforce its own browser authentication and CSRF; never copy a recipient identity from the form. Use `flint.NotificationDefault` to clear an override, `flint.NotificationOff` only for optional events, or an allowed logical channel with a verified contact. Changing a choice does not send a message. Send through Laravel as before.
+A host-owned form can call `panel.Inbox().SetPreference(ctx, id, choice)` with the verified **acting account** bound to the panel application context. The host must enforce its own browser authentication and CSRF; never copy a recipient identity from the form. Use `inbox.Default` to clear an override, `inbox.Off` only for optional events, or an allowed logical channel with a verified contact. Changing a choice does not send a message. Send through Laravel as before.
 
 ### Send an ordinary event
 

@@ -284,7 +284,7 @@ Use a bare `MAIL_FROM_ADDRESS` and supply `RESEND_API_KEY` for Resend.
 A configuration error here stops the worker before it claims a message.
 SES can use the standard AWS credential chain. Restart the application
 with the new configuration after changing sender settings. To supply
-a custom sender, pass a ready `flint.AuthMailSender` directly.
+a custom sender, pass a ready `authmail.Sender` directly.
 
 For NotifyHub, configure `notifyhub.AuthMail` from `github.com/assurrussa/flint/integrations/notifyhub` with a gateway accepting
 `POST /v1/notifications`. Set `NOTIFYHUB_URL` to the gateway origin or its
@@ -471,7 +471,7 @@ func addWorkLogin(accounts flintadminauth.Config, work flintadminauth.SSO) flint
 Use `adminauth.Module(addWorkLogin(accounts, work))` in the same place
 as your existing login module. Keep the other modules and policies.
 For a panel mounted at `/office`, both adapters must implement
-`flint.AdminSSOWithCallback`. Register the exact HTTPS origin of your
+`adminauth.SSOWithCallback`. Register the exact HTTPS origin of your
 application with these callback paths.
 
 | Stable key | Callback path in this example |
@@ -482,7 +482,7 @@ application with these callback paths.
 Keys start with a lowercase ASCII letter and contain up to 48 lowercase
 letters, digits, underscores or hyphens. Labels must be distinct. You can
 change the labels or reorder the list. Keep the key and issuer stable. A
-named adapter implements `flint.AdminSSOWithCallback`, uses its assigned
+named adapter implements `adminauth.SSOWithCallback`, uses its assigned
 callback and returns an unpredictable OAuth state in the redirect. Use a
 separate adapter instance, cookie namespace and storage for each client.
 Do not share migration names between adapters.
@@ -511,7 +511,7 @@ Secure, HttpOnly cookies. Sign-in lasts at most five minutes and ends
 earlier if the ID token expires. Signing out at the issuer alone does
 not signal a local revocation. To enforce earlier withdrawal, supply
 `CheckSession` for HTTP and realtime checks or use an adapter with a live
-session store. Return `flint.ErrSSOUnavailable` for temporary failures.
+session store. Return `adminauth.ErrSSOUnavailable` for temporary failures.
 
 When an adapter reports temporary unavailability, a request that needs
 its proof fails closed. Other providers and password sign-in remain

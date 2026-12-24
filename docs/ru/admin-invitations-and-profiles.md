@@ -57,8 +57,8 @@ editor := &profile.Editor{
 - Секции полей описываются через `profile.SectionFromForm(key, title, form.Text(...), ...)`
   или `[]profile.Section`.
 - Права чтения и редактирования каждого поля задаются отдельно через
-  `flint.StaffFieldGrants`.
-- После успешного сохранения Flint публикует событие `flint.StaffProfileUpdated`.
+  `profile.StaffFieldGrants`.
+- После успешного сохранения Flint публикует событие `profile.StaffUpdated`.
 
 ## Подтверждение операций по email (`flint/otp` и `authmail`)
 

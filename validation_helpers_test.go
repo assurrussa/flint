@@ -140,3 +140,55 @@ func TestValidationHelpersPatchAndDeleteDenied(t *testing.T) {
 		t.Fatalf("unexpected blank DeleteDenied result: %+v", ve)
 	}
 }
+
+type VHMeta struct {
+	City string `json:"city"`
+	Zip  string `json:"zip"`
+}
+
+type vhEmbedAddress struct {
+	VHMeta
+}
+
+type vhCustomer struct {
+	Name    string         `json:"name"`
+	Address vhEmbedAddress `db:",embed" json:"address"`
+}
+
+func (f *vhCustomer) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Name, rule.Required),
+		rule.Field(&f.Address.City, rule.Required),
+		rule.Field(&f.Address.Zip, rule.Required),
+	)
+}
+
+func TestValidationHelpersAnonymousEmbedInsideNamedEmbed(t *testing.T) {
+	t.Parallel()
+
+	check := flint.UpdateCheck[vhCustomer]{
+		Original:  vhCustomer{Name: "Acme"},
+		Candidate: vhCustomer{Name: "Acme", Address: vhEmbedAddress{VHMeta: VHMeta{City: "Paris"}}},
+		Changed:   map[string]bool{"address.city": true},
+		IsPatch:   true,
+	}
+	patchForm := flint.ValidatePatchForm(func(c flint.UpdateCheck[vhCustomer]) (vhCustomer, error) {
+		return c.Candidate, nil
+	})
+	// Only address.city is touched; untouched Name and address.zip must be ignored.
+	if errs, err := patchForm(t.Context(), check); err != nil || len(errs) != 0 {
+		t.Fatalf("expected untouched anonymous embed fields to be ignored, got %v, %+v", err, errs)
+	}
+	// Clearing the touched nested field must trigger validation on address.city (or city).
+	check.Candidate.Address.City = ""
+	errs, err := patchForm(t.Context(), check)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(errs.Messages("address.city")) == 0 && len(errs.Messages("city")) == 0 {
+		t.Fatalf("expected error on touched nested address.city, got %+v", errs)
+	}
+	if len(errs.Messages("name")) != 0 || len(errs.Messages("address.zip")) != 0 {
+		t.Fatalf("unexpected errors on untouched fields: %+v", errs)
+	}
+}

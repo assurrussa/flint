@@ -47,7 +47,7 @@ func (s *store[T]) prepareUpdate(
 			return nil, nil
 		}
 		if !s.HasReactiveForm() {
-			return nil, s.validateUpdateCandidate(ctx, original, changes)
+			return nil, s.validateUpdateCandidate(ctx, original, nil, changes)
 		}
 		fp, err := s.effectiveFieldPolicy(ctx, &original)
 		if err != nil {
@@ -69,7 +69,7 @@ func (s *store[T]) prepareUpdate(
 		if len(changes) == 0 && len(writes) == 0 {
 			return nil, nil
 		}
-		if err := s.validateUpdateCandidate(ctx, draft.Current, changes); err != nil {
+		if err := s.validateUpdateCandidate(ctx, original, &draft.Current, changes); err != nil {
 			return nil, err
 		}
 		if len(writes) == 0 {

@@ -343,7 +343,7 @@ func (h resourceHandler) indexRows(
 		}
 		h.putActionLinks(r, &row, record)
 		h.putHistoryLinks(r, &row, record)
-		if def.Presentation != nil && def.Presentation.View == resource.FullPage {
+		if !record.Trashed && def.Presentation != nil && def.Presentation.View == resource.FullPage {
 			row.ViewURL = h.recordURL(r, record.ID) + "/view"
 		}
 		if record.CanUpdate {
@@ -898,7 +898,7 @@ func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response 
 }
 
 func isTrashTransitionPath(path string) bool {
-	for _, suffix := range []string{"/restore", "/force-delete", "/trash-many", "/restore-many", "/force-delete-many"} {
+	for _, suffix := range []string{"/restore", "/force", "/bulk-trash", "/bulk-restore", "/bulk-force-delete"} {
 		if strings.HasSuffix(path, suffix) {
 			return true
 		}

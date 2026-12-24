@@ -418,7 +418,7 @@ save a width or position.
 | One number or state | `dashboard.Metric` | `Value` with a loader |
 | Active record count | `dashboard.Metric` | `ForResource("products").Count()` with a registered resource |
 | Shortcuts | `dashboard.Actions` | `Items` with authorized destinations |
-| Chart or distribution | `dashboard.Chart` or `dashboard.Distribution` | `Rows` of `flint.WidgetItem` |
+| Chart or distribution | `dashboard.Chart` or `dashboard.Distribution` | `Rows` of `dashboard.WidgetItem` |
 | Recent updates | `dashboard.Activity` or `dashboard.List` | Scoped, bounded rows |
 | Application-specific display | `dashboard.Custom[T]` | A matching client extension and a typed loader |
 

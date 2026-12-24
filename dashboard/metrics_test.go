@@ -8,6 +8,7 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
@@ -189,5 +190,82 @@ func checkModelTrends(
 	if mPts[0].Label != "2026-05" || mPts[0].Value != 0 ||
 		mPts[1].Label != "2026-06" || mPts[1].Value != 750 {
 		t.Fatalf("unexpected monthly buckets: %+v", mPts)
+	}
+}
+
+type metricDatedOrder struct {
+	ID       int64
+	Amount   int64
+	IssuedOn date.Date
+}
+
+func TestDateColumnTrendsAndDeltaRounding(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	t.Parallel()
+
+	dsn := "sqlite:" + filepath.Join(t.TempDir(), "metrics-date.sqlite")
+	app := laraveltest.New(t, laravel.Options{
+		Drivers: []db.Driver{sqlite.Driver},
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": dsn}))
+	ctx := app.Context()
+
+	if err := schema.Create(ctx, "metric_dated_orders", func(table *schema.Blueprint) {
+		table.ID()
+		table.BigInteger("amount")
+		table.Date("issued_on")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []metricDatedOrder{
+		{Amount: 50, IssuedOn: date.Date{Year: 2026, Month: 6, Day: 14}},
+		{Amount: 75, IssuedOn: date.Date{Year: 2026, Month: 6, Day: 15}},
+	} {
+		item := row
+		if err := model.Create(ctx, &item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fixedNow := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	req := web.NewRequest(httptest.NewRequestWithContext(ctx, http.MethodGet, "/admin", nil)).WithContext(ctx)
+	scope := func(_ *web.Request, q *model.Builder[metricDatedOrder]) (*model.Builder[metricDatedOrder], error) {
+		return q, nil
+	}
+	w := dashboard.TrendSum(
+		dashboard.Chart("dated", "Dated"), "Revenue", "amount", "issued_on",
+		dashboard.LastNDays(3).WithNow(func() time.Time { return fixedNow }), scope,
+	)
+	data, err := w.Load(req)
+	if err != nil || data.Chart == nil || len(data.Chart.Series[0].Points) != 3 {
+		t.Fatalf("TrendSum date.Date failed: %v, %+v", err, data.Chart)
+	}
+	pts := data.Chart.Series[0].Points
+	if pts[0].Label != "2026-06-13" || pts[0].Value != 0 ||
+		pts[1].Label != "2026-06-14" || pts[1].Value != 50 ||
+		pts[2].Label != "2026-06-15" || pts[2].Value != 75 {
+		t.Fatalf("unexpected date.Date buckets: %+v", pts)
+	}
+
+	// Verify tiny non-zero delta (+0.001%, current=100001 vs previous=100000) rounds to neutral "0%" instead of "+0.0%".
+	for _, row := range []metricDatedOrder{
+		{Amount: 100000, IssuedOn: date.Date{Year: 2026, Month: 6, Day: 5}},
+		{Amount: 99876, IssuedOn: date.Date{Year: 2026, Month: 6, Day: 12}},
+	} {
+		item := row
+		if err := model.Create(ctx, &item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sumW := dashboard.SumModel(
+		dashboard.Metric("round", "Round"), "amount", "issued_on",
+		dashboard.Last7Days().WithNow(func() time.Time { return fixedNow }), nil, scope,
+	)
+	sumData, err := sumW.Load(req)
+	if err != nil {
+		t.Fatalf("SumModel rounding failed: %v", err)
+	}
+	if sumData.Delta == nil || sumData.Delta.Text != "0%" || sumData.Delta.Tone != "neutral" {
+		t.Fatalf("expected neutral 0%% delta for ~0.01%% change, got %+v", sumData.Delta)
 	}
 }

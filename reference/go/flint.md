@@ -131,7 +131,7 @@ Delete declares a panel DELETE route handled by the application.
 
 ### DeleteDenied
 
-`func DeleteDenied(message string) error` · [Source](../../validation_helpers.go#L197)
+`func DeleteDenied(message string) error` · [Source](../../validation_helpers.go#L202)
 
 DeleteDenied returns a user-facing HTTP 422 validation error for &#91;Resource&#93;.ValidateDelete or Eloquent Deleting(ctx) hooks.
 
@@ -1143,7 +1143,7 @@ ManyRelation configures a many-to-many selector before Build adds it to Relation
 | --- | --- |
 | [`AllowAttach`](../../internal/laravelmodel/many.go#L51) | `AllowAttach(fn func(context.Context, T, R) error) ManyRelation[T, R]` AllowAttach grants a change for a particular candidate parent and selected record. |
 | [`AllowDetach`](../../internal/laravelmodel/many.go#L57) | `AllowDetach(fn func(context.Context, T, R) error) ManyRelation[T, R]` AllowDetach grants removal of a particular existing link. |
-| [`Build`](../../internal/laravelmodel/many.go#L69) | `Build() Relation[T]` Build finalizes a relation for ModelOptions.Relations. Missing grants deny that change. |
+| [`Build`](../../internal/laravelmodel/many.go#L69) | `Build() Relation[T]` Build finalizes a relation for Resource.Relations. Missing grants deny that change. |
 | [`CreateOnEnterUsing`](../../internal/laravelmodel/tags.go#L23) | `CreateOnEnterUsing(service tags.Creator) ManyRelation[T, R]` CreateOnEnterUsing creates a visible, permanent option before parent submission. |
 | [`CreateOnSaveUsing`](../../internal/laravelmodel/tags.go#L17) | `CreateOnSaveUsing(service tags.Creator) ManyRelation[T, R]` CreateOnSaveUsing creates pending labels inside the parent transaction. |
 | [`CreateTemporaryUsing`](../../internal/laravelmodel/tags.go#L29) | `CreateTemporaryUsing(drafts tags.Drafts) ManyRelation[T, R]` CreateTemporaryUsing stages a private option and promotes it on successful save. |
