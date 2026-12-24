@@ -14,7 +14,7 @@ import threading
 from fixture_env import fixture_environment
 from upgrade_client import archive, check_integrity, vite_update
 
-BASE = "5680d481fc03edb352d8ac3210ae69c097b5d62b"
+BASE = "1bbc9a73748b26b38672f77e91d7258e7671546c"
 WEB = Path("examples/starter/web").resolve()
 GO = os.environ.get("GO", "go")
 NPM = os.environ.get("NPM", "npm")
@@ -117,7 +117,6 @@ def recover(work, client):
     # can run when an installed client blocks registration.
     ui = work / "flint-ui" / client
     shutil.copytree(work / "ui/scaffold" / client, ui)
-    shutil.copyfile(work / f"ui/sdk/flint-{client}.tgz", ui / "flint-sdk.tgz")
     run(work / "prepare", "-client", client, cwd=work)
     # Post-decoupling prepare-ui preserves host files and no longer embeds
     # flint-sdk.tgz; stage the candidate SDK archive locally for npm recovery.
@@ -173,8 +172,18 @@ with tempfile.TemporaryDirectory(prefix="flint-clients-") as temp:
             run(GO, "-C", "examples/starter", "build", "-o", work / "starter", ".")
 
     def unpack_previous():
-        run("git", "archive", "--output=" + str(previous), BASE, "ui/dist", "ui/sdk", "ui/scaffold")
+        run("git", "archive", "--output=" + str(previous), BASE, "ui/scaffold")
         run("tar", "-xf", previous, "-C", work)
+        # Synthesize the pre-Slug contract-9 dist manifest without keeping
+        # historical compiled bundles in Git history.
+        for client in ("react", "vue"):
+            dst = work / "ui/dist" / client
+            shutil.copytree(Path("ui/dist") / client, dst)
+            manifest_path = dst / "flint-manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            for key in ("slugEditor", "sdkVersion", "sdkFingerprint"):
+                manifest.pop(key, None)
+            manifest_path.write_text(json.dumps(manifest))
 
     if serial:
         unpack_previous()
