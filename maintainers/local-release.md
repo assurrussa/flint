@@ -35,10 +35,37 @@ every retry. `REPORT` still points to the local stable verification.
 
 ## Configure credentials once
 
-1. Give the publishing account write access to `assurrussa/flint` and
-   `assurrussa/flint-assets` on GitHub. Configure an HTTPS credential for
-   `github.com` in macOS Keychain using [Git's osxkeychain helper](https://git-scm.com/docs/gitcredentials).
-   The publisher selects that helper explicitly and disables terminal prompts.
+1. Give the GitHub account write access to `assurrussa/flint` and
+   `assurrussa/flint-assets`. Use a GitHub SSH key available to the macOS
+   SSH agent or at a standard OpenSSH identity path. For a custom path,
+   load the key into the agent with `ssh-add`. Check loaded identities with
+   `ssh-add -l`. GitHub access uses SSH only. No GitHub token is required.
+
+   Verify GitHub's [published host fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)
+   before trusting a host key. On a new Mac, connect once with
+   `/usr/bin/ssh -F /dev/null -o StrictHostKeyChecking=ask -T git@github.com`.
+   Confirm only a matching fingerprint and check the account in GitHub's
+   greeting. GitHub does not provide a shell, so this greeting can accompany
+   exit status 1. Skip this step when the host is already trusted.
+
+   The local release uses the system Git and OpenSSH, fixed SSH destinations
+   and the existing agent socket. It ignores SSH configuration files, Git URL
+   aliases, inherited SSH commands and Git credential helpers. Run this
+   optional diagnostic to check the write service without updating refs.
+
+   ```sh
+   (
+     for repo in git@github.com:assurrussa/flint.git git@github.com:assurrussa/flint-assets.git
+     do
+       /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" \
+         GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=ssh \
+         GIT_TERMINAL_PROMPT=0 GIT_SSH_VARIANT=ssh \
+         GIT_SSH_COMMAND='/usr/bin/ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o PreferredAuthentications=publickey -o ConnectTimeout=15' \
+         /usr/bin/git -C / ls-remote --refs --upload-pack=git-receive-pack "$repo" >/dev/null || exit 1
+     done
+   )
+   ```
+
    An empty `flint-assets` repository is supported. An existing repository must
    have a `main` branch for a new version. Reserve that branch for the
    generator. The publisher replaces the entire tree, including both
@@ -82,9 +109,11 @@ The release uses the original core commit. The Starter patch stays with the
 evidence for downstream installation. The script leaves the local checkout,
 its tags and the main Flint branch untouched.
 
-Before the first write, it checks remote refs and public npm metadata,
-runs `npm whoami` if uploads remain, and performs a dry push of the pending
-refs at each destination. For stable promotion, the latest remote RC tag
+Before the first write, the publisher checks both SSH destinations and
+public npm metadata. It tests pending refs with an atomic dry push and
+queries the write service directly when a retry has no pending refs at a
+destination. Only then does it run `npm whoami` if uploads remain.
+Public Go module downloads still use HTTPS and the public checksum database. For stable promotion, the latest remote RC tag
 of core and each of the eight adapters must match the corresponding local
 tag and resolve to the commit in the verified published RC report. Adapter
 RC numbers can differ from core. Missing, moved or superseded RC tags stop
@@ -106,6 +135,17 @@ at a time, since npm channel checks and uploads are separate requests.
    for React, Vue and both component SDKs. RCs use `next`. Stable releases
    require promotion evidence and a matching stable module rehearsal and use
    `latest`. A rehearsal containing RC pins cannot authorize stable tags.
+
+## Diagnose access failures
+
+| Symptom | What to check |
+| --- | --- |
+| Unknown or changed host key | Stop and verify the fingerprint with GitHub. Investigate a change before updating the trusted entry. The release command cannot add or rotate keys. |
+| SSH authentication failure | Check `SSH_AUTH_SOCK`, `ssh-add -l` and that the registered key belongs to the publishing account. Keys configured only in an SSH alias must be loaded into the agent. |
+| SSH fetch or push refused | Check connectivity, write access to both repositories and the branch and tag rules. The publisher never switches to HTTPS. |
+| Unexpected Git transport configuration | Check the disposable repository for remote aliases, URL rewrites or a custom SSH command. Restart the publisher with a clean temporary directory. |
+| Missing npm credential | Check that Keychain is unlocked and the generic password has the exact service and account above. Never print its value. |
+| Registry certificate failure | Check the Python trust store. On macOS with no default CA file or directory the publisher uses `/etc/ssl/cert.pem` with certificate and hostname verification enabled. |
 
 ## Recover and verify
 

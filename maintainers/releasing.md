@@ -306,8 +306,10 @@ On mismatch keep traffic closed and follow the [recovery procedure](consumer-upg
 Use `make release-build VERSION=1.0.0-rc.3` for a preview in a fresh directory.
 The previous `release-assets-local` command requires an empty staging directory.
 GitHub Actions only builds and tests the release artifacts. See
-[local publication from macOS](local-release.md) for Keychain setup,
-verification of the reviewed files, explicit publication and recovery.
+[local publication from macOS](local-release.md) for one-time GitHub SSH
+setup, the npm token in Keychain, verification of the reviewed files and
+recovery. The publisher checks SSH access to both repositories before it
+writes any refs. Public module checks continue to use HTTPS.
 
 ## Support
 

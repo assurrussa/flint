@@ -179,6 +179,7 @@ release-build:
 release-assets-local:
 	@VERSION="$(FLINT_RELEASE_VERSION)" GO="$(GO)" NPM="$(NPM)" python3 -B scripts/verify_release.py --build-only --out "$(FLINT_ASSETS_DIR)"
 
+# Explicit macOS release only. GitHub uses SSH, npm uses the Keychain when needed.
 release-publish:
 	@python3 -B scripts/local_release.py --version "$${VERSION:?supply VERSION}" --report "$${REPORT:?supply REPORT}" --publish
 

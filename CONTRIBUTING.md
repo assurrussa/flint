@@ -91,7 +91,9 @@ the code checks. The SQL/Redis matrix, browser journeys, accessibility,
 coverage, clean installs and upgrade rehearsal stay in local verification.
 Tag checks use the same `make test-ui` entry point as a local build.
 [Publication](maintainers/local-release.md) requires an explicit local
-command on macOS. CI needs no publishing credentials.
+command on macOS. The publisher uses SSH for both GitHub repositories and
+reads the npm token from Keychain only when packages need uploading.
+Development, verification and CI need no publishing credentials.
 
 ### Adding tests
 
