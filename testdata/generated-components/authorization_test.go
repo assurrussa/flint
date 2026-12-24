@@ -2,6 +2,7 @@ package components
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -46,8 +47,12 @@ func TestComponentPolicies(t *testing.T) {
 		t.Fatal("a missing host policy must deny access")
 	}
 	if os.Getenv("FLINT_TEST_GENERATED_COMPONENTS") == "1" {
+		if err := os.MkdirAll("flint-ui", 0o755); err != nil {
+			t.Fatal(err)
+		}
 		for _, client := range []flint.Client{flint.React, flint.Vue} {
 			t.Run(string(client), func(t *testing.T) {
+				t.Parallel()
 				exercise(t, client, buildClient(t, client), true)
 			})
 		}
@@ -118,17 +123,17 @@ func exercise(t *testing.T, client flint.Client, assets fs.FS, browser bool) {
 		t.Fatal(err)
 	}
 	defer app.Close()
-	if err := panel.StartAccess(app.Context(t.Context())); err != nil {
+	if err := panel.Access().Start(app.Context(t.Context())); err != nil {
 		t.Fatal(err)
 	}
-	defer panel.StopAccess()
+	defer panel.Access().Stop()
 	ready, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ready); err != nil {
+	if err := panel.Access().WaitReady(ready); err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"app.forecast.view", "app.widget.stats.view"} {
-		if !slices.Contains(panel.AccessPermissions(), key) {
+		if !slices.Contains(panel.Access().Permissions(), key) {
 			t.Fatalf("missing registered permission %s", key)
 		}
 	}
@@ -195,13 +200,72 @@ export default defineConfig(() => flintBuild('%[1]s', {
 	if err := os.WriteFile(filepath.Join(dir, "vite.config.ts"), []byte(vite), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"ci", "--no-audit", "--no-fund"}, {"run", "typecheck:extensions"}, {"run", "build"}} {
+	pinLocalSDK(t, dir, client)
+	for _, args := range [][]string{
+		{"install", "--no-audit", "--no-fund", "--prefer-offline"},
+		{"run", "typecheck:extensions"},
+		{"run", "build"},
+	} {
 		cmd := exec.CommandContext(t.Context(), "npm", args...)
 		cmd.Dir = dir
 		run(t, cmd)
 		t.Logf("npm %v passed", args)
 	}
 	return os.DirFS(filepath.Join(dir, "dist"))
+}
+
+func pinLocalSDK(t *testing.T, dir string, client flint.Client) {
+	t.Helper()
+	uiDir := os.Getenv("FLINT_GENERATED_UI")
+	if uiDir == "" {
+		return
+	}
+	pkgPath := filepath.Join(dir, "package.json")
+	raw, err := os.ReadFile(pkgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pkg map[string]any
+	if err := json.Unmarshal(raw, &pkg); err != nil {
+		t.Fatal(err)
+	}
+	pinned := map[string]string{}
+	if uiRaw, err := os.ReadFile(filepath.Join(uiDir, "package.json")); err == nil {
+		var uiPkg map[string]any
+		if json.Unmarshal(uiRaw, &uiPkg) == nil {
+			for _, section := range []string{"dependencies", "devDependencies"} {
+				if deps, ok := uiPkg[section].(map[string]any); ok {
+					for name, version := range deps {
+						if text, ok := version.(string); ok {
+							pinned[name] = text
+						}
+					}
+				}
+			}
+		}
+	}
+	sdkName := "@assurrussa/flint-" + string(client)
+	archive := "file:" + filepath.Join(uiDir, "sdk", "flint-"+string(client)+".tgz")
+	for _, section := range []string{"dependencies", "devDependencies"} {
+		deps, ok := pkg[section].(map[string]any)
+		if !ok {
+			continue
+		}
+		for name := range deps {
+			if name == sdkName {
+				deps[name] = archive
+			} else if version, ok := pinned[name]; ok {
+				deps[name] = version
+			}
+		}
+	}
+	out, err := json.MarshalIndent(pkg, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pkgPath, append(out, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func run(t *testing.T, cmd *exec.Cmd) []byte {

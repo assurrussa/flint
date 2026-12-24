@@ -1,0 +1,16 @@
+{
+  "flint.resources.demo-orders.title": "Заказы",
+  "flint.resources.demo-orders.fields.status": "Статус",
+  "flint.resources.demo-orders.fields.seller.name": "Продавец",
+  "flint.resources.demo-orders.fields.seller": "Продавец",
+  "flint.resources.demo-orders.fields.fulfillment": "Получение",
+  "flint.resources.demo-orders.fields.address": "Адрес",
+  "flint.resources.demo-orders.fields.billing_address": "Адрес для счёта",
+  "flint.resources.demo-orders.fields.total": "Итого",
+  "flint.resources.demo-orders.fields.cancel_reason": "Причина отмены",
+  "flint.resources.demo-orders.fields.cancel_comment": "Комментарий к отмене",
+  "flint.resources.demo-orders.tabs.order": "Заказ",
+  "flint.resources.demo-orders.sections.shipping": "Доставка",
+  "flint.resources.demo-orders.sections.billing": "Оплата",
+  "flint.resources.demo-orders.filters.fulfillment": "Получение"
+}

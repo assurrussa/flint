@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package authmail_test
 
 import (

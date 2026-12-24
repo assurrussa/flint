@@ -1,6 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
-import { nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
+import { nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow, type GridSummaryItem } from '../contract.ts'
 import { cellTooltip, observeTooltips } from '../tooltips.ts'
 import '../grid.css'
 import { Pager } from './Pager.tsx'
@@ -22,6 +22,8 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const headers = gridHeaders(columns, layout)
   const pinKey = JSON.stringify(headers.map(head => [head.column.key, head.pin, head.width]))
   const t = props.translate ?? ((text: string) => text)
+  const hasSummaries = Boolean(props.summaries && headers.some(({ column }) => (props.summaries?.[column.key]?.length ?? 0) > 0))
+  function summaryLabel(item: GridSummaryItem) { return t(item.label || item.kind) }
   const [local, setLocal] = useState<GridNarrowMode>('table')
   const [{ narrow, editing }, setViewport] = useState<GridViewport>({ narrow: false })
   const summary = gridSummary(headers, props.summaryFields, sort)
@@ -77,7 +79,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
       {compact && rows.length ? <>
         {props.renderLeadingCell && props.renderLeadingHeader && <div className="datagrid-summary-leading">{props.renderLeadingHeader()}</div>}
         <ul className="datagrid-summary" aria-label={props.label}>
-          {rows.map(row => <li key={row.id}>
+          {rows.map(row => <li key={row.id} data-trashed={row.trashed ? 'true' : undefined}>
             {props.renderLeadingCell && <div className="datagrid-summary-leading">{props.renderLeadingCell(row)}</div>}
             {values(row, summary.primary)}
             {summary.details.length > 0 && <details>
@@ -87,6 +89,15 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
             {actions && <div className="datagrid-summary-actions">{rowActions(row)}</div>}
           </li>)}
         </ul>
+        {hasSummaries && <section className="datagrid-summary-totals" aria-label={t('Summaries')}>
+          <strong>{t('Summaries')}</strong>
+          <dl>{headers.flatMap(({ column }) => (props.summaries?.[column.key] ?? []).map((item, idx) => (
+            <div key={`${column.key}-${item.kind}-${idx}`}>
+              <dt>{column.label} · {summaryLabel(item)}</dt>
+              <dd>{item.value}</dd>
+            </div>
+          )))}</dl>
+        </section>}
       </> : rows.length ? <table className="datagrid-table" aria-label={props.label}>
         <thead><tr>
           {props.renderLeadingCell && <th scope="col" className="datagrid-leading">{props.renderLeadingHeader?.()}</th>}
@@ -105,7 +116,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
           </th>)}
           {actions && <th scope="col" className="datagrid-actions">{props.actionsLabel ?? 'Actions'}</th>}
         </tr></thead>
-        <tbody>{rows.map(row => <tr key={row.id}>
+        <tbody>{rows.map(row => <tr key={row.id} data-trashed={row.trashed ? 'true' : undefined}>
           {props.renderLeadingCell && <td className="datagrid-leading">{props.renderLeadingCell(row)}</td>}
           {headers.map(({ column, pin, position }) => <td key={column.key} data-grid-column={column.key}
             tabIndex={cellTooltip(row, column) ? 0 : undefined} data-flint-tooltip={cellTooltip(row, column)}
@@ -114,6 +125,21 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
             {rowActions(row)}
           </td>}
         </tr>)}</tbody>
+        {hasSummaries && <tfoot><tr>
+          {props.renderLeadingCell && <td className="datagrid-leading" />}
+          {headers.map(({ column, pin, position }) => {
+            const items = props.summaries?.[column.key]
+            return <td key={column.key} data-grid-column={column.key} data-grid-pin={pin} style={position}>
+              {items && items.length > 0 && <div className="datagrid-summary-cell">
+                {items.map((item, idx) => <div key={`${item.kind}-${idx}`} className="datagrid-summary-item">
+                  <span className="datagrid-summary-label">{summaryLabel(item)}</span>
+                  <span className="datagrid-summary-value">{item.value}</span>
+                </div>)}
+              </div>}
+            </td>
+          })}
+          {actions && <td className="datagrid-actions" />}
+        </tr></tfoot>}
       </table> : <p className="datagrid-empty" role="status">{props.emptyLabel}</p>}
     </div>
     {props.pager ? <Pager pager={props.pager} pageSize={props.pager.pageSize ?? pagination?.pageSize ?? 0} busy={busy}
@@ -127,6 +153,6 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     </nav>}
   </>
 }
-export type { GridAction, GridColumn, GridColumnState, GridDensity, GridLayout, GridNarrowMode, GridPin, GridPage, GridPagerData, GridProps, GridRow, GridSort, GridValue } from '../contract.ts'
+export type { GridAction, GridColumn, GridColumnState, GridDensity, GridLayout, GridNarrowMode, GridPin, GridPage, GridPagerData, GridProps, GridRow, GridSort, GridSummaryItem, GridValue } from '../contract.ts'
 export { normalizeGridLayout, visibleGridColumns } from '../layout.ts'
 export { GridLayoutEditor } from './GridLayoutEditor.tsx'

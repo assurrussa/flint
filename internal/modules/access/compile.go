@@ -56,11 +56,6 @@ func (ops *State) Compile(cfg *Config, in CompileInput) error {
 			return fmt.Errorf("flint: invalid permission %q", key)
 		}
 	}
-	for key, policy := range cfg.Delegated {
-		if key == Manage || !keys[key] || policy == nil {
-			return fmt.Errorf("flint: cannot delegate permission %q", key)
-		}
-	}
 	if err := cfg.validatePolicies(keys); err != nil {
 		return err
 	}
@@ -112,9 +107,9 @@ func resourceOperations(definition resource.Descriptor) []resource.Operation {
 
 func (cfg *Config) superuserPermissions(keys map[string]bool) map[string]bool {
 	permissions := map[string]bool{Manage: true}
-	d := Decision{policies: cfg.Policies, delegated: cfg.Delegated}
+	d := Decision{policies: cfg.Policies}
 	for key := range keys {
-		if d.businessPolicy(key) == nil && cfg.Delegated[key] == nil {
+		if d.businessPolicy(key) == nil {
 			permissions[key] = true
 		}
 	}

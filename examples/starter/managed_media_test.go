@@ -368,7 +368,7 @@ func startManagedPanelRuntime(ctx context.Context, t *testing.T, panel *flint.Pa
 		// The server callback can run before the first access snapshot is loaded.
 		deadline, stop := context.WithTimeout(ctx, 5*time.Second)
 		defer stop()
-		if err := panel.WaitAccessReady(deadline); err != nil {
+		if err := panel.Access().WaitReady(deadline); err != nil {
 			t.Fatalf("no access snapshot at startup: %v", err)
 		}
 	case err := <-done:
@@ -417,6 +417,7 @@ func waitManagedMedia(t *testing.T, reason string, done func() bool) {
 }
 
 func TestStarterManagedImagesWithTokenOnly(t *testing.T) {
+	t.Parallel()
 	processor := newManagedTestProcessor(t)
 	defer processor.releaseDisplay()
 	engine := httptest.NewServer(http.HandlerFunc(processor.handler))
@@ -430,6 +431,7 @@ func TestStarterManagedImagesWithTokenOnly(t *testing.T) {
 }
 
 func TestStarterManagedImagesWithoutTUS(t *testing.T) {
+	t.Parallel()
 	processor := newManagedTestProcessor(t)
 	defer processor.releaseDisplay()
 	engine := httptest.NewServer(http.HandlerFunc(processor.handler))

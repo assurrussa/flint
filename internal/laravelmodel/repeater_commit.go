@@ -119,8 +119,9 @@ func (s *store[T]) checkGroups(m resource.Mutation, search *resource.FormSearch)
 
 // Resolve all child rows before computing parent totals. Nothing has been
 // written when validation or an expected-value comparison fails.
-func (s *store[T]) resolveDraft(
+func (s *store[T]) resolveDraftFor(
 	ctx context.Context, draft *Draft[T], input resource.Mutation, changes map[string]any, search *resource.FormSearch,
+	fp resolvedFieldPolicy,
 ) (resource.FormPreview, []groupWriter[T], error) {
 	var preview resource.FormPreview
 	if err := s.checkGroups(input, search); err != nil {
@@ -151,9 +152,9 @@ func (s *store[T]) resolveDraft(
 	if search != nil && s.manyByKey(search.Field) != nil {
 		scalarSearch = nil
 	}
-	draft.Current, preview, err = s.react(ctx, *draft, changes, input.Expected, scalarSearch)
+	draft.Current, preview, err = s.reactFor(ctx, *draft, changes, input.Expected, scalarSearch, fp)
 	if err == nil && len(s.many) != 0 {
-		writes, err = s.resolveMany(ctx, draft, input, search, &preview, writes)
+		writes, err = s.resolveManyFor(ctx, draft, input, search, &preview, writes, fp)
 	}
 	preview.Rows = rows
 	return preview, writes, err

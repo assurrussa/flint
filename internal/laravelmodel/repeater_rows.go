@@ -83,6 +83,10 @@ func (g *groupBinding[T, R]) detail(ctx context.Context, parent T) ([]resource.F
 	if err != nil {
 		return nil, err
 	}
+	morphLabels, err := g.child.resolveMorphLabels(ctx, rows, resolvedFieldPolicy{})
+	if err != nil {
+		return nil, err
+	}
 	result := make([]resource.FormRow, 0, len(rows))
 	for _, row := range rows {
 		ref, err := g.identity(row)
@@ -90,7 +94,9 @@ func (g *groupBinding[T, R]) detail(ctx context.Context, parent T) ([]resource.F
 			return nil, err
 		}
 		values := g.child.visibleValues(reflect.ValueOf(row))
-		g.child.formatDisplayValues(row, values, func(f *resource.Field) bool { return f.Read && !f.HideOnDetail })
+		g.child.formatDisplayValuesFor(row, values, resolvedFieldPolicy{}, morphLabels, func(f *resource.Field) bool {
+			return f.Read && !f.HideOnDetail
+		})
 		result = append(result, resource.FormRow{ID: ref.ID, Revision: ref.Revision, Values: values})
 	}
 	return result, nil
@@ -208,7 +214,7 @@ func (g *groupBinding[T, R]) stage(
 	if draft.Saving {
 		row.changes, err = validateValues(g.child.fields, op, item.Values, binding.decode)
 	} else {
-		row.changes, err = g.child.previewInput(item.Values, op, nil)
+		row.changes, err = g.child.previewInputFor(item.Values, op, nil, resolvedFieldPolicy{})
 	}
 	if err != nil {
 		return row, result, err
@@ -272,7 +278,7 @@ func (g *groupBinding[T, R]) plainSearch(
 func (g *groupBinding[T, R]) rowChoices(ctx context.Context, result *resource.FormRow, row R) error {
 	value := reflect.ValueOf(row)
 	record := resource.Record{Values: g.child.visibleValues(value)}
-	record, err := g.child.formChoices(ctx, g.child.scoped(ctx), resource.Update, value, nil, record)
+	record, err := g.child.formChoicesFor(ctx, g.child.scoped(ctx), resource.Update, value, nil, record, resolvedFieldPolicy{})
 	if err != nil {
 		return err
 	}

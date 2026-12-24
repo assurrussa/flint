@@ -17,20 +17,31 @@ func validateValues[V any](
 	fields []binding, operation resource.Operation, supplied map[string]V,
 	decode func(binding, V, bool, resource.Operation) (any, fieldProblem),
 ) (map[string]any, error) {
+	return validateValuesFor(fields, operation, supplied, decode, resolvedFieldPolicy{})
+}
+
+func validateValuesFor[V any](
+	fields []binding, operation resource.Operation, supplied map[string]V,
+	decode func(binding, V, bool, resource.Operation) (any, fieldProblem),
+	fp resolvedFieldPolicy,
+) (map[string]any, error) {
 	validated := make(map[string]any, len(supplied))
 	problems := make(map[string]fieldProblem)
 	matched := 0
 	for _, field := range fields {
 		raw, provided := supplied[field.field.Key]
-		if provided {
-			matched++
-		}
-		if !field.writable(operation) {
+		if !fp.canWrite(field.field, operation) {
 			if provided {
-				problems[field.field.Key] = fieldProblem{code: "field_readonly", message: "This field cannot be written."}
+				if !fp.restricted || fp.canRead(field.field) {
+					matched++
+					problems[field.field.Key] = fieldProblem{code: fieldReadOnlyCode, message: fieldReadOnlyMessage}
+				}
 			}
 
 			continue
+		}
+		if provided {
+			matched++
 		}
 		value, problem := decode(field, raw, provided, operation)
 		if provided && problem.code == "" && field.field.Rating != nil {
@@ -43,7 +54,7 @@ func validateValues[V any](
 		}
 	}
 	if matched != len(supplied) {
-		problems["_form"] = fieldProblem{code: "unknown_field", message: "The request contains an unknown field."}
+		problems["_form"] = fieldProblem{code: unknownFieldCode, message: unknownFieldMessage}
 	}
 	if len(problems) != 0 {
 		return nil, codedValidation(problems)
@@ -147,6 +158,11 @@ func (b binding) decoded(value reflect.Value, operation resource.Operation) (any
 		problem := normalizeRichTextValue(value, b.field.Required, b.field.RichTextImages != nil && operation == resource.Update)
 		return value.Interface(), problem
 	}
+	if b.field.Kind == resource.Color {
+		if problem := normalizeColorValue(value, b.field.Required); problem.code != "" {
+			return nil, problem
+		}
+	}
 	if b.field.MaxLength > 0 {
 		text := reflect.Indirect(value)
 		if text.Kind() == reflect.String && utf8.RuneCountInString(text.String()) > b.field.MaxLength {
@@ -217,4 +233,53 @@ func blankString(value reflect.Value) bool {
 	}
 
 	return value.Kind() == reflect.String && strings.TrimSpace(value.String()) == ""
+}
+
+func isValidHexColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < 7; i++ {
+		c := s[i]
+		isDigit := c >= '0' && c <= '9'
+		isLower := c >= 'a' && c <= 'f'
+		isUpper := c >= 'A' && c <= 'F'
+		if !isDigit && !isLower && !isUpper {
+			return false
+		}
+	}
+	return true
+}
+
+func normalizeColorValue(value reflect.Value, required bool) fieldProblem {
+	target := value
+	if target.Kind() == reflect.Pointer {
+		if target.IsNil() {
+			if required {
+				return requiredFieldProblem()
+			}
+			return fieldProblem{}
+		}
+		target = target.Elem()
+	}
+	if target.Kind() != reflect.String {
+		return fieldProblem{code: invalidColorCode, message: "Provide a valid #RRGGBB hex color."}
+	}
+	trimmed := strings.TrimSpace(target.String())
+	if trimmed == "" {
+		if required {
+			return requiredFieldProblem()
+		}
+		if target.CanSet() {
+			target.SetString("")
+		}
+		return fieldProblem{}
+	}
+	if !isValidHexColor(trimmed) {
+		return fieldProblem{code: invalidColorCode, message: "Provide a valid #RRGGBB hex color."}
+	}
+	if target.CanSet() {
+		target.SetString(strings.ToLower(trimmed))
+	}
+	return fieldProblem{}
 }

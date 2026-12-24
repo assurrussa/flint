@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
@@ -49,6 +50,8 @@ function setup(t: TestContext, ...responses: (Response | Error)[]) {
   t.after(unsubscribe)
   return { button, unsubscribe, requests, location }
 }
+
+await ensureLocale('ru')
 
 test('public controls only use server grants, preserve the selection order and omit protected reasons', () => {
   const control = actionButtonView(action, 'ru')!.control!

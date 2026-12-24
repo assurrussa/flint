@@ -210,7 +210,7 @@
     "en": "How do I calculate totals on the server when the order form draft changes?",
     "ru": "Как пересчитывать итог на сервере при изменении черновика заказа в реактивной форме?",
     "from": ["docs/reactive-forms.md", "docs/relation-forms.md"],
-    "evidence": ["ModelOptions.Reactive", "DependentRelation", "flint.Computed"]
+    "evidence": ["flint.Resource[T].Reactive", "DependentRelation", "flint.Computed"]
   },
   {
     "id": "action",
@@ -218,7 +218,7 @@
     "en": "How can I add a custom publish action to one model record?",
     "ru": "Как добавить собственное действие публикации для одной записи ресурса?",
     "from": ["docs/resource-actions.md"],
-    "evidence": ["flint.Action[", "flint.FormAction[", "RecordActions"]
+    "evidence": ["flint.Action[", "flint.FormAction[", "Actions"]
   },
   {
     "id": "import",
@@ -234,7 +234,7 @@
     "en": "How do I export all filtered orders to XLSX across list pages?",
     "ru": "Как экспортировать все заказы с текущими фильтрами в XLSX со всех страниц?",
     "from": ["docs/resource-export.md", "docs/background-operations.md"],
-    "evidence": ["flint.Export[", "ExportRecords", "filters"]
+    "evidence": ["flint.Export[", "Records().Export", "filters"]
   },
   {
     "id": "queue",
@@ -290,17 +290,17 @@
     "en": "How do I build my own React client using the Flint SDK?",
     "ru": "Как собрать свой клиент React с помощью Flint SDK?",
     "from": ["docs/sdk.md", "docs/components.md", "docs/custom-pages.md", "reference/sdk/react.md"],
-    "evidence": ["@assurrussa/flint-react", "flint-ui -client react"]
+    "evidence": ["@assurrussa/flint-react", "flint:prepare-ui"]
   },
   {
     "id": "vue",
     "title": "Vue SDK",
     "section": "prepare-and-build",
     "exampleLanguage": "TypeScript",
-    "en": "How do I prepare a custom Vue client with the SDK shipped in my Go module?",
-    "ru": "Как подготовить клиент Vue из SDK, поставляемого в модуле Go?",
+    "en": "How do I prepare a custom Vue client with the Flint Vue SDK?",
+    "ru": "Как подготовить кастомный клиент Vue с помощью Flint Vue SDK?",
     "from": ["docs/sdk.md", "docs/components.md", "docs/custom-pages.md", "reference/sdk/vue.md"],
-    "evidence": ["@assurrussa/flint-vue", "flint-ui -client vue"]
+    "evidence": ["@assurrussa/flint-vue", "prepare-ui --client=vue"]
   },
   {
     "id": "check",
@@ -338,7 +338,7 @@
     "en": "How should I update my existing custom client lockfile after upgrading the SDK tarball?",
     "ru": "Как обновить lock-файл существующего клиента при замене архива SDK?",
     "from": ["docs/upgrading.md", "docs/sdk.md"],
-    "evidence": ["flint-sdk.tgz", "8.3.8"]
+    "evidence": ["flint-sdk.tgz", "flint:upgrade"]
   },
   {
     "id": "dialog-focus",

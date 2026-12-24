@@ -1,7 +1,30 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { guestView, initializeGuestDocument } from '../src/shared/guest.ts'
+import { guestLocales, guestView, initializeGuestDocument } from '../src/shared/guest.ts'
+
+test('guestLocales prefers server-configured locales and falls back to legacy english/russian links', () => {
+  assert.deepEqual(guestLocales({
+    locales: [
+      { code: 'en', label: 'English', shortLabel: 'EN', url: '?lang=en' },
+      { code: 'de', label: 'Deutsch', shortLabel: 'DE', url: '?lang=de' },
+    ],
+    theme: '?theme=dark',
+    themeLabel: 'Theme',
+  }), [
+    { code: 'en', label: 'English', shortLabel: 'EN', url: '?lang=en' },
+    { code: 'de', label: 'Deutsch', shortLabel: 'DE', url: '?lang=de' },
+  ])
+  assert.deepEqual(guestLocales({
+    english: '?lang=en',
+    russian: '?lang=ru',
+    theme: '?theme=dark',
+    themeLabel: 'Theme',
+  }), [
+    { code: 'en', label: 'English', shortLabel: 'EN', url: '?lang=en' },
+    { code: 'ru', label: 'Русский', shortLabel: 'RU', url: '?lang=ru' },
+  ])
+})
 
 test('guest password guidance remains in private form data when an invitation proof is consumed', t => {
   const proof = 'a'.repeat(64)

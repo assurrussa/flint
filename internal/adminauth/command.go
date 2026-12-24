@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	emailArgName             = "EMAIL"
 	passwordPrompt           = "Administrator password"
 	confirmationPrompt       = "Repeat the administrator password"
 	accountEmailField        = "email"
@@ -40,7 +41,7 @@ func (*createCommand) Name() string { return "flint:admin:create" }
 func (*createCommand) Description() string { return "Create an independent Flint administrator." }
 
 func (*createCommand) Arguments() []laravel.Argument {
-	return []laravel.Argument{{Name: "EMAIL", Description: "The administrator's email address", Required: true}}
+	return []laravel.Argument{{Name: emailArgName, Description: "The administrator's email address", Required: true}}
 }
 
 func (cmd *createCommand) Run(ctx context.Context, output *console.Console) error {

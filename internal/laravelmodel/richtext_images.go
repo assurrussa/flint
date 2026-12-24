@@ -115,9 +115,9 @@ func privateRichTextDisk(disk config.Disk) bool {
 	return false
 }
 
-func (s *store[T]) withRichTextImages(ctx context.Context, record *resource.Record) error {
+func (s *store[T]) withRichTextImagesFor(ctx context.Context, record *resource.Record, fp resolvedFieldPolicy) error {
 	for _, b := range s.fields {
-		if !b.field.Update || !b.field.Read || b.field.RichTextImages == nil {
+		if !fp.canUpdate(b.field) || !fp.canRead(b.field) || b.field.RichTextImages == nil {
 			continue
 		}
 		if record.RichTextImages == nil {
@@ -273,6 +273,13 @@ func (s *store[T]) richTextMediaReadField(ctx context.Context, recordID, key str
 		}
 		if err := s.authorize(ctx, resource.Update, &row); err != nil {
 			return resource.Field{}, err
+		}
+		fp, err := s.effectiveFieldPolicy(ctx, &row)
+		if err != nil {
+			return resource.Field{}, err
+		}
+		if !fp.canRead(b.field) || !fp.canUpdate(b.field) {
+			return resource.Field{}, resource.ErrForbidden
 		}
 		return b.field, nil
 	}

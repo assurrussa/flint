@@ -59,33 +59,42 @@ func TestCompileUsesLaravelFieldMappings(t *testing.T) {
 func TestCompileRejectsInvalidRowActions(t *testing.T) {
 	t.Parallel()
 
-	valid := resource.Action[example]{
-		Key: "rename", Label: "Rename",
-		Authorize: func(context.Context, example) error { return nil },
-		Changes:   func(context.Context, example) (map[string]any, error) { return map[string]any{"title": "New"}, nil },
-	}
+	valid := laravelmodel.Action[example]("rename", "Rename").
+		Authorize(func(context.Context, example) error { return nil }).
+		Writes("title").
+		Handle(func(context.Context, example) (map[string]any, error) { return map[string]any{"title": "New"}, nil })
 	versioned := resource.Concurrency{RevisionColumn: "revision"}
-	badKey, noPolicy, noChanges := valid, valid, valid
-	badKey.Key, noPolicy.Authorize, noChanges.Changes = "a/b", nil, nil
+	badKey := laravelmodel.Action[example]("a/b", "Rename").
+		Authorize(func(context.Context, example) error { return nil }).
+		Writes("title").
+		Handle(func(context.Context, example) (map[string]any, error) { return map[string]any{"title": "New"}, nil })
+	noPolicy := laravelmodel.Action[example]("rename", "Rename").
+		Writes("title").
+		Handle(func(context.Context, example) (map[string]any, error) { return map[string]any{"title": "New"}, nil })
+	noChanges := laravelmodel.Action[example]("rename", "Rename").
+		Authorize(func(context.Context, example) error { return nil }).
+		Writes("title")
 	for _, tc := range []struct {
 		name    string
 		mode    resource.Concurrency
-		actions []resource.Action[example]
+		actions []laravelmodel.RecordAction[example]
 	}{
-		{"versionless", resource.Concurrency{LastWriteWins: true}, []resource.Action[example]{valid}},
-		{"duplicate", versioned, []resource.Action[example]{valid, valid}},
-		{"invalid key", versioned, []resource.Action[example]{badKey}},
-		{"missing policy", versioned, []resource.Action[example]{noPolicy}},
-		{"missing changes", versioned, []resource.Action[example]{noChanges}},
+		{"versionless", resource.Concurrency{LastWriteWins: true}, []laravelmodel.RecordAction[example]{valid}},
+		{"duplicate", versioned, []laravelmodel.RecordAction[example]{valid, valid}},
+		{"invalid key", versioned, []laravelmodel.RecordAction[example]{badKey}},
+		{"missing policy", versioned, []laravelmodel.RecordAction[example]{noPolicy}},
+		{"missing changes", versioned, []laravelmodel.RecordAction[example]{noChanges}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			opts := options()
+			opts.Actions = tc.actions
 			_, err := laravelmodel.Compile(resource.Definition[example]{
-				Key: "examples", Title: "Examples", Concurrency: tc.mode, Actions: tc.actions,
+				Key: "examples", Title: "Examples", Concurrency: tc.mode,
 				Fields: []resource.Field{{Key: "title", Column: "display_title", Kind: resource.Text, Read: true, Update: true}},
-			}, options())
-			if err == nil || !strings.Contains(err.Error(), "row action") {
-				t.Fatalf("expected row action error, got %v", err)
+			}, opts)
+			if err == nil || !strings.Contains(err.Error(), "action") {
+				t.Fatalf("expected action error, got %v", err)
 			}
 		})
 	}

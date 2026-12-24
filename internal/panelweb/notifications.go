@@ -7,6 +7,7 @@ import (
 
 	"go.laravel.com/config"
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/accesscheck"
@@ -37,6 +38,8 @@ type Notification struct {
 
 type noticeLocaleKey struct{}
 
+type noticeLocalesKey struct{}
+
 type noticeMessagesKey struct{}
 
 type serverSessionKey struct{}
@@ -53,7 +56,37 @@ func HasServerSession(r *web.Request) bool {
 }
 
 func WithNoticeLocale(r *web.Request, language string) *web.Request {
-	return r.WithContext(context.WithValue(r.Context(), noticeLocaleKey{}, language))
+	ctx := context.WithValue(r.Context(), noticeLocaleKey{}, language)
+	if language != "" {
+		ctx = lang.WithLocale(ctx, language)
+	}
+	return r.WithContext(ctx)
+}
+
+// WithSupportedLocalesContext attaches the panel's configured locale codes to ctx.
+func WithSupportedLocalesContext(ctx context.Context, locales []string) context.Context {
+	if len(locales) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, noticeLocalesKey{}, locales)
+}
+
+// WithSupportedLocales attaches the panel's configured locale codes so
+// descriptor and navigation localization can populate all active languages.
+func WithSupportedLocales(r *web.Request, locales []string) *web.Request {
+	if len(locales) == 0 {
+		return r
+	}
+	return r.WithContext(WithSupportedLocalesContext(r.Context(), locales))
+}
+
+// SupportedLocales returns the configured panel locale codes on ctx, if any.
+func SupportedLocales(ctx context.Context) []string {
+	if ctx == nil {
+		return nil
+	}
+	locales, _ := ctx.Value(noticeLocalesKey{}).([]string)
+	return locales
 }
 
 // WithNoticeMessages attaches custom translation overrides for server notices on this request.
@@ -72,6 +105,9 @@ func noticeMessages(ctx context.Context) map[string]string {
 // ContextLocale reads the presentation language carried into a transaction.
 func ContextLocale(ctx context.Context) string {
 	if language, ok := ctx.Value(noticeLocaleKey{}).(string); ok && language != "" {
+		return language
+	}
+	if language := safeLangLocale(ctx); language != "" {
 		return language
 	}
 	return "en"
@@ -142,22 +178,33 @@ func PanelRejection(r *web.Request, status int, message string) *web.Response {
 }
 
 func Notice(r *web.Request, kind, message string, params ...string) *Notification {
-	return localizedNoticeWith(NoticeLocale(r), noticeMessages(r.Context()), kind, message, params...)
+	return localizedNoticeInContext(r.Context(), NoticeLocale(r), noticeMessages(r.Context()), kind, message, params...)
 }
 
-func localizedNoticeWith(language string, custom map[string]string, kind, message string, params ...string) *Notification {
+func localizedNoticeInContext(
+	ctx context.Context, language string, custom map[string]string, kind, message string, params ...string,
+) *Notification {
 	title := noticeTitles[kind]
-	title = translateNoticeText(language, custom, title)
-	message = translateNoticeText(language, custom, message)
+	title = translateNoticeTextInContext(ctx, language, custom, title)
+	message = translateNoticeTextInContext(ctx, language, custom, message)
 	if len(params) != 0 {
 		message = strings.NewReplacer(params...).Replace(message)
 	}
 	return &Notification{Type: kind, Title: title, Message: message}
 }
 
-func translateNoticeText(language string, custom map[string]string, text string) string {
+func translateNoticeTextInContext(ctx context.Context, language string, custom map[string]string, text string) string {
 	if translated, ok := custom[text]; ok {
 		return translated
+	}
+	if ctx != nil && text != "" {
+		lookupCtx := ctx
+		if language != "" {
+			lookupCtx = lang.WithLocale(ctx, language)
+		}
+		if translated := safeLangGet(lookupCtx, text); translated != "" && translated != text {
+			return translated
+		}
 	}
 	if locale.Base(language) == "ru" {
 		return translatedNotice(text)
@@ -171,8 +218,8 @@ func FeedbackMessagesProp(language, revision string) *inertia.Prop {
 
 // FeedbackMessagesPropWith builds the once-prop feedback catalog with optional custom translations.
 func FeedbackMessagesPropWith(language, revision string, custom map[string]string) *inertia.Prop {
-	return inertia.Once(func(context.Context) (any, error) {
-		return FeedbackMessagesWith(language, custom), nil
+	return inertia.Once(func(ctx context.Context) (any, error) {
+		return feedbackMessagesInContext(ctx, language, custom), nil
 	}).As("flint.feedbackMessages." + language + "." + revision)
 }
 
@@ -184,6 +231,10 @@ func FeedbackMessages(language string) map[string]*Notification {
 
 // FeedbackMessagesWith builds fallback client notifications with optional custom translations.
 func FeedbackMessagesWith(language string, custom map[string]string) map[string]*Notification {
+	return feedbackMessagesInContext(context.Background(), language, custom)
+}
+
+func feedbackMessagesInContext(ctx context.Context, language string, custom map[string]string) map[string]*Notification {
 	messages := make(map[string]*Notification)
 	for _, message := range []string{
 		unknownMutation, RefreshFailed, unknownAppearance, unknownLanguage, unknownMode,
@@ -191,10 +242,10 @@ func FeedbackMessagesWith(language string, custom map[string]string) map[string]
 		"Access denied.", "The record is no longer available.",
 		"This page expired. Reload it before retrying.",
 	} {
-		messages[message] = localizedNoticeWith(language, custom, "error", message)
+		messages[message] = localizedNoticeInContext(ctx, language, custom, "error", message)
 	}
 	for _, message := range []string{deletedStaleList, bulkTrashedStaleList, "Record updated. Could not refresh the list."} {
-		messages[message] = localizedNoticeWith(language, custom, "warning", message)
+		messages[message] = localizedNoticeInContext(ctx, language, custom, "warning", message)
 	}
 	return messages
 }

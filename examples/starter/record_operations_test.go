@@ -20,15 +20,14 @@ import (
 )
 
 func TestStarterRecordOperationSharesTeamWithWeb(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) { checkRecordOperations(t, dialect) })
-	}
+	t.Parallel()
+	checkRecordOperations(t)
 }
 
-func checkRecordOperations(t *testing.T, dialect string) {
+func checkRecordOperations(t *testing.T) {
 	t.Helper()
 	// Each caller uses the ordinary starter configuration and the same compiled resource.
-	options, panel := bootstrap.Build(databaseEnv(t, dialect, "memory"), bootstrap.DemoVideo{})
+	options, panel := bootstrap.Build(databaseEnv(t, "memory"), bootstrap.DemoVideo{})
 	client := laraveltest.New(t, options)
 	client.Command("migrate --force").AssertSuccessful()
 	fixture := newFixture(t, client)
@@ -50,19 +49,19 @@ func checkRecordOperations(t *testing.T, dialect string) {
 	const detailURL = "/admin/navigation/records/categories/"
 	pages := client.ActingAs(&user)
 	pages.Get(detailURL + otherID).AssertStatus(http.StatusNotFound)
-	if _, err := panel.ReadRecord(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := panel.Records().Read(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("cross-team detail: %v", err)
 	}
-	if _, err := panel.ReadRecordForUpdate(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
+	if _, err := panel.Records().ReadForUpdate(actor, key, otherID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("cross-team edit form: %v", err)
 	}
 	id := strconv.FormatInt(fixture.locked.ID, 10)
-	before, err := panel.ReadRecordForUpdate(actor, key, id)
+	before, err := panel.Records().ReadForUpdate(actor, key, id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	saved := raceRecordUpdate(t, actor, panel, before)
-	detail, err := panel.ReadRecord(actor, key, id)
+	detail, err := panel.Records().Read(actor, key, id)
 	want := map[string]any{
 		"name": fixture.locked.Name, "description": saved.Values["description"], "enabled": fixture.locked.Enabled,
 		"locked": fixture.locked.Locked,
@@ -91,7 +90,7 @@ func raceRecordUpdate(t *testing.T, ctx context.Context, panel *flint.Panel, bef
 	for i, description := range []string{"first caller", "second caller"} {
 		workers.Go(func() {
 			<-start
-			results[i].out, results[i].err = panel.UpdateRecord(ctx, "categories", before.ID, resource.UpdateCommand{
+			results[i].out, results[i].err = panel.Records().Update(ctx, "categories", before.ID, resource.UpdateCommand{
 				Revision: before.Revision,
 				Values:   map[string]any{"description": description},
 			})

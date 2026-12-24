@@ -25,7 +25,7 @@ func catalogueJournal(access *flint.AccessConfig) *audit.Journal {
 		if entry.Scope != "" {
 			return audit.ErrForbidden
 		}
-		if err := flint.From(ctx).CheckAccess(ctx, historyView); err != nil {
+		if err := flint.From(ctx).Access().Check(ctx, historyView); err != nil {
 			if errors.Is(err, resource.ErrForbidden) {
 				return audit.ErrForbidden
 			}
@@ -36,11 +36,11 @@ func catalogueJournal(access *flint.AccessConfig) *audit.Journal {
 }
 
 func viewHistory[T any](ctx context.Context, _ T) error {
-	return flint.From(ctx).CheckAccess(ctx, historyView)
+	return flint.From(ctx).Access().Check(ctx, historyView)
 }
 
 func restoreHistory[T any](ctx context.Context, _ T) error {
-	return flint.From(ctx).CheckAccess(ctx, historyRestore)
+	return flint.From(ctx).Access().Check(ctx, historyRestore)
 }
 
 func catalogueHistory(

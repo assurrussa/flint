@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package adminauth_test
 
 import (

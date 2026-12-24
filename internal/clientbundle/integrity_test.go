@@ -34,7 +34,7 @@ func TestBundleInventory(t *testing.T) {
 					t.Fatal(err)
 				}
 				files["flint-manifest.json"] = &fstest.MapFile{Data: data}
-				bundle, err := clientbundle.Load(client, files, nil)
+				bundle, err := clientbundle.Load(client, files)
 				if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 					t.Fatalf("expected %q, got %v", want, err)
 				}

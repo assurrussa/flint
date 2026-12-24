@@ -14,16 +14,21 @@
     "examples/laravel-driver",
     "examples/starter",
     "integrations/analytics",
+    "integrations/authhub",
     "integrations/gouploads",
+    "integrations/locks",
     "integrations/mcp",
     "integrations/mediaresizer",
-    "notifyhub",
+    "integrations/notifyhub",
+    "integrations/oidc",
     "realtime"
   ],
   "excludeFolders": [
+    "docs/ru",
     "examples/starter/web/testdata",
     "examples/starter/web/node_modules",
     "examples/starter/web/dist",
+    "examples/starter/web/test-results",
     "examples/starter/resources"
   ],
   "rules": [
@@ -31,22 +36,9 @@
     "Set Config.BasePath once. Use panel-relative paths, or name a route and use flint.To for links, forms and actions. The host owns public routes and the Laravel lifecycle.",
     "Pair flint.GetGrid with flint.RenderGrid or flint.GetForm with flint.RenderForm. Keep Laravel requests, validation, DTOs and use cases in the host. Register CRUD only for model-backed resource operations.",
     "Scope reads and authorize each mutation on the server. Hidden controls and client-side validation are not security boundaries.",
-    "Prefer the embedded React or Vue client. Use a matching Flint SDK when the application needs custom components."
+    "Use github.com/assurrussa/flint-assets/{react,vue} for prebuilt embedded clients, or install @assurrussa/flint-{react,vue} from npm when building custom pages, fields or widgets."
   ],
   "excludeFiles": [
-    "admin-roadmap.md",
-    "api-compatibility.md",
-    "bulk-audit-study.md",
-    "client-profile.md",
-    "consumer-upgrade.md",
-    "flint-v1-plan.md",
-    "integrations-release.md",
-    "products.html",
-    "releasing.md",
-    "screenshots.md",
-    "upgrade-from-177.md",
-    "upload-boundary.md",
-    "ux-review.md",
-    "walkthrough.md"
+    "products.html"
   ]
 }

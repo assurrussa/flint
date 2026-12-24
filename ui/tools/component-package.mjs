@@ -4,18 +4,27 @@ import { join, relative, sep } from 'node:path'
 import react from '@vitejs/plugin-react'
 import vue from '@vitejs/plugin-vue'
 import { build } from 'vite'
+import { sdkVersion } from './sdk.mjs'
+
+const layerHeader = '@layer theme,base,datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities,components,utilities;'
+const existingLayer = /@layer\s+(?:theme\s*,\s*base\s*,\s*)?datagrid\s*,\s*flint\.tokens\s*,\s*flint\.base\s*,\s*flint\.layout\s*,\s*flint\.components\s*,\s*flint\.utilities(?:\s*,\s*components\s*,\s*utilities)?\s*;/g
 
 // Reuse the public subpaths of the panel SDK. Consumers need only the
 // framework runtime and ordinary CSS imports, even for the Vue components.
 export async function componentPackage(root, client, temp) {
   const entries = client === 'react'
-    ? { datagrid: 'datagrid/react/DataGrid.tsx', form: 'form/react/Form.tsx' }
-    : { datagrid: 'datagrid/vue/index.ts', form: 'form/vue/index.ts' }
+    ? { datagrid: 'datagrid/react/DataGrid.tsx', form: 'form/react/Form.tsx', ui: 'react/ui.ts' }
+    : { datagrid: 'datagrid/vue/index.ts', form: 'form/vue/index.ts', ui: 'vue/ui.ts' }
+  const version = sdkVersion(root)
   const files = new Map()
   const pkg = {
     name: '@assurrussa/flint-' + client + '-components',
-    version: '0.1.0',
+    version,
+    description: `Standalone ${client === 'react' ? 'React' : 'Vue'} DataGrid, Form, and UI primitives from Flint (no Inertia required).`,
     license: 'MIT',
+    repository: { type: 'git', url: 'https://github.com/assurrussa/flint.git', directory: 'ui' },
+    homepage: 'https://assurrussa.github.io/flint/docs/components',
+    publishConfig: { access: 'public' },
     type: 'module',
     sideEffects: ['**/*.css'],
     types: './index.d.ts',
@@ -36,12 +45,37 @@ export async function componentPackage(root, client, temp) {
     typeIndex += "export * from './" + entryType + ".js'\n"
     await bundle(root, client, name, entry, files)
   }
+  const formTypeEntry = entries.form.replace(/\.tsx?$/, '')
+  const uiTypeEntry = entries.ui.replace(/\.tsx?$/, '')
+  index += "export { FormField as UIFormField } from './ui.js'\n"
+  typeIndex += `export type { FormField } from './${formTypeEntry}.js'\n`
+  typeIndex += `export { FormField as UIFormField } from './${uiTypeEntry}.js'\n`
 
   files.set('index.js', index)
   files.set('index.d.ts', typeIndex)
   files.set('package.json', JSON.stringify(pkg, null, 2) + '\n')
   files.set('LICENSE', readFileSync(join(root, '../LICENSE')))
+  files.set('README.md', componentReadme(pkg.name, client))
   return files
+}
+
+function componentReadme(pkgName, client) {
+  const framework = client === 'react' ? 'React' : 'Vue'
+  return `# ${pkgName}
+
+Standalone ${framework} components extracted from [Flint](https://github.com/assurrussa/flint) with zero Inertia runtime dependencies.
+
+## Subpaths
+
+- \`${pkgName}\` — re-exports DataGrid, Form, and UI primitives
+- \`${pkgName}/datagrid\` — \`DataGrid\`, \`GridLayoutEditor\`, layout helpers and types
+- \`${pkgName}/form\` — \`Form\`, \`Wizard\`, form state helpers and types
+- \`${pkgName}/ui\` — \`Alert\`, \`Badge\`, \`Button\`, \`Card\`, \`Chart\`, \`Checkbox\`, \`ChoicePicker\`, \`Columns\`, \`DescriptionList\`, \`Drawer\`, \`DropdownMenu\`, \`EmptyState\`, \`FormField\`, \`Icon\`, \`IconButton\`, \`Input\`, \`MetricCard\`, \`Modal\`, \`Panel\`, \`Popover\`, \`Rating\`, \`Select\`, \`Skeleton\`, \`Stack\`, \`Tabs\`, \`Tooltip\`, \`TreePicker\`
+
+## License
+
+MIT
+`
 }
 
 function declarations(root, client, sources, out, files) {
@@ -75,12 +109,22 @@ async function bundle(root, client, name, entry, files) {
     build: {
       write: false, target: 'es2022', minify: false, cssMinify: false,
       lib: { entry: join(root, 'src', entry), formats: ['es'], fileName: name, cssFileName: name },
-      rolldownOptions: { external: id => id === client || id.startsWith(client + '/') },
+      rolldownOptions: {
+        external: id => id === client || id.startsWith(client + '/'),
+        output: {
+          chunkFileNames: 'chunks/[name]-[hash].js',
+        },
+      },
     },
   })
   const code = output.find(file => file.type === 'chunk' && file.isEntry)
   const css = output.find(file => file.type === 'asset' && file.fileName === name + '.css')
-  if (!code || !css || output.length !== 2) throw new Error('Unexpected bundle for ' + client + '/' + name)
+  if (!code || !css) throw new Error('Unexpected bundle for ' + client + '/' + name)
   files.set(name + '.js', "import './" + name + ".css'\n" + code.code)
-  files.set(name + '.css', css.source)
+  const cssText = typeof css.source === 'string' ? css.source : Buffer.from(css.source).toString('utf8')
+  files.set(name + '.css', layerHeader + cssText.replace(existingLayer, ''))
+  for (const item of output) {
+    if (item === code || item === css) continue
+    files.set(item.fileName, item.type === 'chunk' ? item.code : item.source)
+  }
 }

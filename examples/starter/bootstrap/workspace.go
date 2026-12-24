@@ -18,7 +18,7 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvailability) []flint.Module {
+func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvailability, withGallery bool) []flint.Module {
 	var keys []string
 	var widgets []flint.DashboardWidget
 	if !independent {
@@ -78,9 +78,13 @@ func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvail
 		recent := dashboard.List("recent-orders", "Recent orders").Titles(orderRU("Последние заказы"))
 		widgets = append(widgets, orderWidget(status).Rows(orderDistribution), orderWidget(recent).Rows(recentOrders))
 	}
+	var grids map[string]string
+	if withGallery {
+		grids = map[string]string{galleryGridKey: "starter.ui-gallery"}
+	}
 	return []flint.Module{
 		flint.Workspace(flint.WorkspaceOptions{
-			Grids:           map[string]string{galleryGridKey: "starter.ui-gallery"},
+			Grids:           grids,
 			DashboardWidths: env.Bool("FLINT_DASHBOARD_WIDTHS", true),
 		}),
 		flint.RecordNavigation(flint.RecordNavigationOptions{

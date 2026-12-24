@@ -1,8 +1,16 @@
 # Console commands
 
 Run commands through the host entry point that registers Flint with
-Laravel Go. From the directory containing the application's `go.mod`,
-inspect the installed commands and help before changing anything.
+Laravel Go. In a brand-new project before `flint.New` is wired, run the
+standalone CLI directly:
+
+```sh
+go run github.com/assurrussa/flint/cmd/flint install --client=react --auth=host
+go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=react
+```
+
+Once Flint is registered, inspect installed commands and help from the
+directory containing your application's `go.mod`:
 
 ```sh
 go run . list
@@ -18,23 +26,16 @@ even for disabled operations. Being listed does not grant access.
 
 | Command | Use it to |
 | --- | --- |
+| `flint:install` | Scaffold `internal/panel/panel.go` with `flint-assets` or `--ui` custom Vite HMR workspace. |
+| `flint:upgrade` | Inspect contract alignment, legacy tarball migration, and apply safe scaffold updates (`--apply`). |
 | `flint:doctor --json` | Inspect the selected client, version information, migration warnings and module inventory. |
 | `flint:doctor --strict --json` | Check required database schemas after migration. Exit code 1 indicates a failed check. |
 | `flint:doctor --fields=invoices --strict --json` | [Check the registered bindings](resource-modules.md#inspect-registered-fields) on the resource writer. Omit `--strict` for the declaration alone. |
-| `flint:prepare-ui` | Materialize the configured client's SDK and scaffold in the host. |
+| `flint:prepare-ui` | Materialize a Vite + npm SDK workspace under `flint-ui/<client>`. |
 
 An incompatible client can prevent startup. In that case run the
 [standalone preparation tool](installation.md#match-a-custom-client-to-the-registered-resources)
 before trying the host command again. Doctor never runs migrations.
-
-<details lang="ru">
-<summary>Как проверить панель и манифест клиента перед развёртыванием</summary>
-
-Запустите команду Artisan `go run . flint:doctor --strict --json` в той же конфигурации,
-что и веб-процесс. Проверьте код завершения и причину каждого отказа. Диагностика не
-применяет миграции.
-
-</details>
 
 ## Check the leading columns of an index
 
@@ -58,19 +59,9 @@ columns cannot. A missing prefix or unavailable metadata produces a warning
 and leaves the exit status unchanged, including with `--strict`.
 
 A match says nothing about sort directions, included columns, partial indexes
-or the planner's choice. [Compare the query plans](client-profile.md#profile-an-order-list)
-with real filter values before changing a migration. The command only reads
-schema metadata for this check.
-
-<details lang="ru">
-<summary>Как проверить составной индекс для медленного списка заказов</summary>
-
-Выполните `go run . flint:doctor --index-prefix=orders:organization_id,status,placed,id`
-с именами таблицы и столбцов из запроса. Команда читает схему основного
-подключения. Совпадение первых столбцов индекса ещё не гарантирует, что
-планировщик выберет его для сортировки. Сравните планы через `EXPLAIN`.
-
-</details>
+or the planner's choice. Inspect your database query plan (`EXPLAIN`) with
+real filter values before changing a migration. The command only reads schema
+metadata for this check.
 
 ## Generate application code
 
@@ -83,6 +74,7 @@ go run . flint:make:module --auth=host Catalog
 go run . flint:make:page Insights --auth=host --client both
 go run . flint:make:widget Stats --auth=host --client both
 go run . flint:make:field StockCode --client vue
+go run . flint:make:cell StatusBadge --client both
 ```
 
 | Command | What you supply |
@@ -91,6 +83,11 @@ go run . flint:make:field StockCode --client vue
 | `flint:make:page NAME` | Page name, required authorization mode and optionally the client. |
 | `flint:make:widget NAME` | Widget name, required authorization mode and optionally the client. |
 | `flint:make:field NAME` | Field name and optional key, component and output directories. |
+| `flint:make:cell NAME` | Custom cell renderer name (`cells/<kebab>.{tsx,vue}` + Go helper with `DisplayComponent` or `--index-only`). |
+| `flint:make:grid NAME` | Standalone DataGrid screen without CRUD registration (`flint.GetGrid` / `flint.RenderGrid`). |
+| `flint:make:form NAME` | Standalone Form screen and JSON submit handler (`flint.GetForm` / `flint.RenderForm`). |
+| `flint:make:action NAME` | Typed `flint.Action` or `--form` `flint.FormAction` for `flint.Resource[T].Actions`. |
+| `flint:make:relation-manager NAME` | `flint.Related` relation manager binding a parent relation to a child resource. |
 | `flint:make:resource NAME` | Supply `--model` for an existing model. Preview with `--suggest`, then pick columns using `--fields`. Optionally [generate and check names for the editor](resource-modules.md#generate-names-for-the-editor). |
 
 For example, create a resource for an existing Product. Substitute the
@@ -119,7 +116,9 @@ See [resource modules](resource-modules.md) for registration.
 | Command | Scope |
 | --- | --- |
 | `flint:admin:create EMAIL` | Creates an independent administrator. Enter the password at both prompts. Only the first account automatically becomes an owner. |
+| `flint:admin:list` | Lists independent administrators and their MFA status (`--trashed`, `--json`). Never prints credentials or secrets. |
 | `flint:admin:password EMAIL` | Resets an independent password and revokes existing sessions. |
+| `flint:admin:mfa:reset EMAIL` | Emergency recovery: clears MFA factors and recovery codes and revokes active sessions (`--force`). |
 | `flint:admin:owner EMAIL` | Grants ownership to an existing independent administrator. |
 | `flint:admin:access:bootstrap NAMESPACE SUBJECT` | Grants the first Access manager permission after verification by the host. |
 | `flint:invitations:recover` | Reconciles enabled administrator invitations. Use `--isolated` with shared locks where appropriate. |

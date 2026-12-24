@@ -25,7 +25,10 @@ panel. Only an eligible manager may receive the initial grant. Both checks
 read the writer so they work before any Flint assignments exist.
 
 ```go
-panel := flint.New(flint.Config{LoginURL: "/staff/sign-in"},
+panel := flint.New(flint.Config{
+    ClientFS: flintreact.FS(),
+    LoginURL: "/staff/sign-in",
+},
     flint.Dashboard(),
     flint.Access(flint.AccessConfig{
         Policies:              &flint.AccessPolicies{Admission: admitStaff},
@@ -72,39 +75,6 @@ administrator. Sign in as that administrator. Verify the list opens and a
 direct write without the corresponding permission is denied. The resource
 policy still decides which rows the administrator may see.
 
-<details lang="ru">
-<summary>Как включить назначаемые роли и права доступа в админке</summary>
-
-При входе через сайт подключите модуль `flint.Access` к существующей
-панели. Перенесите проверку допуска из `cfg.Authorize` в `admitStaff`.
-Функция `verifyManager` проверяет по данным сайта, кому можно выдать
-право управления ролями `access.manage`.
-
-```go
-// Роли и права доступа для сотрудников сайта
-modules = append(modules, flint.Access(flint.AccessConfig{
-    Policies:              &flint.AccessPolicies{Admission: admitStaff},
-    VerifyBootstrapTarget: verifyManager,
-}))
-panel := flint.New(cfg, modules...)
-```
-
-Выполните `go run . migrate`. Для первого руководителя выполните
-`go run . flint:admin:access:bootstrap laravel 42`, заменив `42` на
-идентификатор проверенного сотрудника. При отдельном входе через Flint
-достаточно подключить `flint.Access()` и выполнить миграции. Первый
-владелец уже может управлять ролями.
-
-1. В разделе **Доступ → Роли** создайте роль «Читатель» с правом
-   `posts.view`, которое зарегистрировал [модуль постов](authorization.md#let-administrators-assign-roles).
-2. Найдите сотрудника на вкладке **Участники**. В **Назначениях**
-   выдайте ему роль для всей панели.
-3. Войдите под его учётной записью. Список откроется, а прямой запрос
-   формы создания поста вернёт 403. Приложение определяет, какие
-   записи читатель увидит в списке.
-
-</details>
-
 ## Enable and run
 
 Install `flint.Access(accessCfg)` in `flint.New` to add the Access page to React and Vue (or set `AccessConfig.Headless: true` for the API without the page). The management API is available through the registered panel with or without the page.
@@ -129,17 +99,17 @@ is configured, it sends the committed generation to running panels.
 Access worker automatically. Use the following code only when the host
 starts each service individually. Start the worker after
 constructing the Laravel app and before serving requests. Use a context
-canceled on shutdown. Defer `StopAccess` after the app's close defer so
+canceled on shutdown. Defer `Access().Stop` after the app's close defer so
 Flint closes its subscription before the database and Redis clients close.
 CLI and migration discovery can register the panel without starting the
 worker.
 
 ```go
-if err := panel.StartAccess(app.Context(ctx)); err != nil {
+if err := panel.Access().Start(app.Context(ctx)); err != nil {
     return err
 }
-defer panel.StopAccess()
-if err := panel.WaitAccessReady(ctx); err != nil {
+defer panel.Access().Stop()
+if err := panel.Access().WaitReady(ctx); err != nil {
     return err
 }
 
@@ -151,7 +121,7 @@ By default the panel and independent sign-in wait for the first successful
 publication. The loader retries temporary failures. The Access page and
 catalogue operations always wait for that publication.
 
-For a host that serves operational routes during startup, start the worker and serve immediately. Keep liveness tied to process health. In the host's readiness handler return 503 when `panel.AccessReady()` is false or another required component is unavailable. Return success once all checks pass. Keep the readiness handler outside `/admin`. A waiting caller can use its own deadline without stopping the loader. [Kubernetes readiness probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/#readiness-probe)
+For a host that serves operational routes during startup, start the worker and serve immediately. Keep liveness tied to process health. In the host's readiness handler return 503 when `panel.Access().Ready()` is false or another required component is unavailable. Return success once all checks pass. Keep the readiness handler outside `/admin`. A waiting caller can use its own deadline without stopping the loader. [Kubernetes readiness probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/#readiness-probe)
 
 With the built-in source, the loader reads the catalogue and its generation in one transaction on the writer pool. This works with `DB_WRITE_URL` and `DB_READ_HOSTS` configured. The snapshot holds the members, roles and assignments for the panel. Size it for a staff or operator catalogue with hundreds or thousands of participants. Its memory and reload costs grow with the number of memberships, assignments and role permissions.
 
@@ -180,28 +150,28 @@ access on apply and before returning a saved report on retry. A signed
 confirmation cannot grant access. The host enables writes separately with
 `AllowApply()`. Role preview hides **Import** and blocks both endpoints.
 
-For a scoped model, supply both `ModelOptions.AccessScopes` and `ModelOptions.AccessScopeQuery`. The first resolves the exact scope of a stored record or validated write candidate and any ancestors verified by the host. Use trusted application data when resolving containment. The second converts the reader's typed grants into a correlated `EXISTS` subquery for the model. For example, it can join an organization grant to a team through the membership table inside the subquery. Flint applies it together with the host's existing `Scope` before count and pagination. A model with neither callback requires a global assignment. The list grant also governs the visibility of individual records. A visible record with a denied edit returns 403, and an out-of-scope record returns 404. Creation checks the target, and a move checks both scopes. A successful write returns only the record ID if the caller lacks read access to the result.
+For a scoped model, supply both `flint.Resource[T].AccessScopes` and `flint.Resource[T].AccessScopeQuery`. The first resolves the exact scope of a stored record or validated write candidate and any ancestors verified by the host. Use trusted application data when resolving containment. The second converts the reader's typed grants into a correlated `EXISTS` subquery for the model. For example, it can join an organization grant to a team through the membership table inside the subquery. Flint applies it together with the host's existing `Scope` before count and pagination. A model with neither callback requires a global assignment. The list grant also governs the visibility of individual records. A visible record with a denied edit returns 403, and an out-of-scope record returns 404. Creation checks the target, and a move checks both scopes. A successful write returns only the record ID if the caller lacks read access to the result.
 
-Declare host permissions in `AccessConfig.Permissions`. Assign a global requirement to a custom route through `Route.Permission`. In a Go use case call `panel.CheckAccess(ctx, key, scopes...)` with the Laravel app context and authenticated `Principal`. Bind the scope to the command's actual target. For a key in `AccessConfig.Delegated`, the host policy supplies the authoritative grants, including their scopes. Flint applies them to collections and command targets after verifying panel membership. Apply finer collection restrictions through the model's SQL scope. Delegation errors fail the operation with `ErrAccessUnavailable`.
+Declare host permissions in `AccessConfig.Permissions`. Assign a global requirement to a custom route through `Route.Permission`. In a Go use case call `panel.Access().Check(ctx, key, scopes...)` with the Laravel app context and authenticated `Principal`. Bind the scope to the command's actual target. For a key in `AccessConfig.Policies.ByPermission`, the host policy supplies the authoritative grants, including their scopes. Apply finer collection restrictions through the model's SQL scope. Policy errors fail the operation with `ErrAccessUnavailable`.
 
-A WebSocket or event adapter verifies identity and session validity independently. Call `EvaluateAccess` for a protected operation to get the decision and its source observation. A revoked right ends delivery for the affected subscription. An unavailable decision suspends protected delivery. The adapter can close the underlying connection if its own session policy requires it. See the [optional WebSocket integration](../realtime/README.md).
+A WebSocket or event adapter verifies identity and session validity independently. Call `panel.Access().Evaluate` for a protected operation to get the decision and its source observation. A revoked right ends delivery for the affected subscription. An unavailable decision suspends protected delivery. The adapter can close the underlying connection if its own session policy requires it. See the [optional WebSocket integration](../realtime/README.md).
 
 ### Replace panel admission or business policy
 
 Set `AccessConfig.Policies.Admission` to make the host policy decide whether a verified account enters the panel. A host with `Config.Authorize` may migrate it to `Admission`. With no replacement, Flint checks panel membership and runs any configured admission policy.
 
-For a business permission, `Policies.ByPermission` takes precedence over `Policies.Default`. A key explicitly assigned to legacy `Delegated` retains its existing membership and grant behavior. Other keys without a host decision use the local snapshot. Given an applicable replacement, Flint uses its decision directly. A denial never falls through to the snapshot or another policy. The application's existing route and model authorization callbacks and model query scopes still apply where configured. Management retains its authoritative check for global `access.manage`.
+For a business permission, `Policies.ByPermission` takes precedence over `Policies.Default`. Other keys without a host decision use the local snapshot. Given an applicable replacement, Flint uses its decision directly. A denial never falls through to the snapshot or another policy. The application's existing route and model authorization callbacks and model query scopes still apply where configured. Management retains its authoritative check for global `access.manage`.
 
 The callback receives the verified participant, permission, intent and trusted scopes in `AccessRequest`. `Socket` describes a verified socket and, for delivery, the event under consideration. `SnapshotView` describes one immutable generation. Its `Member`, `Allows` and `Grants` methods return `ErrAccessUnavailable` when the request has no usable snapshot. A policy can use the snapshot, consult its own source, or combine both. Return `AccessDeny`, `AccessAll` or `AccessScopes`. A zero result or empty set of scopes grants nothing. Only explicit `AccessAll` grants the whole panel. For `AccessQueryGrants`, return the scopes the model can use to constrain its SQL query before count and pagination.
 
-`Policies.AllowColdStart` requires explicit admission and business policies. It lets independent sign-in and autonomous policy paths run during initialization. Any operation that calls for snapshot rights still needs a usable snapshot. An autonomous policy can use its own ready source even when the snapshot has expired. `AccessReady()` remains the readiness of the snapshot.
+`Policies.AllowColdStart` requires explicit admission and business policies. It lets independent sign-in and autonomous policy paths run during initialization. Any operation that calls for snapshot rights still needs a usable snapshot. An autonomous policy can use its own ready source even when the snapshot has expired. `panel.Access().Ready()` remains the readiness of the snapshot.
 
 For renewable delivery authorization, a typed host decision supplies `ObservedAt` from the start of its authoritative read. `ValidUntil` can shorten the authorization. Flint uses the oldest observation of the conditions that approved the operation and applies any applicable snapshot expiry. Legacy callbacks do not establish freshness for a renewable socket lease. Callbacks may return ordinary grants without timing metadata for use with HTTP and Go operations.
 
 ### Share one employee lookup per HTTP request
 
 When an existing staff directory decides who can enter the panel and read
-reports, wrap its lookup once with [`laravel.OnceFor`](https://github.com/laravel/go-framework/blob/v0.4.0/docs/context.md#keyed-values).
+reports, wrap its lookup once with [`laravel.OnceFor`](https://github.com/laravel/go-framework/blob/v0.5.0/docs/context.md#keyed-values).
 Pass the same wrapped function to `Policies.Admission` and the
 `Policies.ByPermission["reports.view"]` callback. Use the verified
 `flint.Principal` as the key so identical subjects in different namespaces
@@ -215,8 +185,8 @@ Use the scoped context supplied by Laravel. Background work derived from that
 context can share its values. The example denies socket access because renewable
 leases require their own freshness checks.
 
-Run the [staff directory example](../access_external_example_test.go) with
-`go test . -run '^ExampleAccessPolicies_externalStaff$' -count=1`.
+Run the [staff directory example](../e2etest/access_external_example_test.go) with
+`go test ./e2etest -run '^ExampleAccessPolicies_externalStaff$' -count=1`.
 
 ### Use Laravel Go policies
 
@@ -264,9 +234,9 @@ Flint so callers can distinguish an outage from a denial. The adapter does
 not replace panel admission, resource scopes or per-operation checks.
 
 Run the HTTP, direct Go and queue example with
-`go test . -run '^TestAuthorizeModelForHTTPGoAndWorker$' -count=1`.
+`go test ./e2etest -run '^TestAuthorizeModelForHTTPGoAndWorker$' -count=1`.
 
-A host that already uses an ACL can return permitted scopes for selected keys through `AccessConfig.Delegated`. A normal denial returns an empty scope set. To own the whole membership and role catalogue, provide an `AccessSource` that maps the host's data into Flint snapshots. Each installation defines its identity and permission mappings explicitly.
+A host that already uses an ACL can return permitted scopes for selected keys through `AccessConfig.Policies.ByPermission`. A normal denial returns `AccessDeny`. To own the whole membership and role catalogue, provide an `AccessSource` that maps the host's data into Flint snapshots. Each installation defines its identity and permission mappings explicitly.
 
 ### Measure list policies
 
@@ -308,26 +278,26 @@ directory query for ancestors. These counts describe this fixture only.
 
 ## Manage rights and observe propagation
 
-`ReadAccess` reads from the authoritative source and verifies global `access.manage`. `ChangeAccess` requires the generation from that read. Built-in mutations use a separate writer transaction and reject a surrounding Laravel transaction. A conflicting generation returns `ErrAccessConflict` and HTTP 409. The built-in store prevents a change that would leave the catalogue without a global manager.
+`Access().Read` reads from the authoritative source and verifies global `access.manage`. `Access().Change` requires the generation from that read. Built-in mutations use a separate writer transaction and reject a surrounding Laravel transaction. A conflicting generation returns `ErrAccessConflict` and HTTP 409. The built-in store prevents a change that would leave the catalogue without a global manager.
 
-Once `flint.Access` is installed, use `CreateRole` and `AssignRole` to manage
+Once `flint.Access` is installed, use `Access().CreateRole` and `Access().AssignRole` to manage
 roles from Go. Both take an expected generation. Use the committed
 generation returned by a successful write for the next one.
 Here `ctx` carries the verified manager, `operator` is an existing member, and
 `reports.view` is a registered permission:
 
 ```go
-catalogue, err := panel.ReadAccess(ctx)
+catalogue, err := panel.Access().Read(ctx)
 if err != nil {
     return err
 }
-generation, err := panel.CreateRole(ctx, catalogue.Generation, flint.AccessRole{
+generation, err := panel.Access().CreateRole(ctx, catalogue.Generation, flint.AccessRole{
     ID: "report-reader", Name: "Report reader", Permissions: []string{"reports.view"},
 })
 if err != nil {
     return err
 }
-_, err = panel.AssignRole(ctx, generation, flint.AccessAssignment{
+_, err = panel.Access().AssignRole(ctx, generation, flint.AccessAssignment{
     Principal: operator, RoleID: "report-reader",
     Scope: flint.ScopeRef{Kind: "store", ID: "42"},
 })
@@ -335,7 +305,7 @@ return err
 ```
 
 The same authorization, scope, conflict, and publication rules apply. For other
-catalogue operations, use `ChangeAccess` directly. No HTTP endpoint is added.
+catalogue operations, use `Access().Change` directly. No HTTP endpoint is added.
 
 The **Create role** form sends `AccessCreateRole` (`create_role`). If the ID is already in use at the submitted generation, the store returns `ErrAccessRoleExists` (HTTP 409, `access_role_exists`); the existing role, its assignments and the generation remain unchanged. Edit the existing role explicitly or choose a different ID. The **Edit role** form uses the existing `AccessPutRole` (`put_role`) upsert.
 
@@ -351,13 +321,13 @@ On **Access → Roles**, choose **Create role** or **Edit**. Permissions are gro
 
 Under **Assignments**, select the member, role, and an explicit scope. **Entire panel** is panel-wide. **One application scope** requires both the kind and the ID. For example, use `project / 42` only if the host actually resolves that type and ID and uses it when authorizing its operations. Flint has no built-in project directory: suggestions come from existing assignments, not from a host project catalogue. These controls are the same in React and Vue.
 
-To use an external catalogue, implement `AccessSource` for full consistent generations. Include stored inactive permission keys in its snapshots. Increase the generation on every committed change. Implement `AccessManager` to enable writes from Flint. Its `Apply` must verify the actor, reject stale generations, preserve a global manager and report the committed generation atomically. Implement `AccessCreateRole` as insert-only in that same transaction; do not map it to the existing upsert. For `AccessPutRole`, Flint reconciles inactive keys against the authoritative snapshot at the expected generation before calling `Apply`; the manager receives the complete replacement role. The generation check in `Apply` prevents stale edits from restoring grants removed by another writer. The host can call `NotifyAccessChange` after any change it commits outside Flint. The bootstrap CLI applies to the built-in store.
+To use an external catalogue, implement `AccessSource` for full consistent generations. Include stored inactive permission keys in its snapshots. Increase the generation on every committed change. Implement `AccessManager` to enable writes from Flint. Its `Apply` must verify the actor, reject stale generations, preserve a global manager and report the committed generation atomically. Implement `AccessCreateRole` as insert-only in that same transaction; do not map it to the existing upsert. For `AccessPutRole`, Flint reconciles inactive keys against the authoritative snapshot at the expected generation before calling `Apply`; the manager receives the complete replacement role. The generation check in `Apply` prevents stale edits from restoring grants removed by another writer. The host can call `panel.Access().NotifyChange` after any change it commits outside Flint. The bootstrap CLI applies to the built-in store.
 
 Configure `AccessConfig.RedisConnection` using a named Laravel Redis connection or provide a custom broadcast `AccessBus`. Set a distinct `InstallationID` for each installation sharing Redis. Replicas of an installation use the same ID. Start the local runtime before changing permissions when a broadcast bus is configured. If omitted, the Redis channel uses the Laravel environment and Flint table prefix. Each process subscribes independently and reloads from the source after commit. A successful change means it has committed. Each process applies it when its local snapshot is replaced.
 
 The refresh interval defaults to 30 seconds. `MaxAge=0` keeps using the latest successful snapshot through a prolonged source outage. A positive `MaxAge` starts at the beginning of the successful source read. Operations that need the snapshot return 503 after expiry until the next successful reload. Access management can still use the authoritative source for recovery. If Redis is down at startup, the worker waits briefly, loads from the source and relies on the timer until subscribing. A restored subscription triggers a reload.
 
-Expose `AccessStatus()` through the host's authenticated operations or health interface. It gives the local generation, snapshot observation, last successful reload and sanitized source and bus diagnostics. This interface remains usable while the authorization snapshot is unavailable. `WatchAccessChanges(ctx)` observes applied generations. It reports participant changes when they can be attributed safely. A changed role, a generation gap or an ambiguous update requests a full recheck.
+Expose `panel.Access().Status()` through the host's authenticated operations or health interface. It gives the local generation, snapshot observation, last successful reload and sanitized source and bus diagnostics. This interface remains usable while the authorization snapshot is unavailable. `panel.Access().WatchChanges(ctx)` observes applied generations. It reports participant changes when they can be attributed safely. A changed role, a generation gap or an ambiguous update requests a full recheck.
 
 ### Choose a refresh policy for several replicas
 
@@ -388,8 +358,8 @@ An in-flight request keeps the decision it already acquired.
 ### Verify a revocation across replicas
 
 Keep the generation returned by `ChangeAccess`. For each web process, check
-`AccessStatus().Available` and wait for its `Generation` to reach or exceed
-the committed generation. `AccessReady()` alone can still describe an older
+`panel.Access().Status().Available` and wait for its `Generation` to reach or exceed
+the committed generation. `panel.Access().Ready()` alone can still describe an older
 usable snapshot. Each ordinary HTTP or direct Go resource decision keeps
 the snapshot it started with. A second replica can therefore still show
 an edit link and accept an edit while its refresh is pending.
@@ -411,11 +381,20 @@ Flint session. After recovery, the same session can use the remaining
 permissions. This assumes the account and session store remain reachable
 and the session has not expired.
 
-Run `go test . -run '^TestAccessReplica' -count=1` to exercise two panel
+Run `go test ./e2etest -run '^TestAccessReplica' -count=1` to exercise two panel
 instances with a shared SQLite access catalogue, a separate business
 database and controlled notification delivery. The tests also cover an
 [export grant revoked while the list is open](background-operations.md#revoke-export-access-with-an-open-list).
 The outage test uses a switchable access source and a real independent browser session.
+
+<details>
+<summary>Security &amp; transport invariants for Access snapshots and external catalogues</summary>
+
+- **RCU snapshot lifetime:** Each HTTP request or direct Go call keeps the single immutable generation acquired at entry; revocations apply when a process installs the next generation.
+- **External `AccessSource` / `AccessManager`:** `Apply` must verify the actor, reject stale generations, preserve at least one global manager, treat `AccessCreateRole` as insert-only, and preserve dormant permission keys until explicitly removed via `RemoveDormantPermissions`.
+- **Fail-closed outages:** With positive `MaxAge`, expired snapshots return HTTP 503 (`ErrAccessUnavailable`) rather than falling back to allow; authoritative catalogue writes read and mutate the writer directly.
+
+</details>
 
 ## Observe administrator trash and restore
 
@@ -458,7 +437,7 @@ The module supplies only a permission ceiling to the existing `Check` and
 `Grants` methods. The same backend route, navigation and element callbacks
 run in both modes through the ordinary route registry; there is no separate browser rule engine. The Access extension owns route selection and the exit notice. CRUD and other modules receive ordinary action capabilities and do not inspect preview state. Without the module
 there is no read-only mount and no permission ceiling. A module can build an
-element's props with `panel.CheckAccess(r.Context(), "reports.export") == nil`
+element's props with `panel.Access().Check(r.Context(), "reports.export") == nil`
 in either mode. Use `Grants` through the existing resource layer when the
 operation needs record scopes. The preview does not invent a second callback
 or a second cache.
@@ -490,12 +469,3 @@ means the request cannot mutate. Render the control only when the URL is
 present and enforce authorization in the mutation handler.
 
 Use `layoutNotice.linkUrl` for the exit target.
-
-<details lang="ru">
-<summary>Как посмотреть админку с правами роли</summary>
-
-Установите `flint.RolePreview()` и выдайте право `flint.AccessPreview` тем, кто проверяет
-роли. Просмотр сужает права текущего сотрудника. Откройте разрешённую страницу, проверьте
-отказ в записи по прямой ссылке и выйдите из режима просмотра.
-
-</details>

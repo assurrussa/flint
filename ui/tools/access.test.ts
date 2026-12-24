@@ -5,7 +5,7 @@ import { assignmentChange, createAccessEditor, matchingRoles, principalKey, role
 import { matchingAdministrators } from '../src/shared/administrators.ts'
 
 import { groupSelection, permissionGroups, selectedChoices, visibleChoices, withChoices } from '../src/shared/accessPermissions.ts'
-import { translate } from '../src/shared/locale.ts'
+import { ensureLocale, translate } from '../src/shared/locale.ts'
 
 const accessData: AccessData = {
   snapshot: { generation: '9007199254740993', members: [], roles: [], assignments: [] },
@@ -155,7 +155,8 @@ test('a duplicate role ID does not disable the create form or turn it into an ed
   assert.equal(requests.mock.callCount(), 3)
 })
 
-test('the chooser groups exact keys and marks partial without including delegated or retired rights', () => {
+test('the chooser groups exact keys and marks partial without including delegated or retired rights', async () => {
+  await ensureLocale('ru')
   const keys = ['resource.catalog.items.list', 'resource.catalog.items.update', 'resource.catalog.items.list', 'standalone', '__proto__.edit']
   const groups = permissionGroups(keys, (text, values) => translate('ru', text, values))
   assert.deepEqual(groups.map(group => group.key), ['resource.catalog.items', '', '__proto__'])

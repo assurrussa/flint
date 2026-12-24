@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package laravelmodel_test
 
 import (
@@ -19,6 +21,7 @@ import (
 )
 
 func TestBulkUpdatePreflightsScopePolicyAndRevisionBeforeWrites(t *testing.T) {
+	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "bulk-update.sqlite"),
 	}))

@@ -26,9 +26,7 @@ func (p *Service) AccessPermissions() []string {
 }
 
 func (p *Service) AssignablePermissions() []string {
-	return slices.DeleteFunc(p.AccessPermissions(), func(key string) bool {
-		return p.Config.Delegated[key] != nil
-	})
+	return p.AccessPermissions()
 }
 
 // AccessWritable reports whether the configured authoritative source accepts changes.

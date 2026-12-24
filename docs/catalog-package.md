@@ -76,7 +76,7 @@ Both receive the authorized `choices` when available. Preserve the distinction
 between an empty array and a missing selection. See the [React](../examples/starter/web/testdata/catalog/ui/react/Tags.tsx)
 and [Vue](../examples/starter/web/testdata/catalog/ui/vue/Tags.vue) implementations.
 
-The desk lists scoped products through `ListRecords`. It requests two
+The desk lists scoped products through `Records().List`. It requests two
 [automatic section forms](custom-pages.md#save-a-resource-section) for the
 first visible product. The general section reuses the SKU editor. Pricing
 saves separately. The tags control belongs to the full CRUD form. The module
@@ -156,9 +156,10 @@ originals. It adds these files to the application's own TypeScript roots.
 Only the selected client and its imports enter the check. An unrelated file
 in another dependency stays out. React uses `tsc` and Vue uses `vue-tsc`.
 
-For a custom client, refresh `flint-sdk.tgz` with `flint-ui` or
-`flint:prepare-ui`. Keep the existing Vite configuration, aliases and
-`overrides`. Merge the missing development dependencies and scripts from the
+For a custom client, update `@assurrussa/flint-react` or `@assurrussa/flint-vue`
+(or run `go run . flint:upgrade --apply` if migrating from a legacy `flint-sdk.tgz`).
+Keep the existing Vite configuration, aliases and `overrides`. Merge the missing
+development dependencies and scripts from the
 [React](../ui/scaffold/react/package.json) or [Vue](../ui/scaffold/vue/package.json)
 template into the host's `package.json`. For example, add this entry to
 `scripts` for React, substituting `flint-vue` for Vue.
@@ -282,6 +283,5 @@ The two-tab scenario [compares the draft SKU with the server value at
 390 px](catalog-conflict-react.png). Accepting the newer SKU updates the
 grid while the unsaved price remains in its own editor.
 
-For existing hosts, see [upgrading the extension SDK](extensions.md#upgrade-an-existing-client).
-To exercise the upgrade with a previous version of Catalog, run the
-[existing consumer check](consumer-upgrade.md).
+For existing hosts, see [upgrading the extension SDK](extensions.md#upgrade-an-existing-client)
+and run `make test-upgrade` when verifying upgrades against a prior revision.

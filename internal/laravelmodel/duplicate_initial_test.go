@@ -57,6 +57,7 @@ func duplicateSourceResource(declared ...resource.Field) (laravelmodel.Compiled,
 }
 
 func TestDuplicateFormPreservesCreateScalarsAndEmptyChoices(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	if _, err := db.Exec(ctx, `CREATE TABLE duplicate_sources (
   id INTEGER PRIMARY KEY, title TEXT, flag BOOLEAN, detail TEXT, sizes TEXT, optional_sizes TEXT, price INTEGER,
@@ -110,6 +111,7 @@ func TestDuplicateRejectsCustomWireDecoders(t *testing.T) {
 }
 
 func TestDuplicateFormUsesOnlyCurrentChoices(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	if _, err := db.Exec(ctx, `CREATE TABLE duplicate_sources (
 		id INTEGER PRIMARY KEY, title TEXT, flag BOOLEAN DEFAULT 0, detail TEXT, sizes TEXT,

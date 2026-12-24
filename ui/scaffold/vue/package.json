@@ -3,19 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite",
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
     "typecheck:extensions": "node ./node_modules/@assurrussa/flint-vue/typecheck.mjs"
   },
   "dependencies": {
-    "@assurrussa/flint-vue": "file:flint-sdk.tgz",
-    "@inertiajs/vue3": "3.8.0",
-    "vue": "3.5.47"
+    "@assurrussa/flint-vue": "^1.0.0",
+    "@inertiajs/vue3": "^3.8.0",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "6.1.1",
-    "typescript": "5.9.3",
-    "vite": "8.3.8",
-    "vue-tsc": "3.3.14"
+    "@vitejs/plugin-vue": "^6.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.0.0",
+    "vue-tsc": "^3.3.0"
   }
 }

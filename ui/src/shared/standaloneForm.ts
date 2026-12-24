@@ -108,7 +108,15 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
   // multiselect leaves an existing endpoint's request unchanged. Clearing
   // a previously populated selection always sends an explicit empty array.
   for (const field of form.fields) {
-    if (!Object.hasOwn(initial, field.key)) initial[field.key] = field.kind === 'checkbox' ? false : field.kind === 'multiselect' ? [] : ''
+    if (!Object.hasOwn(initial, field.key)) {
+      initial[field.key] = field.kind === 'checkbox'
+        ? false
+        : field.kind === 'multiselect' || field.kind === 'tags'
+          ? []
+          : field.kind === 'keyvalue'
+            ? {}
+            : ''
+    }
   }
   let values = initial
   let saved = false
@@ -128,8 +136,15 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
     for (const listener of listeners) listener()
   }
 
-  function change(key: string, value: FormValue | string[]) {
-    if (snapshot.disabled || !editable.some(field => field.key === key && (field.kind === 'multiselect') === Array.isArray(value))) return
+  function change(key: string, value: FormValue | string[] | Record<string, string>) {
+    const field = editable.find(item => item.key === key)
+    if (snapshot.disabled || !field) return
+    const valid = field.kind === 'multiselect' || field.kind === 'tags'
+      ? Array.isArray(value)
+      : field.kind === 'keyvalue'
+        ? typeof value === 'object' && value !== null && !Array.isArray(value)
+        : typeof value === 'string' || typeof value === 'boolean'
+    if (!valid) return
     values = { ...values, [key]: value }
     write.markDirty(key)
     publish()

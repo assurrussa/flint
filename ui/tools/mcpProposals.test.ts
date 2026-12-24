@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
@@ -13,6 +14,8 @@ const proposal = {
   changes: [{ field: 'price', label: 'Price', before: '149900', after: '129900', currency: 'RUB', fractionDigits: 2 }],
   title: 'Desk mat', proof: 'review-only', applyUrl: path + '/apply', rejectUrl: path + '/reject',
 } as const
+
+await ensureLocale('ru')
 
 test('MCP proposals require per-resource consent and removing a dependency clears only affected grants', () => {
   const keys = createMCPKeys({

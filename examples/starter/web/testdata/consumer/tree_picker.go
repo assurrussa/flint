@@ -146,7 +146,7 @@ func treeCategoriesResource() flint.Registration {
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Editable(), fields.Required()),
 		},
-	}, flint.ModelOptions[TreeCategory]{
+
 		Scope:     visible,
 		Authorize: func(context.Context, resource.Operation, *TreeCategory) error { return nil },
 		Relations: []flint.Relation[TreeCategory]{
@@ -157,7 +157,8 @@ func treeCategoriesResource() flint.Registration {
 				fields.Tree("parent_id", fields.TreeOrderBy("sort_order"), fields.TreeSearchColumn("name")),
 			),
 		},
-	})
+	},
+	)
 }
 
 func treeTeamsResource() flint.Registration {
@@ -171,7 +172,7 @@ func treeTeamsResource() flint.Registration {
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Editable(), fields.Required()),
 		},
-	}, flint.ModelOptions[TreeTeam]{
+
 		Scope: func(_ context.Context, q *model.Builder[TreeTeam]) *model.Builder[TreeTeam] {
 			return q.WhereGt("id", int64(0))
 		},
@@ -185,5 +186,6 @@ func treeTeamsResource() flint.Registration {
 			).AllowAttach(func(context.Context, TreeTeam, TreeDepartment) error { return nil }).
 				AllowDetach(func(context.Context, TreeTeam, TreeDepartment) error { return nil }).Build(),
 		},
-	})
+	},
+	)
 }

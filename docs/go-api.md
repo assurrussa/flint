@@ -11,15 +11,10 @@ open the standalone form type. For a field or method, try
 `flint.Config.BasePath` or `Panel.Run`. The result shows its signature
 and links to the type that declares it.
 
-## Build a panel
+## Everyday starter set
 
-```go
-cfg := flint.Config{LoginURL: "/staff/sign-in", Authorize: authorizeStaff}
-panel := flint.New(cfg, flint.Shell(support())...)
-```
-
-The [first panel example](first-panel.md) defines `support`. The host's
-staff policy receives the context and a verified principal.
+Start with these core entry points when wiring a panel, registering
+models and writing custom Go handlers:
 
 | Task | API | Guide |
 | --- | --- | --- |
@@ -27,11 +22,50 @@ staff policy receives the context and a verified principal.
 | Choose mount, identity, storage and client | [Config](../reference/go/flint.md#config) | [Configuration](configuration.md) |
 | Add dashboard, sidebar, breadcrumbs and search | [Shell](../reference/go/flint.md#shell) | [Your first panel](first-panel.md) |
 | Group related functionality | [Module](../reference/go/flint.md#module) | [Modules](modules.md) |
-| Add separate accounts | [IndependentAuth](../reference/go/flint.md#independentauth) | [Authentication](admin-auth.md) |
-| Manage roles | [Access](../reference/go/flint.md#access) | [Grants and scopes](access.md) |
-| Inspect a narrower role | [RolePreview](../reference/go/flint.md#rolepreview) | [Read-only conditions](access.md#optional-role-preview) |
+| Bind a typed CRUD model | [Model](../reference/go/flint.md#model), [Resource](../reference/go/flint.md#resource), [CRUD](../reference/go/flint.md#crud) | [Resources](resources.md) |
+| Read or update records from Go | `panel.Records()` (`List`, `Read`, `ReadForUpdate`, `Update`) | [Read](#read-a-registered-resource) / [Update](#update-a-registered-resource) |
 
-## Connect your own handlers
+### Build a panel
+
+```go
+cfg := flint.Config{
+    ClientFS:  flintreact.FS(),
+    LoginURL:  "/staff/sign-in",
+    Authorize: authorizeStaff,
+}
+panel := flint.New(cfg, flint.Shell(support())...)
+```
+
+The [first panel example](first-panel.md) defines `support`. The host's
+staff policy receives the context and a verified principal.
+
+### Bind a model
+
+[Model](../reference/go/flint.md#model) binds a unified
+[Resource](../reference/go/flint.md#resource) (optionally paired with a separate
+[ModelOptions](../reference/go/flint.md#modeloptions) when building reusable modules).
+Pass the registration to [CRUD](../reference/go/flint.md#crud) once. See [the product tutorial](resources.md).
+
+Most resources need only `github.com/assurrussa/flint` and
+`github.com/assurrussa/flint/resource/fields`: the root `flint` package re-exports
+common resource types (`flint.ResourceOperation`, `flint.FieldPolicy`, `flint.Presentation`,
+`flint.FormLayout`, `flint.FormTab`, `flint.FormSection`, `flint.GridView`,
+`flint.Choice`, `flint.Badge`, `flint.SummaryKind`, `flint.TrashedMode`),
+operation constants (`flint.OpList` through `flint.OpForceDelete`), sentinel
+errors (`flint.ErrForbidden`, `flint.ErrNotFound`, `flint.ErrInvalidQuery`),
+`flint.AllRows[T]`, and `flint.ProfileFieldsFromForm` / `flint.ProfileSectionFromForm`.
+In `resource/fields`, `fields.EditableFields(...)` and `fields.Merge(...)` group
+writable form fields without repeating `fields.Editable()`, `fields.ColSpan(n)` /
+`fields.ColSpanFull()` control desktop form grid widths, and `fields.Summarize(...)`
+adds server-computed table footer totals.
+
+- [resource/fields](../reference/go/resource-fields.md) builds field definitions and options.
+- [resource](../reference/go/resource.md) defines operations, presentation and record contracts.
+- [crud](../reference/go/crud.md) supplies typed filters for model sources.
+- [datagrid](../reference/go/datagrid.md) and its [Laravel adapter](../reference/go/datagrid-laravel.md) support standalone lists.
+- [dashboard](../reference/go/dashboard.md) builds widgets and actions.
+
+### Connect your own handlers
 
 | Intent | API | Return value or effect |
 | --- | --- | --- |
@@ -47,18 +81,35 @@ The host performs [validation and writes](requests.md). Use `panel.URL`
 from a site route and `flint.PanelMutationURL` for an authorized action
 in a custom panel handler. Check for an empty action URL before rendering it.
 
-## Bind a model
+## Advanced services & integrations
 
-[Model](../reference/go/flint.md#model) pairs a
-[Resource](../reference/go/flint.md#resource) with
-[ModelOptions](../reference/go/flint.md#modeloptions). Pass the registration
-to [CRUD](../reference/go/flint.md#crud) once. See [the product tutorial](resources.md).
+Add these modules, sub-facades and optional adapters when your application
+needs panel-managed accounts, RBAC, background operations, audit history,
+distributed locks or external integrations:
 
-- [resource/fields](../reference/go/resource-fields.md) builds field definitions and options.
-- [resource](../reference/go/resource.md) defines operations, presentation and record contracts.
-- [crud](../reference/go/crud.md) supplies typed filters for model sources.
-- [datagrid](../reference/go/datagrid.md) and its [Laravel adapter](../reference/go/datagrid-laravel.md) support standalone lists.
-- [dashboard](../reference/go/dashboard.md) builds widgets and actions.
+| Task | API | Guide |
+| --- | --- | --- |
+| Add separate accounts | [IndependentAuth](../reference/go/flint.md#independentauth) | [Authentication](admin-auth.md) |
+| Manage roles | [Access](../reference/go/flint.md#access) | [Grants and scopes](access.md) |
+| Inspect a narrower role | [RolePreview](../reference/go/flint.md#rolepreview) | [Read-only conditions](access.md#optional-role-preview) |
+| Coordinate leases across replicas | `locks.Package` (`integrations/locks`) | [Coordinate work across replicas](#coordinate-work-across-replicas) |
+| Connect analytics, uploads, MCP or OIDC | Optional `integrations/*` modules | [Integrations](integrations.md) |
+
+### Sub-facades on `*flint.Panel`
+
+Call panel services from Go handlers, commands or queue workers through seven
+typed sub-facades (`panel.Records()` for everyday resource access, and six
+specialized service facades):
+
+| Sub-facade | Primary operations |
+| --- | --- |
+| `panel.Records()` | `List`, `Read`, `Count`, `Create`, `ReadForUpdate`, `Update`, `RunAction`, `RunBulkAction`, `PreviewImport`, `ApplyImport` |
+| `panel.Access()` | `Check`, `Evaluate`, `Read`, `Change`, `CreateRole`, `AssignRole`, `Start`, `Stop`, `WaitReady`, `Status`, `WatchChanges` |
+| `panel.Auth()` | `MailReady`, `ReadySSO`, `RunMail`, `RunMailCleanup`, `SSOCallbackPath`, `SessionMiddleware`, `RealtimeIdentity`, `ReadRealtimeSession` |
+| `panel.Operations()` | `QueueExport`, `OpenExport`, `List`, `Read`, `MarkRead`, `Dismiss` |
+| `panel.Appearance()` | `Read`, `Save` |
+| `panel.History()` | `Read`, `Compare`, `PreviewRestore`, `Restore`, `AuditEvents` |
+| `panel.Inbox()` | `Notify`, `Queue`, `Contact`, `ResolvePreference`, `SetPreference` |
 
 ## Work outside a page request
 
@@ -85,12 +136,12 @@ func changePalette(ctx context.Context, app *laravel.App, panel *flint.Panel,
     principal flint.Principal, palette string,
 ) (appearance.Outcome, error) {
     ctx = flint.WithPrincipal(app.Context(ctx), principal)
-    project, err := panel.ReadProjectAppearance(ctx)
+    project, err := panel.Appearance().Read(ctx)
     if err != nil {
         return appearance.Outcome{}, err
     }
     project.Palette = palette
-    return panel.SaveProjectAppearance(ctx, project)
+    return panel.Appearance().Save(ctx, project)
 }
 ```
 
@@ -98,7 +149,7 @@ The public `github.com/assurrussa/flint/appearance` package defines the project,
 
 ### Read a registered resource
 
-Use `ListRecords` for a page and `ReadRecord` for a single active record by
+Use `panel.Records().List` for a page and `panel.Records().Read` for a single active record by
 its exact ID. Both use the resource's list policy and scope. A reader can
 open the detail even when the edit form is forbidden.
 
@@ -107,7 +158,7 @@ func productDetail(ctx context.Context, app *laravel.App, panel *flint.Panel,
     principal flint.Principal, id string,
 ) (resource.RecordDetail, error) {
     ctx = flint.WithPrincipal(app.Context(ctx), principal)
-    return panel.ReadRecord(ctx, "products", id)
+    return panel.Records().Read(ctx, "products", id)
 }
 ```
 
@@ -120,15 +171,15 @@ for error handling and guidance on external clients.
 
 ### Update a registered resource
 
-Use `ReadRecordForUpdate(ctx, key, id)` to retrieve a record and its revision before editing. The resource's `Scope` and `Authorize` callbacks run for both Go and browser calls. Host callbacks that support Go callers can obtain the identity with `flint.PrincipalFrom(ctx)` and resolve its team or other scope from application data.
+Use `panel.Records().ReadForUpdate(ctx, key, id)` to retrieve a record and its revision before editing. The resource's `Scope` and `Authorize` callbacks run for both Go and browser calls. Host callbacks that support Go callers can obtain the identity with `flint.PrincipalFrom(ctx)` and resolve its team or other scope from application data.
 
 ```go
 func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resource.UpdateOutcome, error) {
-    record, err := panel.ReadRecordForUpdate(ctx, "categories", id)
+    record, err := panel.Records().ReadForUpdate(ctx, "categories", id)
     if err != nil {
         return resource.UpdateOutcome{}, err
     }
-    return panel.UpdateRecord(ctx, "categories", id, resource.UpdateCommand{
+    return panel.Records().Update(ctx, "categories", id, resource.UpdateCommand{
         Revision: record.Revision,
         Values:   map[string]any{"enabled": false},
     })
@@ -137,7 +188,7 @@ func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resour
 
 Pass strings for text fields, Booleans for Boolean fields, and signed Go integers for integer fields. An omitted key leaves the field unchanged. A `nil` value clears a nullable, nonrequired field. Zero values such as `false`, `0`, and `""` are explicit edits. Flint validates these values against the resource definition and returns the resulting record and `Changed`. Integer fields in the returned record use decimal strings, so send native Go integers when making a new patch.
 
-For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `ModelOptions.ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
+For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `flint.Resource[T].ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
 
 For [linked records](relation-forms.md), pass the selection as a
 `[]string` of IDs. A snapshot-based edit needs the original `Snapshot`
@@ -146,12 +197,12 @@ from the edit form in place of a numeric `Revision`.
 Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
 
 For a named operation, [execute a record action from Go](resource-actions.md#call-an-action-from-go)
-with `ExecuteRecordAction` or `ExecuteBulkRecordAction`. Both check the same
+with `panel.Records().RunAction` or `panel.Records().RunBulkAction`. Both check the same
 permissions, state and revisions as the browser.
 
 ## Coordinate work across replicas
 
-Install the optional `github.com/assurrussa/flint/locks` package in your Laravel Go application options. It works in handlers, jobs and commands that receive the application's context.
+Install the optional `github.com/assurrussa/flint/integrations/locks` package in your Laravel Go application options. It works in handlers, jobs and commands that receive the application's context.
 
 ```go
 options := laravel.Options{

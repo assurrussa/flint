@@ -1,5 +1,5 @@
 import type { GridSort } from '../datagrid/contract.ts'
-import type { FormProps, ListProps, ListRecord, Values } from './contracts.ts'
+import type { Field, FieldChoice, FieldValue, FormProps, ListProps, ListRecord, Values } from './contracts.ts'
 import { confirmAction, notifyServer } from './feedback.ts'
 import { currentLocale, localized, translate, type Language } from './locale.ts'
 import { display, listFilters, pageURL } from './list.ts'
@@ -15,6 +15,8 @@ export interface RelationTab {
   createUrl?: string
   attachUrl?: string
   candidatesUrl?: string
+  pivotFields?: Field[]
+  pivotChoices?: Record<string, FieldChoice[]>
 }
 
 export const maxRelationSelection = 100
@@ -82,26 +84,45 @@ export interface RelationTableState {
   busy: boolean
   writing?: boolean
   error?: string
+  pivotErrors?: Record<string, string>
+  editingPivot?: ListRecord
   form?: FormProps
 }
 
-export function relationRows(page: ListProps, language: Language, editing: boolean) {
+export function relationRows(page: ListProps, language: Language, editing: boolean, tab?: RelationTab, picker = false) {
   const fields = page.resource.fields.filter(field => field.read && !field.hideOnIndex)
+  const pivotFields = !picker && tab?.pivotFields?.length ? tab.pivotFields.filter(pf => pf.read) : []
   return {
-    columns: fields.map(field => ({
-      key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable,
-      image: field.display,
-    })),
+    columns: [
+      ...fields.map(field => ({
+        key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable,
+        image: field.display,
+      })),
+      ...pivotFields.map(pf => ({
+        key: '__pivot:' + pf.key,
+        label: localized(language, pf.label, pf.labels),
+        sortable: false,
+        image: undefined,
+      })),
+    ],
     rows: (page.rows ?? []).map(row => ({
       ...row,
       badges: Object.fromEntries(fields.filter(field => field.badges).map(field =>
         [field.key, fieldBadge(field, row.values[field.key], language)])),
       downloads: Object.fromEntries(fields.filter(field => field.upload).map(field =>
         [field.key, recordMediaSource(row.values[field.key])])),
-      values: Object.fromEntries(fields.map(field => [field.key, field.upload || field.display
-        ? row.values[field.key] ?? null : display(row.values[field.key], language, field.currency)])),
+      values: {
+        ...Object.fromEntries(fields.map(field => [field.key, field.upload || field.display
+          ? row.values[field.key] ?? null : display(row.values[field.key], language, field.currency)])),
+        ...Object.fromEntries(pivotFields.map(pf => {
+          const raw = row.pivot?.[pf.key]
+          const choiceLabel = raw != null && tab?.pivotChoices?.[pf.key]?.find(c => c.value === String(raw))?.label
+          return ['__pivot:' + pf.key, choiceLabel || display(raw, language)]
+        })),
+      },
       actions: !editing ? [] : [
         ...(row.editUrl ? [{ key: 'edit', label: translate(language, 'Edit') }] : []),
+        ...(row.pivotUrl ? [{ key: 'pivot', label: translate(language, 'Edit pivot') }] : []),
         ...(row.detachUrl ? [{ key: 'detach', label: translate(language, 'Detach') }] : []),
       ],
     })),
@@ -191,22 +212,29 @@ export function createRelationTable(url: string, saved: () => void) {
     if (listeners.size) void load()
   }
 
-  async function write(target: string, method: 'DELETE' | 'POST') {
-    if (state.busy || !listeners.size) return
+  async function write(target: string, method: 'DELETE' | 'POST' | 'PATCH', body?: Record<string, unknown>) {
+    if (state.busy || !listeners.size) return false
     cancel()
-    show({ busy: true, writing: true, error: undefined })
-    const outcome = await requestJSON<{ saved: boolean }>(target, method,
-      method === 'POST' ? { ids: state.selected } : undefined).catch(() => undefined)
-    if (!listeners.size) return
+    show({ busy: true, writing: true, error: undefined, pivotErrors: undefined })
+    const outcome = await requestJSON<{ saved: boolean; errors?: Record<string, string>; notification?: unknown }>(
+      target, method, body,
+    ).catch(() => undefined)
+    if (!listeners.size) return false
     if (!outcome?.response.ok || !outcome.data.saved) {
       const notice = rejectionNotice(outcome?.response.status ?? 0, outcome?.response.headers)
-      show({ busy: false, writing: false, error: notice?.message ?? 'The operation could not be completed.' })
-      return
+      const formErr = outcome?.data?.errors?._form
+      show({
+        busy: false, writing: false,
+        pivotErrors: outcome?.data?.errors,
+        error: formErr ?? (outcome?.data?.errors ? undefined : notice?.message ?? 'The operation could not be completed.'),
+      })
+      return false
     }
     notifyServer(outcome.data.notification)
-    show({ busy: false, writing: false })
+    show({ busy: false, writing: false, editingPivot: undefined, pivotErrors: undefined })
     if (method === 'POST') saved()
     else refresh()
+    return true
   }
 
   return {
@@ -219,17 +247,28 @@ export function createRelationTable(url: string, saved: () => void) {
       show({ busy: false })
     },
     closeForm: () => show({ form: undefined }),
+    closePivot: () => show({ editingPivot: undefined, pivotErrors: undefined }),
     reset: () => { show({ filters: {} }); apply() },
     select(id: string) {
       if (!state.page?.rows?.some(row => row.id === id && row.canAttach)) return
       if (state.selected.length >= maxRelationSelection && !state.selected.includes(id)) return
       show({ selected: state.selected.includes(id) ? state.selected.filter(key => key !== id) : [...state.selected, id] })
     },
-    attach(target: string) {
-      if (state.selected.length) return write(target, 'POST')
+    attach(target: string, pivot?: Record<string, FieldValue>) {
+      if (!state.selected.length) return
+      const payload: Record<string, unknown> = { ids: state.selected }
+      if (pivot && Object.keys(pivot).length > 0) payload.pivot = pivot
+      return write(target, 'POST', payload)
+    },
+    updatePivot(target: string, pivot: Record<string, FieldValue>) {
+      return write(target, 'PATCH', { pivot })
     },
     async action(row: ListRecord, key: string) {
       if (key === 'edit' && row.editUrl) return open(row.editUrl)
+      if (key === 'pivot' && row.pivotUrl) {
+        show({ editingPivot: row, pivotErrors: undefined })
+        return
+      }
       if (key !== 'detach' || !row.detachUrl) return
       const { language } = currentLocale.getState()
       if (await confirmAction({

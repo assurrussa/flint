@@ -6,32 +6,52 @@ import { expect } from '@playwright/test';
 
 export const hostHeading = 'Flint example host';
 
-// Keep interception active until Inertia renders the destination. Removing
-// the last route mid-visit can stall a lazy-loaded module in Chromium.
-export async function visitCategoriesWith(page, change) {
-  const list = '**/admin/categories';
-  const fixture = async route => {
+export function visitCategoriesWith(page, change) {
+  return visitListWith(page, '/admin/categories', 'Categories', change);
+}
+
+// A fetched body's original size and compression do not describe the
+// replacement. Let Playwright calculate Content-Length from the new bytes.
+export function fulfillModified(route, response, payload) {
+  const headers = response.headers();
+  delete headers['content-length'];
+  delete headers['content-encoding'];
+  return route.fulfill({ status: response.status(), headers, ...payload });
+}
+
+export async function visitListWith(page, path, heading, change) {
+  const link = page.locator(`#flint-sidebar nav a[href="${path}"]`);
+  await visitWithResponse(page, { path, link, heading, status: 200 }, async route => {
     const response = await route.fetch();
     const data = await response.json();
     change(data.props);
-    const headers = response.headers();
-    delete headers['content-length'];
-    delete headers['content-encoding'];
-    await route.fulfill({ status: response.status(), headers, json: data });
+    await fulfillModified(route, response, { json: data });
+  });
+}
+
+// Keep interception active until Inertia renders the destination. Removing
+// the last route mid-visit can stall a lazy-loaded module in Chromium.
+export async function visitWithResponse(page, { path, link, heading, status }, respond) {
+  const pattern = '**' + path;
+  let visits = 0;
+  const fixture = route => {
+    visits++;
+    return respond(route);
   };
-  await page.route(list, fixture);
+  await page.route(pattern, fixture);
   try {
     const [response] = await Promise.all([
-      page.waitForResponse(res => new URL(res.url()).pathname === '/admin/categories' &&
+      page.waitForResponse(res => new URL(res.url()).pathname === path &&
         res.request().method() === 'GET' && res.request().headers()['x-inertia'] === 'true'),
-      page.locator('#flint-sidebar nav a[href="/admin/categories"]').click(),
+      link.click(),
     ]);
-    expect(response.status()).toBe(200);
+    expect(response.status()).toBe(status);
     expect(Number(response.headers()['content-length'])).toBe((await response.body()).byteLength);
-    await expect(page).toHaveURL(/\/admin\/categories$/);
-    await expect(page.getByRole('heading', { name: 'Categories', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(path);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    expect(visits).toBe(1);
   } finally {
-    await page.unroute(list, fixture);
+    await page.unroute(pattern, fixture);
   }
 }
 
@@ -119,18 +139,18 @@ export function field(page, name) {
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
-export async function grantOrderReports(page, permissions = []) {
+export async function grantOrderReports(page, permissions = [], role = { id: 'reports', name: 'Order reports' }) {
   await page.goto('/panel/access');
   await button(page, 'Create role').click();
-  await page.getByLabel('Role ID').fill('reports');
-  await page.getByLabel('Role name').fill('Order reports');
+  await page.getByLabel('Role ID').fill(role.id);
+  await page.getByLabel('Role name').fill(role.name);
   for (const suffix of ['demo-orders.list', 'demo-orders.export', 'demo-sellers.list', 'demo-products.list']) {
     await page.getByRole('checkbox', { name: 'resource.' + suffix }).check();
   }
   for (const name of permissions) await page.getByRole('checkbox', { name, exact: true }).check();
   await button(page, 'Save').click();
   await expect(page.getByRole('region', { name: 'Roles', exact: true })
-    .getByRole('listitem').filter({ hasText: 'Order reports' })).toBeVisible();
+    .getByRole('listitem').filter({ hasText: role.name })).toBeVisible();
   await page.getByRole('tab', { name: 'Members' }).click();
   const member = page.getByRole('region', { name: 'Members', exact: true }).getByText('flint-admin/2', { exact: true });
   await expect(button(page, 'Add member')).toBeVisible();
@@ -151,10 +171,10 @@ export async function grantOrderReports(page, permissions = []) {
     await expect(operator).toHaveCount(0);
   }
   await assignments.getByLabel('Member', { exact: true }).selectOption({ label: 'flint-admin/2' });
-  await assignments.getByLabel('Role', { exact: true }).selectOption('reports');
+  await assignments.getByLabel('Role', { exact: true }).selectOption(role.id);
   await assignments.getByLabel('Scope', { exact: true }).selectOption('panel');
   await button(assignments, 'Assign role').click();
-  await expect(assignments.getByText('Order reports · Entire panel', { exact: true })).toBeVisible();
+  await expect(assignments.getByText(role.name + ' · Entire panel', { exact: true })).toBeVisible();
 }
 
 export async function previewOrderReports(page) {

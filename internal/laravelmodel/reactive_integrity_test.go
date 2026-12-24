@@ -15,6 +15,7 @@ import (
 )
 
 func TestReactiveHiddenDependencyKeepsStoredResults(t *testing.T) {
+	t.Parallel()
 	ctx, _ := quoteFixture(t)
 	def, opts := quoteDefinition()
 	def.Presentation.Rules = map[string]resource.FieldRules{"item": {VisibleWhen: resource.Equal("vendor", "east")}}
@@ -55,6 +56,7 @@ func TestReactiveHiddenDependencyKeepsStoredResults(t *testing.T) {
 }
 
 func TestRepeaterWithoutPositionRejectsUnpersistableOrder(t *testing.T) {
+	t.Parallel()
 	ctx, _, p := basketFixture(t)
 	def, opts := p.definition()
 	opts.Repeaters = []laravelmodel.Group[basket]{p.lines().Reorderable("")}

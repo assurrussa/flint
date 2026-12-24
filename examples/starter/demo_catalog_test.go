@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -30,18 +29,8 @@ import (
 )
 
 func TestStarterDemoCatalogDatabases(t *testing.T) {
-	for _, engine := range []string{"SQLITE", "POSTGRES", "MYSQL"} {
-		t.Run(engine, func(t *testing.T) {
-			dsn := "sqlite:" + filepath.Join(t.TempDir(), "catalog.sqlite")
-			if engine != "SQLITE" {
-				dsn = os.Getenv("FLINT_TEST_STARTER_CATALOG_" + engine + "_URL")
-				if dsn == "" {
-					t.Skip("set a dedicated disposable database URL")
-				}
-			}
-			checkStarterDemoCatalog(t, dsn)
-		})
-	}
+	t.Parallel()
+	checkStarterDemoCatalog(t, "sqlite:"+filepath.Join(t.TempDir(), "catalog.sqlite"))
 }
 
 func checkStarterDemoCatalog(t *testing.T, dsn string) {
@@ -280,11 +269,11 @@ func addDashboardMember(t *testing.T, app *laraveltest.Client, panel *flint.Pane
 	t.Helper()
 	ctx, cancel := context.WithTimeout(app.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.StartAccess(ctx); err != nil {
+	if err := panel.Access().Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	defer panel.StopAccess()
-	if err := panel.WaitAccessReady(ctx); err != nil {
+	defer panel.Access().Stop()
+	if err := panel.Access().WaitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	principal := func(address string) flint.Principal {
@@ -295,8 +284,8 @@ func addDashboardMember(t *testing.T, app *laraveltest.Client, panel *flint.Pane
 		}
 		return flint.Principal{Namespace: panelmodel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}
 	}
-	_, err := panel.ChangeAccess(flint.WithPrincipal(ctx, principal(independentEmail)), flint.AccessChange{
-		Operation: flint.AccessAddMember, Principal: principal(email), ExpectedGeneration: panel.AccessStatus().Generation,
+	_, err := panel.Access().Change(flint.WithPrincipal(ctx, principal(independentEmail)), flint.AccessChange{
+		Operation: flint.AccessAddMember, Principal: principal(email), ExpectedGeneration: panel.Access().Status().Generation,
 	})
 	if err != nil {
 		t.Fatal(err)

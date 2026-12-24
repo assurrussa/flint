@@ -1,10 +1,12 @@
 """Install the previous archive and upgrade it without changing application code."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import threading
 
 from upgrade_client import check_unchanged, installed_package
 
@@ -77,6 +79,15 @@ def prepare(app, client, standalone, source):
         (app / 'tsconfig.json').write_text(json.dumps(tsconfig))
     else:
         shutil.copytree(source / 'ui/scaffold' / client, app)
+        pkg_path = app / 'package.json'
+        pkg = json.loads(pkg_path.read_text())
+        exact = {**config.get('dependencies', {}), **config.get('devDependencies', {})}
+        for section in ('dependencies', 'devDependencies'):
+            for dep in list(pkg.get(section, {})):
+                if dep in exact:
+                    pkg[section][dep] = exact[dep]
+        pkg['dependencies'][name] = 'file:flint-sdk.tgz'
+        pkg_path.write_text(json.dumps(pkg, indent=2) + '\n')
         peers = None
         (app / 'pages').mkdir(exist_ok=True)
         page = 'Analytics.tsx' if client == 'react' else 'Analytics.vue'
@@ -143,25 +154,69 @@ def compile_host(app, client, name, peers, output):
 
 
 def exercise(work, source, browser):
-    result = {}
-    for standalone in (True, False):
+    serial = os.environ.get('FLINT_TEST_SERIAL') == '1'
+    lock = threading.Lock()
+
+    def run_group(standalone):
         group = 'components' if standalone else 'panel'
         hosts = {}
+        group_result = {}
         for client in ('react', 'vue'):
             app = work / group / client
             name, peers = prepare(app, client, standalone, source)
             hosts[client] = app, name, peers, host_files(app)
-            result[name] = {}
-        for stage, tree in (('before', source), ('after', root)):
+            group_result[name] = {}
+
+        def build_stage(stage, tree):
             build = work / group / stage
-            for client, (app, name, peers, files) in hosts.items():
+
+            def build_one(client):
+                app, name, peers, files = hosts[client]
                 archive = tree / 'ui/sdk' / (name.split('/')[1] + '.tgz')
                 proof = install(app, name, archive, stage)
                 compile_host(app, client, name, peers, build / 'dist' / client)
                 check_unchanged(files, host_files(app), name + ' ' + stage)
                 proof['sourceSHA256'] = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
-                result[name][stage] = proof
+                return name, proof
+
+            if serial:
+                for client in ('react', 'vue'):
+                    name, proof = build_one(client)
+                    group_result[name][stage] = proof
+            else:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    for name, proof in pool.map(build_one, ('react', 'vue')):
+                        group_result[name][stage] = proof
+            return build
+
+        def run_browser(build, stage):
             browser(build, 'upgrade-' + group + '-' + stage, upgrade=True)
-            for _, name, _, _ in hosts.values():
-                print('PASS archive', name, stage, 'npm ci, typecheck, build, form, row action, 320px', flush=True)
+            with lock:
+                for _, name, _, _ in hosts.values():
+                    print('PASS archive', name, stage, 'npm ci, typecheck, build, form, row action, 320px', flush=True)
+
+        before_build = build_stage('before', source)
+        if serial:
+            run_browser(before_build, 'before')
+            after_build = build_stage('after', root)
+            run_browser(after_build, 'after')
+        else:
+            # before_build/dist is immutable once built, so its browser check can overlap
+            # with installing and compiling the in-place 'after' upgrade.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                before_browser = pool.submit(run_browser, before_build, 'before')
+                after_build = build_stage('after', root)
+                after_browser = pool.submit(run_browser, after_build, 'after')
+                before_browser.result()
+                after_browser.result()
+        return group_result
+
+    result = {}
+    if serial:
+        for standalone in (True, False):
+            result.update(run_group(standalone))
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for part in pool.map(run_group, (True, False)):
+                result.update(part)
     return result

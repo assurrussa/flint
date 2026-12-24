@@ -10,9 +10,9 @@ import unittest
 from unittest.mock import patch
 
 from release_policy import SERIES, shared_dependencies
-from release_candidate import PATCHES, documented_versions, next_candidate, release_versions, tag, verify_published_refs
+from release_candidate import PATCHES, documented_versions, next_candidate, release_versions, select_candidate, tag, verify_published_refs
 from release_evidence import Invalid, integration_set, integrations, verify_patches
-from release_modules import ADAPTERS, ANALYTICS, CORE, MEDIA, MCP, MODULES, UPLOADS, pin_dependencies, verify_adapter
+from release_modules import ADAPTERS, ANALYTICS, CORE, DEPENDENCIES, MEDIA, MCP, MODULES, UPLOADS, pin_dependencies, verify_adapter
 
 CANDIDATE = next_candidate([])
 
@@ -39,6 +39,25 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(versions[CORE], SERIES[CORE] + '-rc.11')
         for path in ADAPTERS:
             self.assertEqual(versions[path], SERIES[path] + '-rc.11')
+
+    def test_select_candidate_validation(self):
+        tags = [SERIES[CORE] + '-rc.1', tag(MCP, SERIES[MCP] + '-rc.1')]
+        self.assertEqual(select_candidate(tags), next_candidate(tags))
+        self.assertEqual(select_candidate(tags, ''), next_candidate(tags))
+        expected = {path: SERIES[path] + '-rc.3' for path in MODULES}
+        for spec in ('3', 'rc.3', SERIES[CORE] + '-rc.3'):
+            self.assertEqual(select_candidate(tags, spec), expected)
+        for bad in ('0', '-1', 'rc.0', SERIES[CORE] + '-rc.0', SERIES[CORE] + '-rc.3-alpha',
+                    'v2.0.0-rc.3', '3\n', '   ', 3):
+            with self.subTest(bad=bad):
+                self.assertRaises(ValueError, select_candidate, tags, bad)
+        for stale in ('1', 'rc.1', SERIES[CORE] + '-rc.1'):
+            with self.subTest(stale=stale):
+                self.assertRaisesRegex(ValueError, 'greater than existing rc.1', select_candidate, tags, stale)
+        self.assertRaisesRegex(ValueError, 'greater than existing rc.2',
+                               select_candidate, [tag(MCP, SERIES[MCP] + '-rc.2')], '2')
+        self.assertRaisesRegex(ValueError, 'already stable',
+                               select_candidate, [tag(MCP, SERIES[MCP])], '3')
 
     @patch('release_candidate.subprocess.check_output')
     def test_public_tags_match_commits(self, remote):
@@ -121,7 +140,7 @@ class EvidenceTests(unittest.TestCase):
                             dict(criteria=['B2.3'], status='pass', processor='loopback'),
                             dict(criteria=['B2.4'], status='pass', issuer='loopback')])
         for path in ADAPTERS:
-            keys = [CORE, path, UPLOADS] if path == MEDIA else [CORE, path]
+            keys = [path, *sorted(DEPENDENCIES[path])]
             data['consumers'][path.split('/')[-1]] = {key: versions[key] for key in keys}
         data['dependencies'] = {name: shared_dependencies(selected) for name, selected in data['consumers'].items()}
         baseline = copy.deepcopy(data)
@@ -166,8 +185,8 @@ class ModuleTests(unittest.TestCase):
         return folder
 
     def test_all_consumers(self):
-        for module, deps in ((UPLOADS, [CORE]), (MCP, [CORE]), (ANALYTICS, [CORE]), (MEDIA, [CORE, UPLOADS]),
-                             (CORE + '/examples/starter', list(MODULES))):
+        cases = [(module, sorted(deps)) for module, deps in DEPENDENCIES.items() if deps]
+        for module, deps in cases:
             with self.subTest(module=module):
                 folder = self.fixture(module, deps)
                 pins = {path: pin(path) for path in deps}

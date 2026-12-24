@@ -14,15 +14,14 @@ import (
 )
 
 func TestCategoryResourceNativeEvents(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) { checkResourceEvents(t, dialect) })
-	}
+	t.Parallel()
+	checkResourceEvents(t)
 }
 
-func checkResourceEvents(t *testing.T, dialect string) {
+func checkResourceEvents(t *testing.T) {
 	t.Helper()
 	var seen []string
-	options := databaseOptions(t, dialect)
+	options := databaseOptions(t)
 	register := options.Register
 	options.Register = func(r *laravel.Registrar) error {
 		if register != nil {

@@ -46,30 +46,13 @@ views unchanged.
 
 ![Export two orders and two columns in React on a narrow screen](starter-export-selection-react.png)
 
-<details lang="ru">
-<summary>Как выгрузить в XLSX заказы со всех страниц с текущими фильтрами</summary>
-
-Примените фильтры в списке заказов и выберите **Экспорт → XLSX**.
-Если открыли режим выбора записей, сначала нажмите **Выйти**.
-В файл попадут все доступные заказы в текущем порядке. Например,
-если фильтрам соответствуют 27 заказов, а на второй странице видны
-семь, в файле будет 27 строк данных и заголовок.
-
-Для ресурса включите формат `excel.XLSX` в `flint.Export[Order]()`.
-При вызове из Go передайте фильтры в `ExportRequest.Filters` и оставьте
-`RecordIDs` равным `nil`. Пустой срез идентификаторов вызовет ошибку.
-При каждом вызове `panel.ExportRecords` сервер заново проверяет права
-на список и экспорт и применяет ограничения приложения.
-
-</details>
-
 ## Enable the operation
 
 Import `github.com/assurrussa/laravel-go-excel` as `excel` and configure the
-existing `flint.ModelOptions[Order]` before registering the resource.
+existing `flint.Resource[Order]` before registering the resource.
 
 ```go
-options.Export = flint.Export[Order]().
+res.Export = flint.Export[Order]().
     Fields("id", "status", "fulfillment", "total").
     Formats(excel.CSV, excel.XLSX).
     Authorize(canExportOrders).
@@ -89,7 +72,7 @@ export declaration leaves the permission, button and route unregistered.
   selection and sort apply on every request. Ties use the primary key.
   The database query runs when the download is requested. Changes
   committed since the last page load can affect which rows match.
-- The resource's `ModelOptions.Authorize` must allow both `resource.List`
+- The resource's `flint.Resource[T].Authorize` must allow both `resource.List`
   and `resource.Export`. Each receives a nil record. Neither a role grant
   nor the export builder's policy can override a denial.
 - With Access, assign `resource.demo-orders.list` and
@@ -123,7 +106,7 @@ path after a successful call.
 
 ```go
 func writeOrders(ctx context.Context, panel *flint.Panel, dst io.Writer) error {
-    file, err := panel.ExportRecords(ctx, "demo-orders", flint.ExportRequest{
+    file, err := panel.Records().Export(ctx, "demo-orders", flint.ExportRequest{
         Format:    excel.XLSX,
         RecordIDs: []string{"17", "42", "105"},
         Fields:    []string{"total", "status", "id"},
@@ -215,7 +198,7 @@ all changes together. Both operations run synchronously.
 ## Export from a host-owned list without CRUD
 
 A standalone DataGrid does not register a Flint resource. Its host can call
-`Panel.ExportRows(ctx, source, format)` from its own authenticated route. No
+`Panel.Records().ExportRows(ctx, source, format)` from its own authenticated route. No
 routes, navigation entries, grid controls, or CRUD permissions are installed.
 The server-controlled `flint.StandaloneExport` declares a stable audit and
 filename key, ordered headers, permitted CSV/XLSX formats, and explicit
@@ -251,7 +234,7 @@ CSV uses a comma by default. A host can opt in to another separator
 (such as a semicolon for a local spreadsheet convention) per download:
 
 ```go
-file, err := panel.ExportRowsWithOptions(ctx, source, excel.CSV, excel.FormatOptions{CSVDelimiter: ';'})
+file, err := panel.Records().ExportRows(ctx, source, excel.CSV, excel.FormatOptions{CSVDelimiter: ';'})
 ```
 
 Use zero options for XLSX. A nonzero delimiter on XLSX or an unsupported

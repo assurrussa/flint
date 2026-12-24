@@ -7,7 +7,7 @@ A grid can be used on a custom page or as the list of a Flint resource. Both
 paths render the same table. A host using the grid alone does not register
 CRUD, a panel session, or a default data endpoint.
 
-See [optional summaries](ux-upgrade.md#an-optional-summary-for-orders) for the narrow layout, visible field rules, Workspace persistence and standalone SDK examples.
+See [Resource fields and presentation](resource-fields.md) and [Personal workspace](workspace.md) for narrow summary layouts, visible field rules and saved table preferences.
 
 ## The three boundaries
 
@@ -84,12 +84,11 @@ See the independent React and Vue examples in
 
 ### Model-backed resource actions
 
-Use [`flint.Action` and `flint.FormAction`](resource-actions.md) for a row
+Use [`flint.Action` and `flint.FormAction`](resource-actions.md) in `flint.Resource[T].Actions` for a row
 menu command that also appears in the detail view. A command can request
 input, require a separate permission and opt into atomic execution for
 selected rows. The resource owns the action and its transaction.
 
-For an existing row-only update, keep `resource.Action[T]` in `Actions`.
 The React and Vue row menus show the commands the server permits for that
 record. A click sends the current revision to the server-provided URL. Flint
 locks the scoped record and checks both update and action permissions again.
@@ -97,7 +96,7 @@ The server computes the changes and runs the ordinary model update, including
 validation and the transactional write hook. An action cannot grant access to
 edit the underlying fields.
 
-Set `ModelOptions[T].ValidateCreate` and `ValidateUpdate` to apply Laravel Go
+Set `flint.Resource[T].ValidateCreate` and `ValidateUpdate` to apply Laravel Go
 validation rules to the proposed model. The update hook sees the saved values
 of omitted fields. See the [publish example](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action).
 
@@ -270,25 +269,6 @@ dependency on resource filters.
 [Order resource](../examples/starter/bootstrap/orders.go) ·
 [React desktop](order-status-react.png) · [Vue mobile](order-status-mobile-vue.png)
 
-<details lang="ru">
-<summary>Как переключать статусы заказов в списке, сохраняя поиск и фильтры</summary>
-
-Выберите продавца, введите поисковый запрос и переключитесь с черновиков
-на заказы в обработке. Ссылки над списком меняют только фильтр статуса.
-Поиск, остальные фильтры, сортировка и размер страницы сохранятся.
-Список откроется с первой страницы без выделенных строк.
-
-Чтобы добавить ссылки, включите `fields.Filterable()` у текстового поля
-`status`. В `GridPresentation.FilterLinks` передайте `&resource.GridFilterLinks{…}`
-с ключом `status` и значениями из `fields.Badges` в нужном порядке.
-Если у списка уже есть раскладка, измените только `FilterLinks`, как во
-втором примере выше.
-
-Ссылка «Все» убирает `filter.status` из адреса. Если оставить `filter.status=`,
-в списке будут только заказы с пустым статусом.
-
-</details>
-
 ### Filter a boolean field
 
 In Starter, open **Categories** and select **Protected**. The list shows
@@ -375,17 +355,43 @@ on the accumulated list.
 
 ### Resource trash
 
-Opt in with `SoftDelete: true` on a versioned resource whose model directly
-declares `DeletedAt *time.Time` mapped to nullable `deleted_at`. Create the
-column with a native Laravel migration. Keep the host scope about ownership
-and visibility; Flint itself filters by the deletion state. Deletion and
-restoration use native Laravel model updates, increment the revision and both
-run the existing write hooks. Restoring requires an explicit `resource.Restore`
-policy decision (and its own permission when Access is enabled). There is no
-permanent-delete endpoint for an opted-in resource. Individual trash and
-restore operations use [the resource connection](resource-forms.md#use-a-separate-database-for-ordinary-forms)
-when configured. Otherwise they use the request database. Selecting a different
-database inside `Scope` alone cannot redirect a native write.
+Opt in with `SoftDelete: true` on a resource whose model declares
+`DeletedAt *time.Time` mapped to nullable `deleted_at` (either directly on the
+struct or via an embedded `SoftDeletes` struct). `SoftDelete` works with
+`RevisionColumn`, `SnapshotConcurrency()` and `LastWriteWins()`. Keep the host
+scope about ownership and visibility; Flint filters by the deletion state using
+three explicit modes (`filter.deleted`):
+
+- `without` (default, empty) — active records only.
+- `with` — both active and trashed records.
+- `only` (or legacy `true`) — trashed records only.
+
+Deletion and restoration run inside a transaction with write hooks. Restoring
+requires an explicit `resource.Restore` policy decision (and permission when
+Access is enabled). To allow permanent removal of already-trashed rows, opt in
+explicitly with `ForceDelete: true` (and `BulkForceDelete: true`) on
+`flint.Resource[T]` and authorize `flint.OpForceDelete` (`resource.ForceDelete`);
+active rows can never be force-deleted directly. Individual trash, restore and
+force-delete operations use [the resource connection](resource-forms.md#use-a-separate-database-for-ordinary-forms)
+when configured. Otherwise they use the request database.
+
+### Table summaries
+
+Attach `fields.Summarize(...)` (`flint.SummarySum`, `flint.SummaryAvg`,
+`flint.SummaryMin`, `flint.SummaryMax`, `flint.SummaryCount`) to readable
+numeric or text fields on a resource to render a `<tfoot>` totals row in React
+and Vue (and a compact totals card in narrow summary mode):
+
+```go
+fields.Decimal("total", "Total", fields.Sortable(),
+    fields.Summarize(flint.SummarySum, flint.SummaryAvg))
+```
+
+Flint computes all declared aggregates in one SQL query over the active
+authorized `Scope` and filters, supporting `int64`, `float64` and
+`numeric.Decimal`, and automatically hides summary cells for any field
+withheld by `AuthorizeFields(ctx)`. Standalone grids accept precomputed totals
+through `flint.Grid.Summaries` (`map[string][]datagrid.SummaryItem`) without SQL coupling.
 
 ## Declare CRUD filters
 
@@ -451,15 +457,15 @@ filter with additional conditions.
 Reuse [Laravel model scopes as filters](native-scopes.md) with typed arguments.
 [Resource links](resource-links.md) carry the selected filters, sort and page to the same list under the current panel prefix.
 
-`ModelOptions.DefaultFilters` sets server-side fallbacks for registered
+`flint.Resource[T].DefaultFilters` sets server-side fallbacks for registered
 filters. For example, open a catalogue in city 1 and show only active
 products until the operator searches for a particular product.
 
 ```go
 // Declare city as an integer field and name with fields.Searchable().
-options.Filters = []crud.Option[Product]{crud.WithFilters(crud.Exact[Product]("city"))}
-options.DefaultFilters = map[string]string{"city": "1"}
-options.ListScope = func(ctx context.Context, filters map[string]string) (crud.Predicate[Product], error) {
+res.Filters = []crud.Option[Product]{crud.WithFilters(crud.Exact[Product]("city"))}
+res.DefaultFilters = map[string]string{"city": "1"}
+res.ListScope = func(ctx context.Context, filters map[string]string) (crud.Predicate[Product], error) {
     if filters[resource.Search] != "" {
         return nil, nil
     }
@@ -486,10 +492,10 @@ constraints. Direct record lookups, recent record IDs and relation managers
 keep their own query context. A record found with a different city filter
 can still be read if its access policy allows it. The browser's `/view`
 route opens that record over the index, so the list query must also succeed.
-For example, a denied default list returns HTTP 403 even if `ReadRecord`
+For example, a denied default list returns HTTP 403 even if `panel.Records().Read`
 can read that record directly.
 Keep mandatory row restrictions in `Scope` and permissions in `Authorize`.
-The [list tests](../resource_list_scope_test.go) exercise the HTTP and Go APIs
+The [list tests](../e2etest/resource_list_scope_test.go) exercise the HTTP and Go APIs
 and CSV downloads with two teams.
 
 ## Create form suggestions
@@ -532,8 +538,8 @@ sort key. Cursor traversal is not a snapshot of concurrent database writes.
 
 Choose `Counted` for numbered pages. `Simple` drops the count but still
 skips preceding rows on a deep page. Use `Cursor` to walk a long ordered
-list when an exact total and jumping to an arbitrary page are unnecessary.
-[Compare the same page across all three strategies](client-profile.md#profile-an-order-list).
+list when an exact total and jumping to an arbitrary page are unnecessary;
+verify your leading composite index with `flint:doctor --index-prefix`.
 
 The standalone Laravel adapter takes the same strategies via `datagrid.Query`.
 Pass a host-approved relative `PageURL` with the allowed filters and sorting;

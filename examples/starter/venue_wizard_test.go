@@ -31,6 +31,7 @@ type venueDraft struct {
 }
 
 func TestVenueDraftOptIn(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	env := map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_BASE_PATH": dir,

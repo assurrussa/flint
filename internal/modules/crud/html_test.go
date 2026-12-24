@@ -31,12 +31,13 @@ func TestHTMLFieldRoundTripsThroughResource(t *testing.T) {
 		Fields: []flint.Field{
 			fields.HTML("body", "HTML", fields.Column("name"), fields.Editable(), fields.Initial(body)),
 		},
-	}, flint.ModelOptions[article]{
+
 		Scope:          func(_ context.Context, query *model.Builder[article]) *model.Builder[article] { return query },
 		Authorize:      func(context.Context, resource.Operation, *article) error { return nil },
 		ValidateCreate: validate,
 		ValidateUpdate: validate,
-	}))
+	},
+	))
 
 	client.Get(path+"/create").AssertOK().AssertInertia("Flint/Resources/Form").
 		AssertProp("resource.fields.0.kind", "html").AssertProp("initialValues.body", body)

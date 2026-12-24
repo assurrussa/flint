@@ -32,16 +32,28 @@ func (m *manager[T, R]) nestedDraft(ctx context.Context, parentID, id string) (D
 	if row != nil {
 		draft.Original = row
 		draft.Current = *row
-	} else {
-		key := reflect.ValueOf(*parent).FieldByIndex(m.parent.key.index)
-		dest := reflect.ValueOf(&draft.Current).Elem().FieldByIndex(m.foreign.index)
-		if dest.Kind() == reflect.Pointer {
-			dest.Set(reflect.New(dest.Type().Elem()))
-			dest = dest.Elem()
-		}
-		dest.Set(key.Convert(dest.Type()))
+		return draft, nil
 	}
+	m.initNestedDraftParent(parent, &draft.Current)
 	return draft, nil
+}
+
+func (m *manager[T, R]) initNestedDraftParent(parent *T, target *R) {
+	key := reflect.ValueOf(*parent).FieldByIndex(m.parent.key.index)
+	dest := reflect.ValueOf(target).Elem().FieldByIndex(m.foreign.index)
+	if dest.Kind() == reflect.Pointer {
+		dest.Set(reflect.New(dest.Type().Elem()))
+		dest = dest.Elem()
+	}
+	dest.Set(key.Convert(dest.Type()))
+	if m.kind == morphManyKind && len(m.morphType.index) > 0 {
+		mtDest := reflect.ValueOf(target).Elem().FieldByIndex(m.morphType.index)
+		if mtDest.Kind() == reflect.Pointer {
+			mtDest.Set(reflect.New(mtDest.Type().Elem()))
+			mtDest = mtDest.Elem()
+		}
+		mtDest.SetString(m.morphTypeVal)
+	}
 }
 
 func (m *manager[T, R]) ReactiveForm(
@@ -56,7 +68,7 @@ func (m *manager[T, R]) ReactiveForm(
 	if err != nil {
 		return nil, err
 	}
-	return m.target.initialForm(ctx, draft, record, m.ParentField())
+	return m.target.initialForm(ctx, draft, record, m.ParentFields())
 }
 
 func (m *manager[T, R]) PreviewForm(
@@ -71,6 +83,10 @@ func (m *manager[T, R]) PreviewForm(
 	if err != nil {
 		return resource.FormPreview{}, err
 	}
-	deps := m.target.previewInputs(draft, m.ParentField())
-	return m.target.preview(ctx, draft, input, search, deps)
+	fp, err := m.target.effectiveFieldPolicy(ctx, draft.Original)
+	if err != nil {
+		return resource.FormPreview{}, err
+	}
+	deps := m.target.previewInputsFor(draft, m.ParentFields(), fp)
+	return m.target.previewFor(ctx, draft, input, search, deps, fp)
 }

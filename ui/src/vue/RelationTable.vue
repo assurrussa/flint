@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue'
-import type { FormProps } from '../shared/contracts.ts'
+import type { FieldValue, FormProps } from '../shared/contracts.ts'
 import type { NestedEditor } from '../shared/editor.ts'
 import { createRelationTable, maxRelationSelection, relationRows, type RelationTab } from '../shared/relations.ts'
 import { localized } from '../shared/locale.ts'
@@ -21,16 +21,26 @@ onMounted(() => { void table.load() })
 watch(() => props.active, active => { if (!active) table.deactivate() }, { flush: 'sync' })
 const choosing = ref(false)
 const filtering = ref(false)
+const attachPivot = ref<Record<string, FieldValue>>({})
+const editPivotValues = ref<Record<string, FieldValue>>({})
 const dialog = shallowRef<HTMLDialogElement>()
+const pivotDialog = shallowRef<HTMLDialogElement>()
 const attachButton = shallowRef<HTMLButtonElement>()
+const pivotTrigger = shallowRef<HTMLButtonElement | null>(null)
 function cancelPicker() {
   dialog.value?.querySelector<HTMLButtonElement>('[data-picker-cancel]')?.click()
 }
 watch(dialog, (element, _, cleanup) => {
   if (element) cleanup(openFormDialog(element, cancelPicker, attachButton.value))
 }, { flush: 'post' })
+watch(() => state.value.editingPivot, row => {
+  if (row) editPivotValues.value = { ...(row.pivot ?? {}) }
+})
+watch(pivotDialog, (element, _, cleanup) => {
+  if (element) cleanup(openFormDialog(element, () => { if (!state.value.writing) table.closePivot() }, pivotTrigger.value ?? undefined))
+}, { flush: 'post' })
 const page = computed(() => state.value.page)
-const fields = computed(() => page.value && relationRows(page.value, locale.value.language, !!props.editable))
+const fields = computed(() => page.value && relationRows(page.value, locale.value.language, !!props.editable, props.tab, !!props.cancel))
 const hasActions = computed(() => !!fields.value?.rows.some(row => row.actions.length > 0))
 const search = computed(() => page.value && resourceSearch(page.value.resource))
 const attach = computed(() => props.editable && props.tab.candidatesUrl && props.tab.attachUrl)
@@ -89,7 +99,7 @@ function saved() {
     <template v-if="hasActions" #actions="{ row }">
       <div class="datagrid-action-list">
         <button v-for="action in row.actions" :key="action.key" type="button" class="flint-button flint-button-secondary"
-          :disabled="state.busy" @click="table.action(row, action.key)">{{ action.label }}</button>
+          :disabled="state.busy" @click="action.key === 'pivot' && (pivotTrigger = $event.currentTarget as HTMLButtonElement); table.action(row, action.key)">{{ action.label }}</button>
       </div>
     </template>
     <template v-if="cancel" #leadingCell="{ row }">
@@ -106,11 +116,94 @@ function saved() {
       <template v-else>{{ row.values[column.key] ?? '—' }}</template>
     </template>
   </DataGrid>
+  <p v-if="cancel && state.pivotErrors?._form && !state.error" role="alert" class="flint-alert">{{ t(state.pivotErrors._form) }}</p>
+  <div v-if="cancel && tab.pivotFields?.length" class="flint-pivot-modal-fields">
+    <div v-for="pf in tab.pivotFields" :key="pf.key" class="flint-field" :data-field-invalid="state.pivotErrors?.[pf.key] ? '' : undefined" :data-required="pf.required ? '' : undefined">
+      <label :for="`attach-pivot-${tab.key}-${pf.key}`">{{ localized(locale.language, pf.label, pf.labels) }}</label>
+      <input v-if="pf.kind === 'boolean'" :id="`attach-pivot-${tab.key}-${pf.key}`" type="checkbox"
+        :checked="attachPivot[pf.key] === true" :disabled="state.busy"
+        :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+        :aria-describedby="state.pivotErrors?.[pf.key] ? `attach-pivot-${tab.key}-${pf.key}-error` : undefined"
+        @change="attachPivot = { ...attachPivot, [pf.key]: ($event.currentTarget as HTMLInputElement).checked }" />
+      <select v-else-if="pf.kind === 'select' && tab.pivotChoices?.[pf.key]" :id="`attach-pivot-${tab.key}-${pf.key}`"
+        :value="attachPivot[pf.key] == null ? '' : String(attachPivot[pf.key])" :disabled="state.busy"
+        :required="pf.required" :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+        :aria-describedby="state.pivotErrors?.[pf.key] ? `attach-pivot-${tab.key}-${pf.key}-error` : undefined"
+        @change="attachPivot = { ...attachPivot, [pf.key]: ($event.currentTarget as HTMLSelectElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLSelectElement).value }">
+        <option value="">{{ t('Choose an option') }}</option>
+        <option v-for="c in tab.pivotChoices[pf.key]" :key="c.value" :value="c.value">{{ c.label }}</option>
+      </select>
+      <input v-else-if="pf.kind === 'date'" :id="`attach-pivot-${tab.key}-${pf.key}`" type="date"
+        :value="typeof attachPivot[pf.key] === 'string' ? attachPivot[pf.key] : ''" :disabled="state.busy"
+        :required="pf.required" :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+        :aria-describedby="state.pivotErrors?.[pf.key] ? `attach-pivot-${tab.key}-${pf.key}-error` : undefined"
+        @input="attachPivot = { ...attachPivot, [pf.key]: ($event.currentTarget as HTMLInputElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLInputElement).value }" />
+      <textarea v-else-if="pf.kind === 'textarea'" :id="`attach-pivot-${tab.key}-${pf.key}`" rows="2"
+        :value="attachPivot[pf.key] == null ? '' : String(attachPivot[pf.key])" :disabled="state.busy"
+        :required="pf.required" :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+        :aria-describedby="state.pivotErrors?.[pf.key] ? `attach-pivot-${tab.key}-${pf.key}-error` : undefined"
+        @input="attachPivot = { ...attachPivot, [pf.key]: ($event.currentTarget as HTMLTextAreaElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLTextAreaElement).value }" />
+      <input v-else :id="`attach-pivot-${tab.key}-${pf.key}`" type="text" :inputmode="pf.kind === 'integer' ? 'numeric' : undefined"
+        :value="attachPivot[pf.key] == null ? '' : String(attachPivot[pf.key])" :disabled="state.busy"
+        :required="pf.required" :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+        :aria-describedby="state.pivotErrors?.[pf.key] ? `attach-pivot-${tab.key}-${pf.key}-error` : undefined"
+        @input="attachPivot = { ...attachPivot, [pf.key]: ($event.currentTarget as HTMLInputElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLInputElement).value }" />
+      <p v-if="state.pivotErrors?.[pf.key]" :id="`attach-pivot-${tab.key}-${pf.key}-error`" class="flint-field-error">{{ state.pivotErrors[pf.key] }}</p>
+    </div>
+  </div>
   <footer v-if="cancel" class="flint-editor-actions flint-actions">
     <button class="flint-button flint-button-secondary" type="button" data-picker-cancel="" :disabled="state.writing" @click="cancel()">{{ t('Cancel') }}</button>
     <button class="flint-button" type="button" :disabled="state.busy || !state.selected.length"
-      @click="table.attach(tab.attachUrl!)">{{ t('Attach') }}{{ state.selected.length ? ' (' + state.selected.length + ')' : '' }}</button>
+      @click="table.attach(tab.attachUrl!, tab.pivotFields?.length ? attachPivot : undefined)">{{ t('Attach') }}{{ state.selected.length ? ' (' + state.selected.length + ')' : '' }}</button>
   </footer>
+  <Teleport v-if="state.editingPivot && state.editingPivot.pivotUrl && tab.pivotFields?.length" to="body">
+    <dialog ref="pivotDialog" class="flint-editor-dialog" data-surface="modal" aria-labelledby="flint-pivot-edit-title">
+      <div class="flint-edit">
+        <header class="flint-heading"><h1 id="flint-pivot-edit-title">{{ t('Edit pivot') }} · #{{ state.editingPivot.id }}</h1></header>
+        <form class="flint-panel flint-form" @submit.prevent.stop="table.updatePivot(state.editingPivot.pivotUrl!, editPivotValues)">
+          <p v-if="state.error || state.pivotErrors?._form" role="alert" class="flint-alert">{{ t(state.error || state.pivotErrors?._form || '') }}</p>
+          <div class="flint-pivot-modal-fields">
+            <div v-for="pf in tab.pivotFields" :key="pf.key" class="flint-field" :data-field-invalid="state.pivotErrors?.[pf.key] ? '' : undefined" :data-required="pf.required ? '' : undefined">
+              <label :for="`edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}`">{{ localized(locale.language, pf.label, pf.labels) }}</label>
+              <input v-if="pf.kind === 'boolean'" :id="`edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}`" type="checkbox"
+                :checked="editPivotValues[pf.key] === true" :disabled="state.busy"
+                :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+                :aria-describedby="state.pivotErrors?.[pf.key] ? `edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}-error` : undefined"
+                @change="editPivotValues = { ...editPivotValues, [pf.key]: ($event.currentTarget as HTMLInputElement).checked }" />
+              <select v-else-if="pf.kind === 'select' && tab.pivotChoices?.[pf.key]" :id="`edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}`"
+                :value="editPivotValues[pf.key] == null ? '' : String(editPivotValues[pf.key])" :disabled="state.busy"
+                :required="pf.required" :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+                :aria-describedby="state.pivotErrors?.[pf.key] ? `edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}-error` : undefined"
+                @change="editPivotValues = { ...editPivotValues, [pf.key]: ($event.currentTarget as HTMLSelectElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLSelectElement).value }">
+                <option value="">{{ t('Choose an option') }}</option>
+                <option v-for="c in tab.pivotChoices[pf.key]" :key="c.value" :value="c.value">{{ c.label }}</option>
+              </select>
+              <input v-else-if="pf.kind === 'date'" :id="`edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}`" type="date"
+                :value="typeof editPivotValues[pf.key] === 'string' ? editPivotValues[pf.key] : ''" :disabled="state.busy"
+                :required="pf.required" :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+                :aria-describedby="state.pivotErrors?.[pf.key] ? `edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}-error` : undefined"
+                @input="editPivotValues = { ...editPivotValues, [pf.key]: ($event.currentTarget as HTMLInputElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLInputElement).value }" />
+              <textarea v-else-if="pf.kind === 'textarea'" :id="`edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}`" rows="2"
+                :value="editPivotValues[pf.key] == null ? '' : String(editPivotValues[pf.key])" :disabled="state.busy"
+                :required="pf.required" :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+                :aria-describedby="state.pivotErrors?.[pf.key] ? `edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}-error` : undefined"
+                @input="editPivotValues = { ...editPivotValues, [pf.key]: ($event.currentTarget as HTMLTextAreaElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLTextAreaElement).value }" />
+              <input v-else :id="`edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}`" type="text" :inputmode="pf.kind === 'integer' ? 'numeric' : undefined"
+                :value="editPivotValues[pf.key] == null ? '' : String(editPivotValues[pf.key])" :disabled="state.busy"
+                :required="pf.required" :aria-invalid="state.pivotErrors?.[pf.key] ? true : undefined"
+                :aria-describedby="state.pivotErrors?.[pf.key] ? `edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}-error` : undefined"
+                @input="editPivotValues = { ...editPivotValues, [pf.key]: ($event.currentTarget as HTMLInputElement).value === '' && pf.nullable ? null : ($event.currentTarget as HTMLInputElement).value }" />
+              <p v-if="state.pivotErrors?.[pf.key]" :id="`edit-pivot-${tab.key}-${state.editingPivot.id}-${pf.key}-error`" class="flint-field-error">{{ state.pivotErrors[pf.key] }}</p>
+            </div>
+          </div>
+          <footer class="flint-actions flint-editor-actions">
+            <button type="button" class="flint-button flint-button-secondary" :disabled="state.writing" @click="table.closePivot()">{{ t('Cancel') }}</button>
+            <button type="submit" class="flint-button" :disabled="state.busy">{{ t('Save') }}</button>
+          </footer>
+        </form>
+      </div>
+    </dialog>
+  </Teleport>
   <Teleport v-if="choosing" to="body">
     <dialog class="flint-editor-dialog flint-relation-picker" ref="dialog" data-wide="" data-surface="modal"
       aria-labelledby="flint-attach-title">

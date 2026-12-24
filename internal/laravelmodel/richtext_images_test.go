@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package laravelmodel_test
 
 import (
@@ -26,6 +28,7 @@ type imageArticle struct {
 }
 
 func TestRichTextMediaReadsCurrentParentOnWriter(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	replicaURL := "sqlite://" + filepath.Join(dir, "replica.sqlite")
 	writerURL := "sqlite://" + filepath.Join(dir, "writer.sqlite")
@@ -83,6 +86,7 @@ func TestRichTextMediaReadsCurrentParentOnWriter(t *testing.T) {
 }
 
 func TestRichTextImageHonorsHostListPolicy(t *testing.T) {
+	t.Parallel()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "images.sqlite"),
 	}))

@@ -7,8 +7,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/mcpwire"
+	coremcp "github.com/assurrussa/flint/mcp"
 )
 
 const (
@@ -20,10 +20,10 @@ const (
 
 type developerReader interface {
 	Done() <-chan struct{}
-	Capabilities(ctx context.Context) (flint.DeveloperCapabilities, error)
-	Catalog(ctx context.Context) ([]flint.DeveloperCatalogEntry, error)
-	Describe(ctx context.Context, key string) (flint.DeveloperResource, error)
-	ClientContract(ctx context.Context) (flint.DeveloperClientContract, error)
+	Capabilities(ctx context.Context) (coremcp.DeveloperCapabilities, error)
+	Catalog(ctx context.Context) ([]coremcp.DeveloperCatalogEntry, error)
+	Describe(ctx context.Context, key string) (coremcp.DeveloperResource, error)
+	ClientContract(ctx context.Context) (coremcp.DeveloperClientContract, error)
 }
 
 type developerInput struct {
@@ -43,17 +43,17 @@ func developerServer(ctx context.Context, r developerReader, log *slog.Logger) *
 	s.AddReceivingMiddleware(developerGuard(ctx, r, log))
 	mcp.AddTool(s, tool(devCatalogTool, "List resources available for inspection in this application."),
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (
-			*mcp.CallToolResult, catalogResult[flint.DeveloperCatalogEntry], error,
+			*mcp.CallToolResult, catalogResult[coremcp.DeveloperCatalogEntry], error,
 		) {
 			items, err := r.Catalog(ctx)
-			return result(ctx, catalogResult[flint.DeveloperCatalogEntry]{Resources: items}, len(items), err)
+			return result(ctx, catalogResult[coremcp.DeveloperCatalogEntry]{Resources: items}, len(items), err)
 		})
 	mcp.AddTool(s, tool(devDescribeTool, "Describe declared fields, forms and relationships without fetching records."),
 		func(ctx context.Context, _ *mcp.CallToolRequest, input developerInput) (
-			*mcp.CallToolResult, flint.DeveloperResource, error,
+			*mcp.CallToolResult, coremcp.DeveloperResource, error,
 		) {
 			if input.Resource == "" {
-				return nil, flint.DeveloperResource{}, errInvalidRequest
+				return nil, coremcp.DeveloperResource{}, errInvalidRequest
 			}
 			item, err := r.Describe(ctx, input.Resource)
 			return result(ctx, item, 1, err)
@@ -62,7 +62,7 @@ func developerServer(ctx context.Context, r developerReader, log *slog.Logger) *
 		"Bundled pages need not be active.")
 	mcp.AddTool(s, contract,
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (
-			*mcp.CallToolResult, flint.DeveloperClientContract, error,
+			*mcp.CallToolResult, coremcp.DeveloperClientContract, error,
 		) {
 			client, err := r.ClientContract(ctx)
 			return result(ctx, client, 1, err)
@@ -70,7 +70,7 @@ func developerServer(ctx context.Context, r developerReader, log *slog.Logger) *
 	return s
 }
 
-func developerAllows(access flint.DeveloperCapabilities, name string) bool {
+func developerAllows(access coremcp.DeveloperCapabilities, name string) bool {
 	switch name {
 	case devCatalogTool, devDescribeTool:
 		return access.Resources
@@ -123,7 +123,7 @@ func developerGuard(parent context.Context, r developerReader, log *slog.Logger)
 }
 
 func developerTools(
-	ctx context.Context, next mcp.MethodHandler, req mcp.Request, r developerReader, before flint.DeveloperCapabilities,
+	ctx context.Context, next mcp.MethodHandler, req mcp.Request, r developerReader, before coremcp.DeveloperCapabilities,
 ) (mcp.Result, error) {
 	raw, err := next(ctx, listToolsMethod, req)
 	list, ok := raw.(*mcp.ListToolsResult)

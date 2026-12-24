@@ -10,7 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/assurrussa/flint"
+	coremcp "github.com/assurrussa/flint/mcp"
 )
 
 const (
@@ -21,9 +21,9 @@ const (
 
 type proposer interface {
 	ProposalTools() (create, update bool)
-	ProposeCreate(ctx context.Context, key string, values map[string]any, requestID string) (flint.MCPProposal, error)
-	ProposeUpdate(ctx context.Context, key, id string, values map[string]any, requestID string) (flint.MCPProposal, error)
-	ProposalStatus(ctx context.Context, proposalID string) (flint.MCPProposalStatus, error)
+	ProposeCreate(ctx context.Context, key string, values map[string]any, requestID string) (coremcp.Proposal, error)
+	ProposeUpdate(ctx context.Context, key, id string, values map[string]any, requestID string) (coremcp.Proposal, error)
+	ProposalStatus(ctx context.Context, proposalID string) (coremcp.ProposalStatus, error)
 }
 
 type proposalAccess struct {
@@ -82,12 +82,12 @@ func (a proposalAccess) challenge(name string, raw json.RawMessage) {
 
 // Keep the local result and its SDK-inferred schema independent of HTTP URLs.
 type localProposal struct {
-	ProposalID string                    `json:"proposalId,omitempty"`
-	Operation  string                    `json:"operation"`
-	Status     string                    `json:"status"`
-	Changes    []flint.MCPProposalChange `json:"changes,omitempty"`
-	ReviewPath string                    `json:"reviewPath,omitempty"`
-	ExpiresAt  *time.Time                `json:"expiresAt,omitempty"`
+	ProposalID string                   `json:"proposalId,omitempty"`
+	Operation  string                   `json:"operation"`
+	Status     string                   `json:"status"`
+	Changes    []coremcp.ProposalChange `json:"changes,omitempty"`
+	ReviewPath string                   `json:"reviewPath,omitempty"`
+	ExpiresAt  *time.Time               `json:"expiresAt,omitempty"`
 }
 
 type proposalInput struct {
@@ -152,7 +152,7 @@ func proposalTool(name, description, schema string) *mcp.Tool {
 	}
 }
 
-func addProposalTools[T any](s *mcp.Server, r proposer, access proposalAccess, project func(flint.MCPProposal) T) {
+func addProposalTools[T any](s *mcp.Server, r proposer, access proposalAccess, project func(coremcp.Proposal) T) {
 	if !access.create && !access.update {
 		return
 	}
@@ -171,9 +171,9 @@ func addProposalTools[T any](s *mcp.Server, r proposer, access proposalAccess, p
 			})
 	}
 	mcp.AddTool(s, tool(statusTool, "Check a proposal submitted under this authorization."),
-		func(ctx context.Context, _ *mcp.CallToolRequest, in statusInput) (*mcp.CallToolResult, flint.MCPProposalStatus, error) {
+		func(ctx context.Context, _ *mcp.CallToolRequest, in statusInput) (*mcp.CallToolResult, coremcp.ProposalStatus, error) {
 			if in.ProposalID == "" {
-				return nil, flint.MCPProposalStatus{}, errInvalidRequest
+				return nil, coremcp.ProposalStatus{}, errInvalidRequest
 			}
 			status, err := r.ProposalStatus(ctx, in.ProposalID)
 			return result(ctx, status, 1, err)

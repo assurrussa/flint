@@ -1,5 +1,5 @@
-import type { EditorValue, Field, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
-import { confirmAction, hasConfirmationOverride } from './feedback.ts'
+import type { ActionEffect, EditorValue, Field, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
+import { confirmAction, hasConfirmationOverride, notify } from './feedback.ts'
 import { applyRules, fieldEntry } from './formRules.ts'
 import { icons, type IconName } from './icons.ts'
 import { localized, localizedError, translate, type Language, type Parameters } from './locale.ts'
@@ -179,6 +179,14 @@ export function actionError(validation: ActionValidation, language: Language, dr
   return validationMessage(validation, language, key, message)
 }
 
+export function actionChoiceSource(draft: ActionDraft, key: string): string | undefined {
+  const form = draft.control.action.form
+  if (!form?.choicesUrl || !form.choiceSearch?.includes(key)) return undefined
+  const target = new URL(form.choicesUrl, 'https://panel.invalid')
+  target.searchParams.set('field', key)
+  return target.pathname + target.search
+}
+
 export function actionFields(draft: ActionDraft, language: Language) {
   return fields(draft).filter(field => !field.concealed).map(field => {
     const key = field.key
@@ -189,9 +197,83 @@ export function actionFields(draft: ActionDraft, language: Language) {
       choices: fieldEntry(draft.control.action.form?.choices, key)?.map(choice => ({
         ...choice, label: localized(language, choice.label, choice.labels),
       })),
+      searchUrl: actionChoiceSource(draft, key),
       error: error && validationMessage(draft, language, key, error),
     }
   })
+}
+
+const validEffectTones = new Set<NonNullable<ActionEffect['tone']>>(['success', 'info', 'warning', 'error'])
+
+export function safeSameOriginPath(raw?: string): string | undefined {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || /[\u0000-\u001f\u007f\\]/.test(raw)) return undefined
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    try {
+      const parsed = new URL(raw, window.location.origin)
+      if (parsed.origin !== window.location.origin) return undefined
+      return parsed.pathname + parsed.search + parsed.hash
+    } catch {
+      return undefined
+    }
+  }
+  return raw
+}
+
+export function triggerActionDownload(download: NonNullable<ActionEffect['download']>) {
+  if (typeof document === 'undefined') return
+  const link = document.createElement('a')
+  link.download = download.filename || 'download'
+  let objectUrl: string | undefined
+  try {
+    if (download.dataBase64) {
+      const binary = atob(download.dataBase64)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+      const blob = new Blob([bytes], { type: download.contentType || 'application/octet-stream' })
+      objectUrl = URL.createObjectURL(blob)
+      link.href = objectUrl
+    } else {
+      const safeUrl = safeSameOriginPath(download.url)
+      if (!safeUrl) return
+      link.href = safeUrl
+      link.rel = 'noopener'
+    }
+    link.style.display = 'none'
+    document.body.append(link)
+    link.click()
+    link.remove()
+  } catch {
+    if (objectUrl) URL.revokeObjectURL(objectUrl)
+    return
+  }
+  if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl!), 60_000)
+}
+
+export function applyActionEffect(
+  effect: ActionEffect,
+  hasServerNotice: boolean,
+  navigate?: (url: string) => void,
+): { redirected: boolean } {
+  try {
+    if (effect.download) triggerActionDownload(effect.download)
+  } catch {
+    // Download failure must not leave action busy state stuck.
+  }
+  if (!hasServerNotice && effect.notice) {
+    const tone = effect.tone && validEffectTones.has(effect.tone) ? effect.tone : 'success'
+    notify({
+      type: tone,
+      message: effect.notice,
+      ...(effect.operationId && { operationId: effect.operationId }),
+    })
+  }
+  const safeRedirect = safeSameOriginPath(effect.redirectUrl)
+  if (safeRedirect) {
+    if (navigate) navigate(safeRedirect)
+    else if (typeof window !== 'undefined') window.location.assign(safeRedirect)
+    return { redirected: true }
+  }
+  return { redirected: false }
 }
 
 export function actionPayload(control: ActionControl, draft?: ActionDraft) {

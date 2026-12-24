@@ -62,16 +62,6 @@ that language. **Copy prompt** includes the library ID, an English search
 and your preferred answer language. **Read** opens the corresponding
 guide directly. These controls work without a Context7 account.
 
-<details lang="ru">
-<summary>Как получить ответ на русском языке</summary>
-
-Выберите тему и язык **Russian**. Под списком появится вопрос по-русски.
-Кнопка **Copy prompt** копирует английский запрос для поиска и просьбу
-ответить на русском. По ссылке рядом можно открыть пример в руководстве
-и развернуть короткое пояснение на русском.
-
-</details>
-
 For your own search, name the screen and the operation. For instance, ask how the
 **My posts** handlers declare edit, trash and restore icons on a grid row.
 Compare the result with [the row actions in the guide](grids.md#offer-row-actions).

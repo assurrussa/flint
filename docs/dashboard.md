@@ -55,31 +55,6 @@ save a width or position.
 See [dashboard providers](navigation-dashboard.md#dashboard-providers) for
 the full set of layouts, permission checks and empty states.
 
-<details lang="ru">
-<summary>Как добавить на дашборд виджет с данными приложения</summary>
-
-Чтобы показать редактору число его черновиков, передайте в
-`dashboard.Metric` две функции приложения. Первая проверяет право видеть
-виджет, вторая получает данные для текущего редактора и возвращает число
-в виде строки.
-
-```go
-func draftsWidget(
-    canRead func(*web.Request) error,
-    countDrafts func(*web.Request) (string, error),
-) flint.DashboardWidget {
-    return dashboard.Metric("my-drafts", "Мои черновики").
-        Authorize(canRead).Value(countDrafts)
-}
-```
-
-Добавьте `draftsWidget(canRead, countDrafts)` в `Module.Widgets`.
-В `countDrafts` ограничьте выборку автором и статусом до подсчёта.
-Проверьте, что чужой черновик не меняет число, а при отказе
-`canRead` функция `countDrafts` вообще не вызывается.
-
-</details>
-
 For a working example, [arrange the starter dashboard for order entry or processing](navigation-dashboard.md#arrange-the-dashboard-for-order-entry-or-processing).
 To monitor background work, [show the last worker and scheduler checks](queue-monitor.md#check-the-queue-worker-and-scheduler).
 
@@ -124,23 +99,13 @@ For model-backed results, opt into
 For a live count in the sidebar, use
 [navigation badges](modules.md#sidebar-icons-counts-and-labels).
 
-<details lang="ru">
-<summary>Как искать только доступные сотруднику записи</summary>
-
-Поиск в `flint.Shell` открывает доступные разделы меню. Чтобы добавить в глобальный поиск
-записи приложения, зарегистрируйте `flint.SearchProvider` в `Module.SearchProviders`.
-Примените ограничения сотрудника к запросу до отбора результатов и возвращайте только
-допустимые заголовки и ссылки.
-
-</details>
-
 ## Choose the right notification
 
 | Situation | How to deliver it |
 | --- | --- |
 | A post was saved and the author is still on the page | Set `Success` on the [form](forms.md) or [grid action](grids.md#offer-row-actions). |
 | A custom page completes a command | Call the SDK's [`notify`](custom-pages.md#connect-actions-to-the-shell) after the response succeeds. |
-| A moderator needs a message they can revisit | Enable [NotificationCenter](notification-center.md) and call `panel.Notify` with a verified recipient and a stable event key. |
+| A moderator needs a message they can revisit | Enable [NotificationCenter](notification-center.md) and call `panel.Inbox().Notify` with a verified recipient and a stable event key. |
 | An import or export finishes later | Use [background operation notices](notification-preferences.md#send-a-background-operation-notice) and the host's Laravel worker. |
 
 A temporary message never creates an inbox record by itself. Choose the
@@ -163,7 +128,7 @@ calls this function with its Laravel application context.
 <!-- source: testdata/docs/office/notifications.go | func ExportReady -->
 ```go
 func ExportReady(ctx context.Context, panel *flint.Panel, recipient flint.Principal, exportID string) error {
-    return panel.Notify(flint.WithPrincipal(ctx, recipient), flint.InboxMessage{
+    return panel.Inbox().Notify(flint.WithPrincipal(ctx, recipient), flint.InboxMessage{
         IdempotencyKey: "posts.export." + exportID,
         Kind:           "posts.export.ready",
         Title:          "Post export ready",

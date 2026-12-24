@@ -1,6 +1,6 @@
 import { openSettingsSections } from './settings-navigation.js';
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { fulfillModified, signInDirectory } from './support.js';
 
 const keysPath = '/panel/settings/mcp-keys';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -135,7 +135,7 @@ test('a key can still be revoked when access is suspended or cannot be verified'
       screen.canIssue = false;
       screen.resources = [];
       screen.keys.find(item => item.name === name).status = status;
-      await route.fulfill({ response, json: data });
+      await fulfillModified(route, response, { json: data });
     }, { times: 1 });
     await settings(page).getByRole('link', { name: 'MCP keys', exact: true }).click();
     await expect(key.getByText(label, { exact: true })).toHaveAttribute('data-tone', 'warning');

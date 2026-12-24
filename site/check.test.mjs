@@ -21,7 +21,11 @@ test('public copy covers names, links, metadata, translated captions and the arc
   }
 })
 import { catalog, markdown, read, target } from './content.mjs'
-import { checkLink, contextFiles, examples, references, source, syntax } from './check.mjs'
+import {
+  checkCLIUsage, checkFlintBuildCalls, checkGoContracts, checkInlinePanelMethods,
+  checkLink, checkPublicClientFS, checkPublicDocLink, commandSpec, contextFiles,
+  examples, references, source, syntax,
+} from './check.mjs'
 
 test('links use the rendered GitHub heading and skip literal Markdown', () => {
   const doc = markdown('# Use `New()`\n\n## Start!\n\n## Start!\n\n`[not a link](missing)`\n\n[Go](go.md)')
@@ -30,6 +34,15 @@ test('links use the rendered GitHub heading and skip literal Markdown', () => {
   checkLink('docs/index.md', '../examples/starter#run-the-example')
   checkLink('docs/index.md', '../reference/sdk/vue.md#formform')
   checkLink('docs/index.md', '../testdata/docs/office/posts.go#L1-L3')
+})
+
+test('SDK reference pages describe the client contract independently of the release channel', () => {
+  for (const client of ['react', 'vue']) {
+    const page = read('reference/sdk/' + client + '.md')
+    assert.ok(page.includes('Package `@assurrussa/flint-' + client + '`, client contract `'))
+    assert.ok(page.includes('[SDK guide](../../docs/sdk.md)'))
+    assert.doesNotMatch(page, /SDK `\d+\.\d+\.\d+/)
+  }
 })
 
 test('missing files, invalid anchors and out-of-bounds sources fail', () => {
@@ -116,4 +129,104 @@ test('indexing keeps all public pages and omits historical or internal documents
   }
   assert.throws(() => contextFiles({ ...config, folders: ['docs'] }, pages), /Missing from/)
   assert.throws(() => contextFiles({ ...config, excludeFiles: [] }, pages), /exclude from/)
+})
+
+test('Go contract, CLI flags, inline panel methods, and flintBuild checks reject drift', () => {
+  const structs = new Map([
+    ['flint.AdminSecurityConfig', new Set(['MFA', 'EmailFactor'])],
+    ['flint.PageOptions', new Set(['ID', 'Path', 'Component', 'Title', 'Hidden'])],
+  ])
+  const panelMethods = new Set(['Records', 'Access', 'Auth', 'Operations', 'Appearance', 'History', 'Inbox', 'Run'])
+  checkGoContracts([{ language: 'go', start: 0, code: 'panel.Records().Read(ctx, "products", "1")\n_ = flint.AdminSecurityConfig{MFA: flint.MFARequired}\n_ = flint.PageOptions{ID: "https://example.com", Hidden: true}' }], structs, panelMethods)
+  assert.throws(() => checkGoContracts([{ language: 'go', start: 0, code: 'panel.Resources()' }], structs, panelMethods), /panel\.Resources/)
+  assert.throws(() => checkGoContracts([{ language: 'go', start: 0, code: '_ = flint.AdminSecurityConfig{RequireMFA: true}' }], structs, panelMethods), /RequireMFA/)
+  assert.throws(() => checkGoContracts([{ language: 'go', start: 0, code: '_ = flint.PageOptions{ID: "https://example.com", Menu: true}' }], structs, panelMethods), /Menu/)
+  assert.throws(() => checkInlinePanelMethods('Use `panel.AdminAuth()` directly.', panelMethods), /panel\.AdminAuth/)
+  assert.throws(() => checkInlinePanelMethods('Use `panel.Resources` directly.', panelMethods), /panel\.Resources/)
+  checkInlinePanelMethods('Use `panel.Auth()` directly.', panelMethods)
+
+  checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: [
+      '_ = flint.Model(flint.Resource[Product]{Key: "products"}, )',
+      '_ = flint.Model[Product](flint.Resource[Product]{Key: "products"})',
+      '_ = flint.New(cfg, flint.Shell(flint.CRUD(p))...)',
+      '_ = flint.New(cfg, flint.Dashboard(), flint.Sidebar(), flint.CRUD(p))',
+      'laravel.Run(options)',
+    ].join('\n'),
+  }], structs, panelMethods)
+  assert.throws(() => checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: '_ = flint.Model(flint.Resource[Product]{Key: "products"}, flint.ModelOptions[Product]{})',
+  }]), /flint\.Model\(\)/)
+  assert.throws(() => checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: '_ = flint.Model[Product](flint.Resource[Product]{Key: "products"}, policy)',
+  }]), /flint\.Model\(\)/)
+  assert.throws(() => checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: '_ = flint.New(cfg, flint.CRUD(p), flint.Shell()...)',
+  }]), /flint\.New\(\)/)
+  assert.throws(() => checkGoContracts([{
+    language: 'go',
+    start: 0,
+    code: 'return laravel.Run(options)',
+  }]), /laravel\.Run\(\)/)
+
+  checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default defineConfig(() => flintBuild('react', { pagesDir: './pages', cellsDir: './cells' }))" }])
+  assert.throws(() => checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default flintBuild({ pagesDir: './pages' })" }]), /first argument/)
+  assert.throws(() => checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default flintBuild('svelte', {})" }]), /react" or "vue/)
+  assert.throws(() => checkFlintBuildCalls([{ language: 'ts', start: 0, code: "export default flintBuild('react', { nonexistentDir: './x' })" }]), /Unknown flintBuild option/)
+
+  const specs = commandSpec()
+  assert(specs.has('flint:admin:list') && specs.get('flint:admin:list').has('trashed'))
+  assert(specs.get('flint:invitations:recover')?.has('isolated'))
+  checkCLIUsage('Run `flint:admin:list`', [{ language: 'sh', start: 0, code: 'go run . flint:admin:list \\\n  --trashed --json' }], specs)
+  assert.throws(() => checkCLIUsage('Run `flint:dev:mcp`', [], specs), /Unknown CLI command/)
+  assert.throws(() => checkCLIUsage('Run `flint:admin:list`', [{ language: 'sh', start: 0, code: 'go run . flint:admin:list \\\n  --all' }], specs), /Unknown flag --all/)
+  assert.throws(() => checkCLIUsage('| `flint:make:relation-manager` | Use `--create` |', [], specs), /Unknown table flag --create/)
+})
+
+test('public ClientFS check handles nested braces and rejects missing ClientFS/Vite or maintainers links', () => {
+  const nestedOK = [{
+    language: 'go',
+    start: 0,
+    code: 'panel := flint.New(flint.Config{UploadProfiles: map[string]resource.Upload{"img": {Disk: "private"}}, ClientFS: flintreact.FS()})',
+  }]
+  checkPublicClientFS('docs/installation.md', nestedOK)
+
+  const viteOK = [{
+    language: 'go',
+    start: 0,
+    code: 'panel := flint.New(flint.Config{BasePath: "/admin", Vite: vite.New("flint-ui/react")})',
+  }]
+  checkPublicClientFS('docs/installation.md', viteOK)
+
+  const nestedMissing = [{
+    language: 'go',
+    start: 0,
+    code: 'panel := flint.New(flint.Config{UploadProfiles: map[string]resource.Upload{"img": {Disk: "private"}}})',
+  }]
+  assert.throws(() => checkPublicClientFS('docs/installation.md', nestedMissing), /ClientFS or Vite/)
+
+  const nestedFakeKey = [{
+    language: 'go',
+    start: 0,
+    code: 'panel := flint.New(flint.Config{Other: struct{ Vite string }{Vite: "nope"}})',
+  }]
+  assert.throws(() => checkPublicClientFS('docs/installation.md', nestedFakeKey), /ClientFS or Vite/)
+
+  const optedOut = [{
+    language: 'go',
+    start: 0,
+    code: '// flint-doc:omit-client-fs\npanel := flint.New(flint.Config{BasePath: "/admin"})',
+  }]
+  checkPublicClientFS('docs/installation.md', optedOut)
+
+  assert.throws(() => checkPublicDocLink('docs/index.md', '../maintainers/releasing.md'), /maintainers\//)
+  checkPublicDocLink('CONTRIBUTING.md', 'maintainers/releasing.md')
 })

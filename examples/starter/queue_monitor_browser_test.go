@@ -24,6 +24,7 @@ func (queueBrowserWorkflow) Handle(*workflow.Run) (string, error) { return "done
 // Seed through Laravel's real dispatcher so the browser sees its actual envelope.
 // Completing the run before the scheduled dispatch simulates a stale wake-up.
 func TestSeedQueueJobBrowserFixture(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("FLINT_TEST_QUEUE_BROWSER_DIR")
 	if dir == "" {
 		t.Skip("only used by the disposable browser harness")

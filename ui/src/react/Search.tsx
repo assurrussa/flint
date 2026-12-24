@@ -1,9 +1,10 @@
 import { Link, router, usePage } from '@inertiajs/react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { ShellProps } from '../shared/contracts.ts'
 import { keyboardModifiesClick, manageDialog, searchShortcut } from '../shared/navigation.ts'
 import { paletteLifecycle, rememberRecord, searchMessage, searchOptions, selectedResultIndex, shortcutHelp, workspaceShortcut, type RecordSearch } from '../shared/recordNavigation.ts'
 import { searchKey } from '../shared/search.ts'
+import { searchCommandsVersion, subscribeSearchCommands } from '../shared/searchCommands.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
@@ -22,6 +23,7 @@ export function Search(props: ShellProps) {
   const trigger = useRef<HTMLButtonElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
+  useSyncExternalStore(subscribeSearchCommands, searchCommandsVersion)
   const items = searchOptions(props, language, query, search.records)
   const label = t(props.recordNavigation ? 'Search pages and records' : 'Search pages')
   const message = searchMessage(search.status, items.length)
@@ -79,9 +81,15 @@ export function Search(props: ShellProps) {
                    aria-controls={id} aria-expanded="true" aria-autocomplete="list"
                    aria-activedescendant={items.length ? id + '-' + selected : undefined}
                    onKeyDown={event => searchKey(event.nativeEvent, items.length, selected, select, index => {
-                dialog.current?.close()
                 const item = items[index]
-                if (item) router.visit(item.url)
+                if (!item) return
+                if (item.onSelect) {
+                  dialog.current?.close('command')
+                  item.onSelect()
+                } else {
+                  dialog.current?.close()
+                  router.visit(item.url)
+                }
               })}
                    onInput={event => { setQuery(event.currentTarget.value); setSelection(undefined) }} />
             <button className="flint-icon-button" aria-label={t('Close search')} type="button" onClick={() => dialog.current?.close()}>
@@ -92,11 +100,20 @@ export function Search(props: ShellProps) {
             {items.map((item, index) => (
               <li key={item.id ?? item.url} role="presentation">
                 {item.heading && <span className="flint-search-heading">{item.heading}</span>}
-                <Link id={id + '-' + index} role="option" tabIndex={-1} aria-selected={index === selected} href={item.url}
-                      onMouseMove={() => select(index)}
-                      onClick={event => { if (!keyboardModifiesClick(event.nativeEvent)) dialog.current?.close() }}>
-                  <span>{item.title}</span><small className={item.grouped ? 'flint-sr-only' : undefined}>{item.detail}</small>
-                </Link>
+                {item.onSelect ? (
+                  <button type="button" id={id + '-' + index} role="option" tabIndex={-1} aria-selected={index === selected}
+                    onMouseMove={() => select(index)}
+                    onClick={() => { dialog.current?.close('command'); item.onSelect?.() }}>
+                    <span>{item.icon && <Icon name={item.icon} />}{item.title}</span>
+                    <small className={item.grouped ? 'flint-sr-only' : undefined}>{item.detail}</small>
+                  </button>
+                ) : (
+                  <Link id={id + '-' + index} role="option" tabIndex={-1} aria-selected={index === selected} href={item.url}
+                        onMouseMove={() => select(index)}
+                        onClick={event => { if (!keyboardModifiesClick(event.nativeEvent)) dialog.current?.close() }}>
+                    <span>{item.title}</span><small className={item.grouped ? 'flint-sr-only' : undefined}>{item.detail}</small>
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

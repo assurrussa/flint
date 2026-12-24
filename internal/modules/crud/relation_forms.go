@@ -2,10 +2,12 @@ package crud
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"slices"
 
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint/internal/laravelmodel"
@@ -19,9 +21,18 @@ func (h relationHandler) form(r *web.Request) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	definition := h.formDescriptor()
-	if key := h.manager.ParentField(); key != "" {
-		definition.Fields = slices.DeleteFunc(definition.Fields, func(f resource.Field) bool { return f.Key == key })
+	op := resource.Create
+	if id != "" {
+		op = resource.Update
+	}
+	definition, err := h.formDescriptorFor(db.Writer(r), record.ID, op)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	if parentFields := h.manager.ParentFields(); len(parentFields) > 0 {
+		definition.Fields = slices.DeleteFunc(definition.Fields, func(f resource.Field) bool {
+			return slices.Contains(parentFields, f.Key)
+		})
 	}
 	definition.Filters = nil
 	target := h.tabURL + "/records"
@@ -66,7 +77,9 @@ func (t relatedUploadTarget) PreflightUpload(
 func (t relatedUploadTarget) formError(err error) error {
 	var conflict *resource.ConflictError
 	if errors.As(err, &conflict) {
-		delete(conflict.Current.Values, t.manager.ParentField())
+		for _, key := range t.manager.ParentFields() {
+			delete(conflict.Current.Values, key)
+		}
 		conflict.Current.CanDelete = false
 	}
 	return err
@@ -107,15 +120,29 @@ func (h relationHandler) save(r *web.Request) *web.Response {
 
 func (h relationHandler) attach(r *web.Request) *web.Response {
 	request, invalid := panelweb.ReadJSON[struct {
-		IDs []string `json:"ids"`
+		IDs   []string                   `json:"ids"`
+		Pivot map[string]json.RawMessage `json:"pivot,omitempty"`
 	}](r)
 	if invalid != nil {
 		return invalid
 	}
-	if err := h.manager.Attach(r, h.parentID, request.IDs); err != nil {
+	if err := h.manager.AttachWithPivot(r, h.parentID, request.IDs, request.Pivot); err != nil {
 		return h.resourceError(r, err)
 	}
 	return relationSaved(r, "Records attached.")
+}
+
+func (h relationHandler) updatePivot(r *web.Request) *web.Response {
+	request, invalid := panelweb.ReadJSON[struct {
+		Pivot map[string]json.RawMessage `json:"pivot"`
+	}](r)
+	if invalid != nil {
+		return invalid
+	}
+	if err := h.manager.UpdatePivot(r, h.parentID, r.PathValue("id"), request.Pivot); err != nil {
+		return h.resourceError(r, err)
+	}
+	return relationSaved(r, "Relation updated.")
 }
 
 func (h relationHandler) detach(r *web.Request) *web.Response {

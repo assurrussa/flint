@@ -1,10 +1,7 @@
 {
   "browser": [
     "react accounts guest MFA renders and consumes enrollment without serializing secrets in Inertia",
-    "react accounts owner opens the configured invitation form from the directory",
     "react admin external SDK renders custom sidebar, field, and appearance setting",
-    "react feedback server details follow diagnostics permission for admin@example.test",
-    "react feedback server details follow diagnostics permission for editor@example.test",
     "react module-composition external module composition: replace landing, extend Settings, approve a scoped record",
     "react notification-preferences my profile routes each event without disclosing or redirecting destinations",
     "react notification-preferences my profile routes each event without disclosing or redirecting destinations",
@@ -13,11 +10,8 @@
     "react notification-preferences notification submission recovers same-session CSRF and signs in again after cross-tab logout",
     "react notification-preferences notification submission recovers same-session CSRF and signs in again after cross-tab logout",
     "vue accounts guest MFA renders and consumes enrollment without serializing secrets in Inertia",
-    "vue accounts owner opens the configured invitation form from the directory",
     "vue admin external SDK renders custom sidebar, field, and appearance setting",
     "vue appearance project appearance is independent across starter hosts",
-    "vue feedback server details follow diagnostics permission for admin@example.test",
-    "vue feedback server details follow diagnostics permission for editor@example.test",
     "vue module-composition external module composition: replace landing, extend Settings, approve a scoped record",
     "vue notification-preferences my profile routes each event without disclosing or redirecting destinations",
     "vue notification-preferences my profile routes each event without disclosing or redirecting destinations",

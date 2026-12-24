@@ -20,6 +20,7 @@ import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useDraftGuard } from './hooks.ts'
 import { useLocale } from './locale.ts'
 import { Alert, Badge, Button, Modal } from './primitives.tsx'
+import { BatchConflictTable } from './BatchConflictTable.tsx'
 
 export interface BatchEditorProps {
   edit?: BatchEditDescriptor | null
@@ -319,67 +320,16 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
         <Alert tone="error">{t(state.write.message)}</Alert>
       )}
 
-      {state.conflicts.length > 0 && (
-        <Alert tone="warning" title={t('One or more records changed since they were opened.')}>
-          <p>{t('Resolve conflicts before reviewing changes again.')}</p>
-          <div className="flint-batch-table-wrap">
-            <table className="flint-batch-conflict-table" data-batch-conflicts="">
-              <thead>
-                <tr>
-                  <th scope="col">{t('Row')}</th>
-                  <th scope="col">{t('Field')}</th>
-                  <th scope="col">{t('Original')}</th>
-                  <th scope="col">{t('Your change')}</th>
-                  <th scope="col">{t('Current')}</th>
-                  <th scope="col">{t('Actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.conflicts.map(conflict => {
-                  const meta = rowMap.get(conflict.id) ?? { id: conflict.id }
-                  const draftForRow = state.drafts[conflict.id] ?? {}
-                  const origRow = state.baselines[conflict.id]
-                  const changedKeys = Object.keys(draftForRow)
-                  const keys = changedKeys.length > 0 ? changedKeys : columns.map(c => c.key)
-                  return keys.map((key, idx) => {
-                    const col = colMap.get(key)
-                    if (!col) return null
-                    return (
-                      <tr key={`${conflict.id}:${key}`} data-conflict-row={conflict.id}>
-                        {idx === 0 && <th scope="row" rowSpan={keys.length}>{labelFor(meta)}</th>}
-                        <td>{localized(language, col.label, col.labels)}</td>
-                        <td>{formatBatchValue(col, origRow?.values?.[key], language)}</td>
-                        <td>{formatBatchValue(col, Object.hasOwn(draftForRow, key) ? draftForRow[key] : origRow?.values?.[key], language)}</td>
-                        <td>{formatBatchValue(col, conflict.values[key], language)}</td>
-                        {idx === 0 && (
-                          <td rowSpan={keys.length}>
-                            <div className="flint-batch-conflict-actions">
-                              <Button
-                                variant="primary"
-                                onClick={() => controller.resolveConflictRow(conflict.id, 'keep')}
-                                data-conflict-keep={conflict.id}
-                              >
-                                {t('Keep my value')}
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                onClick={() => controller.resolveConflictRow(conflict.id, 'accept')}
-                                data-conflict-accept={conflict.id}
-                              >
-                                {t('Use current value')}
-                              </Button>
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    )
-                  })
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Alert>
-      )}
+      <BatchConflictTable
+        conflicts={state.conflicts}
+        columns={columns}
+        colMap={colMap}
+        rowMap={rowMap}
+        drafts={state.drafts}
+        baselines={state.baselines}
+        labelFor={labelFor}
+        onResolve={(id, strategy) => controller.resolveConflictRow(id, strategy)}
+      />
 
       <div className="flint-batch-table-wrap">
         <table className="flint-batch-table">

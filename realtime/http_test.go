@@ -29,6 +29,9 @@ func TestNewControlClientRejectsNonOriginURLs(t *testing.T) {
 
 func TestControlClientRequiresNoContent(t *testing.T) {
 	t.Parallel()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	operations := []struct {
 		name string
 		call func(*realtime.ControlClient, context.Context) error

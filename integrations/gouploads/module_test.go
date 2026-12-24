@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	laravel "go.laravel.com"
@@ -54,7 +55,15 @@ func (p lessonProcessing) Automatic() bool { return p.automatic }
 
 func (hostLesson) TableName() string { return "lessons" }
 
+func requireUploadFixture(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+}
+
 func TestModuleResumesExternalResourceAndFinalizesAfterLastPatch(t *testing.T) {
+	requireUploadFixture(t)
 	dir := t.TempDir()
 	dsn := os.Getenv("FLINT_MODULE_TEST_DB_URL")
 	if dsn == "" {
@@ -126,6 +135,7 @@ func TestModuleResumesExternalResourceAndFinalizesAfterLastPatch(t *testing.T) {
 }
 
 func TestManagedTUSChoiceSurvivesHTTPCompletionWithoutWorker(t *testing.T) {
+	requireUploadFixture(t)
 	for _, tc := range []struct {
 		name      string
 		processor resource.FileProcessor
@@ -218,7 +228,15 @@ func newUploadHost(
 	}
 	profile.Disk, profile.Directory, profile.MaxBytes = "lessons", "course-videos", 4096
 	panel := flint.New(flint.Config{
-		BasePath: "/staff", Authorize: func(context.Context, flint.Principal) error { return nil },
+		BasePath: "/staff",
+		ClientFS: fstest.MapFS{
+			"app.js":    {Data: []byte("// stub")},
+			"style.css": {Data: []byte("/* stub */")},
+			"flint-manifest.json": {Data: []byte(`{"client":"react","contract":9,` +
+				`"pages":["Flint/Root","Flint/Error","Flint/Resources/Index","Flint/Resources/Form"],` +
+				`"slots":["flint.sidebar"]}`)},
+		},
+		Authorize: func(context.Context, flint.Principal) error { return nil },
 		ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
 			ns := r.Header.Get("X-Test-Namespace")
 			actor := r.Header.Get("X-Test-Actor")
@@ -228,18 +246,18 @@ func newUploadHost(
 		flint.Model(flint.Resource[hostLesson]{
 			Key: "lessons", Title: "Lessons", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 			Fields: []flint.Field{fields.File("video", "Recording", profile, fields.Column("source"))},
+
+			Scope: func(_ context.Context, q *model.Builder[hostLesson]) *model.Builder[hostLesson] { return q },
+			Authorize: func(ctx context.Context, _ resource.Operation, _ *hostLesson) error {
+				p, ok := flint.PrincipalFrom(ctx)
+				// Both editors may update the row, but only the uploader may claim the receipt.
+				if !ok || (p.Subject != principal.Subject && p.Subject != otherEditor) {
+					return resource.ErrForbidden
+				}
+				return nil
+			},
 		},
-			flint.ModelOptions[hostLesson]{
-				Scope: func(_ context.Context, q *model.Builder[hostLesson]) *model.Builder[hostLesson] { return q },
-				Authorize: func(ctx context.Context, _ resource.Operation, _ *hostLesson) error {
-					p, ok := flint.PrincipalFrom(ctx)
-					// Both editors may update the row, but only the uploader may claim the receipt.
-					if !ok || (p.Subject != principal.Subject && p.Subject != otherEditor) {
-						return resource.ErrForbidden
-					}
-					return nil
-				},
-			}),
+		),
 	}})
 	client := laraveltest.New(t, laravel.Options{
 		Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},

@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	audit "github.com/assurrussa/laravel-go-audit"
@@ -17,14 +19,18 @@ import (
 	"go.laravel.com/feature"
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
+	"go.laravel.com/validation"
 	"go.laravel.com/vite"
 	"go.laravel.com/web"
 
+	"github.com/assurrussa/flint/crud"
+	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/inspector"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/clientbundle"
 	"github.com/assurrussa/flint/internal/featuregate"
 	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/assurrussa/flint/internal/locale"
 	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 	admincrud "github.com/assurrussa/flint/internal/modules/crud"
 	"github.com/assurrussa/flint/internal/modules/dashboard"
@@ -35,6 +41,7 @@ import (
 	"github.com/assurrussa/flint/internal/panelregistry"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/assurrussa/flint/internal/rbac"
 	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -42,10 +49,69 @@ import (
 
 const panelPath = panelweb.PanelPath
 
-// Resource describes the screens for a Laravel model. Key determines the
-// resource URL under the panel. Fields declare which model values to expose.
-// For editable fields, choose a Concurrency policy or supply custom writers.
-type Resource[T any] = resource.Definition[T]
+// Resource declares a model-backed Flint CRUD resource in one cohesive struct.
+// Key determines the resource URL under the panel. Fields, Relations and Repeaters
+// declare exposed data; Scope and Authorize are required and fail closed.
+type Resource[T any] struct {
+	// Identity, navigation and presentation.
+	Key              string
+	Title            string
+	Titles           map[string]string
+	PrimaryKeyColumn string
+	Navigation       resource.Navigation
+	Presentation     resource.Presentation
+	Pagination       datagrid.Pagination
+	UploadDirectory  string
+	DirectView       bool
+	CompactActions   bool
+	OverflowActions  []resource.RowAction
+
+	// Fields, relationships, repeaters and reactivity.
+	Fields           []Field
+	Relations        []Relation[T]
+	RelationManagers []RelationManager[T]
+	Repeaters        []Group[T]
+	Reactive         []Reaction[T]
+	Translations     *resource.TranslationColumns
+	Wizard           *Wizard[T]
+
+	// Concurrency, trash, bulk/batch operations and actions.
+	Concurrency     Concurrency
+	SoftDelete      bool
+	BulkRestore     bool
+	BulkTrash       bool
+	ForceDelete     bool
+	BulkForceDelete bool
+	BulkUpdates     []BulkUpdate
+	BatchEdit       []string
+	Actions         []RecordAction[T]
+	TitleAction     func(context.Context, resource.ListContext) (resource.ListTitleAction, error)
+
+	// Filtering, scoping and authorization.
+	Connection            *db.DB
+	Scope                 func(context.Context, *model.Builder[T]) *model.Builder[T]
+	MediaScope            func(*model.Builder[T]) *model.Builder[T]
+	Authorize             func(context.Context, resource.Operation, *T) error
+	AuthorizeEdit         func(context.Context, T) error
+	AuthorizeFields       func(context.Context) (resource.FieldPolicy, error)
+	AuthorizeRecordFields func(context.Context, T) (resource.FieldPolicy, error)
+	AccessScopes          func(ctx context.Context, row T) ([]rbac.ScopeRef, error)
+	AccessScopeQuery      func(ctx context.Context, grants []rbac.ScopeRef) (*db.Query, error)
+	Filters               []crud.Option[T]
+	DefaultFilters        map[string]string
+	ListScope             func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)
+
+	// Validation, custom persistence hooks and data lifecycle.
+	ValidateCreate func(context.Context, T) (validation.Errors, error)
+	ValidateUpdate func(context.Context, T) (validation.Errors, error)
+	Create         func(context.Context, *T) error
+	Update         func(context.Context, *T, db.Values) error
+	Delete         func(context.Context, *T) error
+	AfterWrite     func(context.Context, resource.Operation, T) error
+	History        *HistoryOptions[T]
+	Export         *ExportOptions[T]
+	Import         *ImportOptions[T]
+}
 
 // Field declares a model field exposed to the panel.
 type Field = resource.Field
@@ -55,9 +121,9 @@ type BulkUpdate = resource.BulkUpdate
 // Concurrency configures how a resource handles concurrent edits.
 type Concurrency = resource.Concurrency
 
-// ModelOptions connects a [Resource] to the host application. Scope limits
-// the query to visible rows. Authorize checks each operation. It receives
-// nil for collection and create checks. Both callbacks are required.
+// ModelOptions is retained as an alias for callers that pass model options
+// separately (for example into generator helpers); prefer declaring all fields
+// directly on [Resource] with [Model].
 type ModelOptions[T any] = laravelmodel.Options[T]
 
 // Relation connects a resource field to a Laravel model relationship.
@@ -124,6 +190,29 @@ func MorphTo[T any](
 	return laravelmodel.MorphTo[T](key, title, name, label, options...)
 }
 
+// MorphTarget configures one allowed polymorphic model target for [MorphToSelect].
+type MorphTarget = laravelmodel.MorphTarget
+
+// MorphOption declares one allowed polymorphic target model for [MorphToSelect].
+// If morphType is empty, it defaults to model.MorphName[R]().
+func MorphOption[R any](
+	morphType, title string,
+	scope func(context.Context, *model.Builder[R]) *model.Builder[R],
+	label func(R) string,
+) MorphTarget {
+	return laravelmodel.MorphOption[R](morphType, title, scope, label)
+}
+
+// MorphToSelect declares an editable polymorphic selector backed by a Laravel
+// model:"morph_to" association and its <name>_type and <name>_id columns.
+func MorphToSelect[T any](
+	key, title, name string,
+	targets []MorphTarget,
+	options ...fields.Option,
+) Relation[T] {
+	return laravelmodel.MorphToSelect[T](key, title, name, targets, options...)
+}
+
 // Client selects the embedded browser client.
 type Client = panelweb.Client
 
@@ -185,6 +274,9 @@ type Config struct {
 	// FeatureScope evaluates non-global go.laravel.com/feature flags. Build it
 	// with [FeatureScopeFor]. Global flags are evaluated automatically.
 	FeatureScope FeatureScope
+	// Icons optionally registers custom SVG path icons available to sidebar navigation,
+	// actions, and <Icon name="..." /> without requiring a custom frontend bundle.
+	Icons map[string]IconSpec
 	// Vite optionally enables Vite HMR in APP_ENV=local when the dev server hot
 	// file is active. Outside APP_ENV=local, Vite is strictly ignored (fail-closed)
 	// and Flint serves its embedded assets.
@@ -204,16 +296,166 @@ type panelConfig struct {
 	adminProfile         *ProfileEditor
 	access               *AccessConfig
 	notifications        *notifprefs.Service
+	locales              locale.Options
 }
+
+// IconSpec defines a custom SVG path icon registered via [Config.Icons].
+type IconSpec = panelweb.IconSpec
 
 // Registration is a resource returned by [Model]. Pass it to [CRUD] or
 // contribute it through [Module].Resources when the panel already has CRUD.
 type Registration = panelweb.Registration
 
-// Model combines the fields and presentation of a [Resource] with the host's
-// [ModelOptions]. Flint validates the registration when Laravel boots the panel.
-// The host owns the model and its migrations.
-func Model[T any](definition Resource[T], options ModelOptions[T]) Registration {
+// WithOptions applies a [ModelOptions] value onto r and returns the updated [Resource].
+// Prefer declaring all fields directly on [Resource] when writing new resources.
+func (r Resource[T]) WithOptions(opts ModelOptions[T]) Resource[T] {
+	if opts.Translations != nil {
+		r.Translations = opts.Translations
+	}
+	if opts.Wizard != nil {
+		r.Wizard = opts.Wizard
+	}
+	if opts.Connection != nil {
+		r.Connection = opts.Connection
+	}
+	if opts.Scope != nil {
+		r.Scope = opts.Scope
+	}
+	if opts.MediaScope != nil {
+		r.MediaScope = opts.MediaScope
+	}
+	if opts.Authorize != nil {
+		r.Authorize = opts.Authorize
+	}
+	if opts.AuthorizeEdit != nil {
+		r.AuthorizeEdit = opts.AuthorizeEdit
+	}
+	if opts.AuthorizeFields != nil {
+		r.AuthorizeFields = opts.AuthorizeFields
+	}
+	if opts.AuthorizeRecordFields != nil {
+		r.AuthorizeRecordFields = opts.AuthorizeRecordFields
+	}
+	if opts.Actions != nil {
+		r.Actions = opts.Actions
+	}
+	if opts.History != nil {
+		r.History = opts.History
+	}
+	if opts.Export != nil {
+		r.Export = opts.Export
+	}
+	if opts.Import != nil {
+		r.Import = opts.Import
+	}
+	if opts.AccessScopes != nil {
+		r.AccessScopes = opts.AccessScopes
+	}
+	if opts.AccessScopeQuery != nil {
+		r.AccessScopeQuery = opts.AccessScopeQuery
+	}
+	if opts.ValidateCreate != nil {
+		r.ValidateCreate = opts.ValidateCreate
+	}
+	if opts.ValidateUpdate != nil {
+		r.ValidateUpdate = opts.ValidateUpdate
+	}
+	if opts.Create != nil {
+		r.Create = opts.Create
+	}
+	if opts.Update != nil {
+		r.Update = opts.Update
+	}
+	if opts.Delete != nil {
+		r.Delete = opts.Delete
+	}
+	if opts.AfterWrite != nil {
+		r.AfterWrite = opts.AfterWrite
+	}
+	if opts.TitleAction != nil {
+		r.TitleAction = opts.TitleAction
+	}
+	if opts.Filters != nil {
+		r.Filters = opts.Filters
+	}
+	if opts.DefaultFilters != nil {
+		r.DefaultFilters = opts.DefaultFilters
+	}
+	if opts.ListScope != nil {
+		r.ListScope = opts.ListScope
+	}
+	if opts.Relations != nil {
+		r.Relations = opts.Relations
+	}
+	if opts.RelationManagers != nil {
+		r.RelationManagers = opts.RelationManagers
+	}
+	if opts.Reactive != nil {
+		r.Reactive = opts.Reactive
+	}
+	if opts.Repeaters != nil {
+		r.Repeaters = opts.Repeaters
+	}
+	return r
+}
+
+// Model compiles a unified [Resource] declaration into a panel registration.
+// Flint validates the registration when Laravel boots the panel; the host owns
+// the model and its migrations.
+func Model[T any](res Resource[T]) Registration {
+	definition := resource.Definition[T]{
+		Key:              res.Key,
+		Title:            res.Title,
+		Titles:           res.Titles,
+		PrimaryKeyColumn: res.PrimaryKeyColumn,
+		Navigation:       res.Navigation,
+		Fields:           res.Fields,
+		Concurrency:      res.Concurrency,
+		Pagination:       res.Pagination,
+		UploadDirectory:  res.UploadDirectory,
+		SoftDelete:       res.SoftDelete,
+		BulkRestore:      res.BulkRestore,
+		BulkTrash:        res.BulkTrash,
+		ForceDelete:      res.ForceDelete,
+		BulkForceDelete:  res.BulkForceDelete,
+		BulkUpdates:      res.BulkUpdates,
+		BatchEdit:        res.BatchEdit,
+		CompactActions:   res.CompactActions,
+		OverflowActions:  res.OverflowActions,
+		DirectView:       res.DirectView,
+		Presentation:     res.Presentation,
+	}
+	options := laravelmodel.Options[T]{
+		Translations:          res.Translations,
+		Wizard:                res.Wizard,
+		Connection:            res.Connection,
+		Scope:                 res.Scope,
+		MediaScope:            res.MediaScope,
+		Authorize:             res.Authorize,
+		AuthorizeEdit:         res.AuthorizeEdit,
+		AuthorizeFields:       res.AuthorizeFields,
+		AuthorizeRecordFields: res.AuthorizeRecordFields,
+		Actions:               res.Actions,
+		History:               res.History,
+		Export:                res.Export,
+		Import:                res.Import,
+		AccessScopes:          res.AccessScopes,
+		AccessScopeQuery:      res.AccessScopeQuery,
+		ValidateCreate:        res.ValidateCreate,
+		ValidateUpdate:        res.ValidateUpdate,
+		Create:                res.Create,
+		Update:                res.Update,
+		Delete:                res.Delete,
+		AfterWrite:            res.AfterWrite,
+		TitleAction:           res.TitleAction,
+		Filters:               res.Filters,
+		DefaultFilters:        res.DefaultFilters,
+		ListScope:             res.ListScope,
+		Relations:             res.Relations,
+		RelationManagers:      res.RelationManagers,
+		Reactive:              res.Reactive,
+		Repeaters:             res.Repeaters,
+	}
 	return panelweb.Model(definition, options)
 }
 
@@ -245,8 +487,17 @@ func New(cfg Config, modules ...Module) *Panel {
 }
 
 func newPanel(cfg Config, modules []Module) *Panel {
+	registerPanelBridge()
 	cfg.UploadProfiles = maps.Clone(cfg.UploadProfiles)
 	cfg.ViteEntries = slices.Clone(cfg.ViteEntries)
+	if len(cfg.Icons) > 0 {
+		clonedIcons := make(map[string]IconSpec, len(cfg.Icons))
+		for k, v := range cfg.Icons {
+			v.Paths = slices.Clone(v.Paths)
+			clonedIcons[k] = v
+		}
+		cfg.Icons = clonedIcons
+	}
 	for name, upload := range cfg.UploadProfiles {
 		upload.MediaTypes = slices.Clone(upload.MediaTypes)
 		cfg.UploadProfiles[name] = upload
@@ -278,11 +529,7 @@ func newPanel(cfg Config, modules []Module) *Panel {
 			default:
 				resolved.independentAuth = true
 				resolved.adminSecurity = feature.cfg.Security
-				providers, err := modadminauth.NormalizeProviders(feature.cfg)
-				if err != nil {
-					initErrs = append(initErrs, err)
-				}
-				resolved.adminSSO = providers
+				resolved.adminSSO = modadminauth.NormalizeProviders(feature.cfg)
 				resolved.adminInvitations = feature.cfg.Invitations
 				resolved.firstAdminSetupToken = feature.cfg.FirstAdminSetupToken
 				resolved.adminProfile = feature.cfg.Profile
@@ -303,6 +550,8 @@ func newPanel(cfg Config, modules []Module) *Panel {
 				resolved.notifications = notifprefs.New(feature.cfg.Config)
 				cloned = resolved.notifications.Bind(cloned, resolved.BasePath)
 			}
+		case locale.Options:
+			resolved.locales = feature
 		}
 		owned = append(owned, cloned)
 	}
@@ -323,7 +572,6 @@ func newPanel(cfg Config, modules []Module) *Panel {
 func cloneAccessConfig(cfg AccessConfig) *AccessConfig {
 	access := cfg
 	access.Permissions = slices.Clone(access.Permissions)
-	access.Delegated = maps.Clone(access.Delegated)
 	if access.Policies != nil {
 		policies := *access.Policies
 		policies.ByPermission = maps.Clone(policies.ByPermission)
@@ -349,37 +597,24 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		return err
 	}
 
-	bundle, err := clientbundle.Load(p.config.Client, p.config.ClientFS, browserFiles)
-	if err != nil {
-		return err
-	}
-
 	var invitation *invitationPanel
 	if p.config.adminInvitations {
+		var err error
 		invitation, err = p.newInvitationPanel(registrar.Config(), prefix)
 		if err != nil {
 			return err
 		}
 	}
-	handler, err := p.compile(bundle, invitation)
+	handler, bundle, bundleErrText, err := p.compileForRegister(registrar.Config().App.Env, invitation)
 	if err != nil {
 		return err
 	}
 
 	if p.config.independentAuth {
-		prepared, err := handler.config.adminSecurity.PrepareTemplates()
-		if err != nil {
-			return err
-		}
-		handler.config.adminSecurity = prepared
-		if err := handler.operations.mcp.ConfigureSession(registrar.Config().App, prepared); err != nil {
-			return err
-		}
-		if err := handler.configureIndependentSession(registrar, prefix); err != nil {
+		if err := p.configureIndependentAuth(registrar, handler, prefix); err != nil {
 			return err
 		}
 	}
-
 	if invitation != nil {
 		if err := invitation.Register(registrar, handler.config.adminSecurity); err != nil {
 			return err
@@ -388,12 +623,31 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	handler.config.adminSecurity.RegisterMailViews(registrar)
 	p.registerServices(registrar, handler.operations)
 	registrar.Views("flint", panelViews)
-	registrar.Assets("flint", bundle.Files)
+	if bundle.Files != nil {
+		registrar.Assets("flint", bundle.Files)
+	}
 	registrar.Migrations(bindMigrationPrefix(handler.registry.Migrations, prefix)...)
-	// Commands remain discoverable independently of feature registration.
-	p.registerCommands(registrar, handler, bundle, prefix, invitation)
+	// Commands remain discoverable independently of feature registration and unbuilt UI assets.
+	p.registerCommands(registrar, handler, bundle, bundleErrText, prefix, invitation)
 	if p.setupUsesBuiltInAccess() {
 		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
+	}
+	if p.config.independentAuth {
+		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
+		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
+		if p.config.adminSSO != nil {
+			registrar.Migrations(bindMigrationPrefix(p.config.adminSSO.LinkMigrations(), prefix)...)
+			registrar.Migrations(p.config.adminSSO.Migrations()...)
+		}
+	}
+	handler.config.TablePrefix = prefix
+	handler.operations.prefix = prefix
+	if err := handler.registry.RegisterPackages(registrar); err != nil {
+		return err
+	}
+	if bundleErrText != "" {
+		// CLI scaffolding mode only: never mount HTTP routes with an unverified client bundle.
+		return nil
 	}
 	if handler.registry.Modules[panelweb.AppearanceID] {
 		registrar.Bare(func(router *routing.Router, _ *config.Config) {
@@ -404,11 +658,6 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			}
 		})
 	}
-	handler.config.TablePrefix = prefix
-	handler.operations.prefix = prefix
-	if err := handler.registry.RegisterPackages(registrar); err != nil {
-		return err
-	}
 	register := func(router *routing.Router, cfg *config.Config) {
 		handler.register(router, cfg)
 		// Laravel also calls Register when collecting migrations. Publish only
@@ -417,12 +666,6 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		p.operations.Store(handler.operations)
 	}
 	if p.config.independentAuth {
-		registrar.Migrations(bindMigrationPrefix(adminauth.Migrations(), prefix)...)
-		registrar.Migrations(bindMigrationPrefix(rbacsql.AdminSetupMigrations(), prefix)...)
-		if p.config.adminSSO != nil {
-			registrar.Migrations(bindMigrationPrefix(p.config.adminSSO.LinkMigrations(), prefix)...)
-			registrar.Migrations(p.config.adminSSO.Migrations()...)
-		}
 		registrar.Bare(func(router *routing.Router, _ *config.Config) {
 			modadminauth.RegisterFormScripts(router, p.config.BasePath, nativeFormScripts)
 		})
@@ -432,6 +675,46 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	}
 
 	return nil
+}
+
+func (p *Panel) compileForRegister(
+	env config.Environment, invitation *invitationPanel,
+) (*panelHandler, clientBundle, string, error) {
+	cliScaffolding := isCLIScaffoldingArgs(os.Args[1:])
+	var bundleErrText string
+	bundle, err := p.loadClientBundle(env)
+	if err != nil {
+		if !cliScaffolding {
+			return nil, clientBundle{}, "", err
+		}
+		bundleErrText = err.Error()
+		bundle = clientbundle.Dev(p.config.Client)
+	}
+	handler, err := p.compile(bundle, invitation)
+	if err != nil {
+		if !cliScaffolding || bundleErrText != "" {
+			return nil, clientBundle{}, "", err
+		}
+		bundleErrText = err.Error()
+		bundle = clientbundle.Dev(p.config.Client)
+		handler, err = p.compile(bundle, invitation)
+		if err != nil {
+			return nil, clientBundle{}, "", err
+		}
+	}
+	return handler, bundle, bundleErrText, nil
+}
+
+func (p *Panel) configureIndependentAuth(registrar *laravel.Registrar, handler *panelHandler, prefix string) error {
+	prepared, err := handler.config.adminSecurity.PrepareTemplates()
+	if err != nil {
+		return err
+	}
+	handler.config.adminSecurity = prepared
+	if err := handler.operations.mcp.ConfigureSession(registrar.Config().App, prepared); err != nil {
+		return err
+	}
+	return handler.configureIndependentSession(registrar, prefix)
 }
 
 func (p *Panel) validateIndependent(app config.App) error {
@@ -488,8 +771,56 @@ func (p *Panel) validate() error {
 			return fmt.Errorf("flint: independent authentication uses %s", p.URL(panelweb.AdminLoginPath))
 		}
 	}
+	return validateIcons(p.config.Icons)
+}
 
+func validateIcons(icons map[string]IconSpec) error {
+	for name, spec := range icons {
+		if strings.TrimSpace(name) == "" || len(name) > 64 {
+			return fmt.Errorf("flint: invalid icon name %q", name)
+		}
+		if spec.ViewBox != "" && !validIconViewBox(spec.ViewBox) {
+			return fmt.Errorf("flint: icon %q has invalid viewBox %q", name, spec.ViewBox)
+		}
+		if len(spec.Paths) == 0 || len(spec.Paths) > 32 {
+			return fmt.Errorf("flint: icon %q requires 1–32 SVG paths", name)
+		}
+		for _, path := range spec.Paths {
+			trimmed := strings.TrimSpace(path)
+			if trimmed == "" || len(trimmed) > 8192 || !validSVGPathData(trimmed) {
+				return fmt.Errorf("flint: icon %q contains an invalid SVG path", name)
+			}
+		}
+	}
 	return nil
+}
+
+func validIconViewBox(v string) bool {
+	parts := strings.Fields(v)
+	if len(parts) != 4 {
+		return false
+	}
+	for _, part := range parts {
+		for _, r := range part {
+			if (r < '0' || r > '9') && r != '.' && r != '-' && r != '+' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func validSVGPathData(d string) bool {
+	for _, r := range d {
+		switch {
+		case r >= '0' && r <= '9':
+		case r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == ',' || r == '.' || r == '-' || r == '+':
+		case strings.ContainsRune("MmLlHhVvCcSsQqTtAaZz", r):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 type compileContext struct {
@@ -532,17 +863,8 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	}
 	ctx.operations.resources = resources
 
-	initial := len(ctx.modules)
-	for i := range initial {
-		hook := panelweb.ModuleBeforeCompile(ctx.modules[i])
-		if hook == nil {
-			continue
-		}
-		ctx.index = i
-		ctx.module = ctx.modules[i]
-		if err := hook(ctx); err != nil {
-			return nil, err
-		}
+	if err := runBeforeCompileHooks(ctx); err != nil {
+		return nil, err
 	}
 
 	ops := ctx.operations
@@ -561,17 +883,10 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		return nil, err
 	}
 	ctx.operations.searchProviders = registry.SearchProviders
-	for _, module := range registry.Ordered {
-		if module.ServerRuntime != nil {
-			ctx.operations.serverRuntimes = append(ctx.operations.serverRuntimes, module.ServerRuntime)
-		}
-		if hook := panelweb.ModuleAfterCompile(module); hook != nil {
-			ctx.module = module
-			if err := hook(ctx); err != nil {
-				return nil, err
-			}
-		}
+	if err := runAfterCompileHooks(ctx); err != nil {
+		return nil, err
 	}
+	ctx.operations.needsServerRuntime = p.config.access != nil || p.config.independentAuth || len(ctx.operations.serverRuntimes) > 0
 	if p.config.access == nil {
 		if err := validateWithoutAccess(ctx.operations, registry); err != nil {
 			return nil, err
@@ -581,4 +896,43 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		panel: p, config: p.config, version: bundle.Version, registry: registry, operations: ctx.operations,
 		invitation: invitation,
 	}, nil
+}
+
+func runBeforeCompileHooks(ctx *compileContext) error {
+	initial := len(ctx.modules)
+	for i := range initial {
+		ctx.index = i
+		ctx.module = ctx.modules[i]
+		if ctx.modules[i].ID == "flint.mcp" {
+			if err := compileMCPBefore(ctx); err != nil {
+				return err
+			}
+		}
+		if hook := panelweb.ModuleBeforeCompile(ctx.modules[i]); hook != nil {
+			if err := hook(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func runAfterCompileHooks(ctx *compileContext) error {
+	for _, module := range ctx.registry.Ordered {
+		if module.ServerRuntime != nil {
+			ctx.operations.serverRuntimes = append(ctx.operations.serverRuntimes, module.ServerRuntime)
+		}
+		ctx.module = module
+		if module.ID == "flint.mcp-dev" {
+			if err := compileDeveloperAfter(ctx); err != nil {
+				return err
+			}
+		}
+		if hook := panelweb.ModuleAfterCompile(module); hook != nil {
+			if err := hook(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

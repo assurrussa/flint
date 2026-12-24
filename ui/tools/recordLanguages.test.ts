@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -17,6 +18,8 @@ const english: Field = {
   translationInput: { source: 'name', sourceLocale: 'ru', locale: 'en', fallback: 'name', fallbackLocale: 'ru' },
 }
 const row: ListRecord = { id: '7', values: { name: 'Куртка', name_en: '', price: 123 } }
+
+await ensureLocale('ru')
 
 test('list and detail projection never replace the raw source, draft or patch', () => {
   const fields = [name, english]

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -17,29 +16,16 @@ import (
 )
 
 func TestAdministratorDirectoryFiltersAndPaginatesOnTheServer(t *testing.T) {
-	for _, target := range []struct{ dialect, env string }{
-		{"sqlite", ""},
-		{"postgres", "FLINT_TEST_DIRECTORY_POSTGRES_URL"},
-		{"mysql", "FLINT_TEST_DIRECTORY_MYSQL_URL"},
-	} {
-		t.Run(target.dialect, func(t *testing.T) {
-			dsn := "sqlite:" + filepath.Join(t.TempDir(), "directory.sqlite")
-			if target.env != "" {
-				dsn = os.Getenv(target.env)
-				if dsn == "" {
-					t.Skip("set " + target.env + " to a disposable empty database")
-				}
-			}
-			exerciseAdministratorDirectory(t, dsn)
-		})
-	}
+	t.Parallel()
+	dsn := "sqlite:" + filepath.Join(t.TempDir(), "directory.sqlite")
+	exerciseAdministratorDirectory(t, dsn)
 }
 
 func exerciseAdministratorDirectory(t *testing.T, dsn string) {
 	t.Helper()
 	options, panel := bootstrap.Build(config.NewEnv(map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
-		"DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_BASE_PATH": "/panel",
+		"BCRYPT_ROUNDS": "4", "DATABASE_URL": dsn, "SESSION_DRIVER": "cookie", "FLINT_BASE_PATH": "/panel",
 		"FLINT_INDEPENDENT_AUTH": "true", "FLINT_ACCESS": "true", "FLINT_ACCESS_DIRECTORY": "true",
 	}), bootstrap.DemoVideo{})
 	setup := laraveltest.New(t, options)

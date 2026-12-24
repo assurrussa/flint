@@ -21,12 +21,20 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintreact "github.com/assurrussa/flint-assets/react"
+	flintvue "github.com/assurrussa/flint-assets/vue"
 	"github.com/assurrussa/flint/resource"
 )
 
 func main() {
+	client := flint.Client(os.Getenv("FLINT_CLIENT"))
+	assets := flintreact.FS()
+	if client == flint.Vue {
+		assets = flintvue.FS()
+	}
 	cfg := flint.Config{
-		Client:   flint.Client(os.Getenv("FLINT_CLIENT")),
+		Client:   client,
+		ClientFS: assets,
 		BasePath: os.Getenv("FLINT_BASE_PATH"),
 		LoginURL: "/staff/sign-in",
 	}

@@ -43,7 +43,7 @@ watch(() => state.value.saved, saved => {
     <div class="flint-edit" ref="container">
       <PageHeader :title="title" :back="pageBack(props, form.back, locale.language)" />
       <Panel>
-        <Form v-bind="formProps(form, state, t)" @change="editor.change" @submit="editor.submit">
+        <Form v-bind="formProps(form, state, t)" @change="editor.change" @selection="editor.change" @keyvalue="editor.change" @submit="editor.submit">
           <template #selection="{ field }">
             <ChoicePicker v-bind="standaloneChoices(field)" :model-value="field.selected"
                           @update:model-value="Array.isArray($event) && editor.change(field.key, $event)" />

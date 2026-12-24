@@ -53,28 +53,35 @@ func orderStatuses() []string {
 
 func demoOrders(editable, lazyDetail bool) flint.Registration {
 	delivery := resource.Equal(fulfillmentKey, "delivery")
-	definition := flint.Resource[models.DemoOrder]{
-		Key: demoOrdersKey, Title: "Demo orders", Titles: map[string]string{"ru": "Заказы"},
+	res := flint.Resource[models.DemoOrder]{
+		Key: demoOrdersKey, Title: "Demo orders",
 		Navigation:  resource.Navigation{Icon: documentIcon},
-		Concurrency: resource.Concurrency{RevisionColumn: starterRevisionColumn}, SoftDelete: editable,
+		Concurrency: flint.Revision(starterRevisionColumn), SoftDelete: editable,
+		Scope:     crud.ModelScope((models.DemoOrder{}).Active),
+		Authorize: demoCatalogRead[models.DemoOrder],
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
 			fields.Text(orderStatusKey, "Status", fields.Sortable(), fields.Filterable(),
-				fields.Badges(orderStatusBadges()), fields.Labels(map[string]string{"ru": "Статус"})),
-			fields.Text("seller.name", "Seller", fields.Filterable(), fields.Labels(map[string]string{"ru": demoSellerRU})),
+				fields.Badges(orderStatusBadges())),
+			fields.Text("seller.name", "Seller", fields.Filterable()),
 			fields.Select(fulfillmentKey, "Fulfillment", []resource.Choice{
 				{Value: "pickup", Label: "Pickup"}, {Value: "delivery", Label: "Delivery"},
-			}, fields.Editable(), fields.Initial("pickup"), fields.Required(), fields.Labels(map[string]string{"ru": "Получение"})),
-			fields.Text(shippingAddressKey, "Address", fields.Editable(), fields.HideOnIndex(),
-				fields.Labels(map[string]string{"ru": "Адрес"})),
-			fields.Text(billingAddressKey, "Billing address", fields.Editable(), fields.HideOnIndex(),
-				fields.Labels(map[string]string{"ru": "Адрес для счёта"})),
-			fields.Integer(orderTotalKey, "Total", fields.Currency(demoCurrency), fields.Sortable(),
-				fields.Labels(map[string]string{"ru": "Итого"})),
-			fields.Text(cancelReasonKey, "Cancellation reason", fields.HideOnIndex(), fields.Badges(orderReasonBadges()),
-				fields.Labels(map[string]string{"ru": "Причина отмены"})),
-			fields.Textarea(cancelCommentKey, "Cancellation comment", fields.HideOnIndex(),
-				fields.Labels(map[string]string{"ru": "Комментарий к отмене"})),
+			}, fields.Editable(), fields.Initial("pickup"), fields.Required()),
+			fields.Text(shippingAddressKey, "Address", fields.Editable(), fields.HideOnIndex()),
+			fields.Text(billingAddressKey, "Billing address", fields.Editable(), fields.HideOnIndex()),
+			fields.Integer(orderTotalKey, "Total", fields.Currency(demoCurrency), fields.Sortable()),
+			fields.Text(cancelReasonKey, "Cancellation reason", fields.HideOnIndex(), fields.Badges(orderReasonBadges())),
+			fields.Textarea(cancelCommentKey, "Cancellation comment", fields.HideOnIndex()),
+		},
+		Relations: []flint.Relation[models.DemoOrder]{
+			flint.BelongsTo[models.DemoOrder](demoSellerKey, "Seller", demoSellerKey, availableDemoSellers,
+				func(s models.DemoSeller) string { return s.Name }, fields.Editable(), fields.Required(),
+				fields.SearchChoicesBy("name"), fields.HideOnIndex(), fields.HideOnDetail()),
+		},
+		Filters:   demoOrderFilters(),
+		Repeaters: []flint.Group[models.DemoOrder]{demoOrderItems(editable)},
+		Reactive: []flint.Reaction[models.DemoOrder]{
+			flint.Computed(orderTotalKey, []string{orderItemsKey}, demoOrderTotal).Persist(),
 		},
 		Presentation: resource.Presentation{
 			LazyDetail: lazyDetail,
@@ -85,55 +92,40 @@ func demoOrders(editable, lazyDetail bool) flint.Registration {
 			},
 			CreateLayout: &resource.FormLayout{Size: "xl"}, EditLayout: &resource.FormLayout{Size: "xl"},
 			Tabs: []resource.FormTab{{
-				Key: "order", Title: "Order", Titles: map[string]string{"ru": "Заказ"},
+				Key: "order", Title: "Order",
 				Fields: []string{demoSellerKey, orderItemsKey, orderTotalKey, fulfillmentKey, shippingAddressKey, billingAddressKey},
 			}},
 			Rules: map[string]resource.FieldRules{shippingAddressKey: {VisibleWhen: delivery, RequiredWhen: delivery}},
 		},
 	}
-	options := flint.ModelOptions[models.DemoOrder]{
-		Scope:     crud.ModelScope((models.DemoOrder{}).Active),
-		Authorize: demoCatalogRead[models.DemoOrder],
-		Relations: []flint.Relation[models.DemoOrder]{
-			flint.BelongsTo[models.DemoOrder](demoSellerKey, "Seller", demoSellerKey, availableDemoSellers,
-				func(s models.DemoSeller) string { return s.Name }, fields.Editable(), fields.Required(),
-				fields.SearchChoicesBy("name"), fields.HideOnIndex(), fields.HideOnDetail(),
-				fields.Labels(map[string]string{"ru": demoSellerRU})),
-		},
-		Filters:   demoOrderFilters(),
-		Repeaters: []flint.Group[models.DemoOrder]{demoOrderItems(editable)},
-		Reactive: []flint.Reaction[models.DemoOrder]{
-			flint.Computed(orderTotalKey, []string{orderItemsKey}, demoOrderTotal).Persist(),
-		},
-	}
 	if editable {
-		definition.Presentation.EditLayout.Tabs = []resource.FormTab{{
-			Key: "order", Title: "Order", Titles: map[string]string{"ru": "Заказ"},
+		res.Presentation.EditLayout.Tabs = []resource.FormTab{{
+			Key: "order", Title: "Order",
 			Fields: []string{demoSellerKey, orderItemsKey, orderTotalKey},
 			Sections: []resource.FormSection{
 				{
-					Key: "shipping", Title: "Shipping", Titles: map[string]string{"ru": "Доставка"},
+					Key: "shipping", Title: "Shipping",
 					Fields: []string{fulfillmentKey, shippingAddressKey}, SaveIndependently: true,
 				},
 				{
-					Key: "billing", Title: "Billing", Titles: map[string]string{"ru": "Оплата"},
+					Key: "billing", Title: "Billing",
 					Fields: []string{billingAddressKey}, SaveIndependently: true,
 				},
 			},
 		}}
-		options.ValidateCreate, options.ValidateUpdate = validateBillingAddress, validateBillingAddress
-		options.Scope = demoCatalogScope[models.DemoOrder]
-		options.Authorize = authorizeDemoOrder
-		options.AuthorizeEdit = canEditDemoOrder
-		options.RecordActions = demoOrderActions()
-		options.Export = flint.Export[models.DemoOrder]().
+		res.ValidateCreate, res.ValidateUpdate = validateBillingAddress, validateBillingAddress
+		res.Scope = demoCatalogScope[models.DemoOrder]
+		res.Authorize = authorizeDemoOrder
+		res.AuthorizeEdit = canEditDemoOrder
+		res.Actions = demoOrderActions()
+		res.Export = flint.Export[models.DemoOrder]().
 			Fields("id", orderStatusKey, fulfillmentKey, orderTotalKey).Formats(excel.CSV, excel.XLSX).AllowQueue()
-		options.History = flint.History[models.DemoOrder]().
+		res.History = flint.History[models.DemoOrder]().
 			Fields(orderStatusKey, fulfillmentKey, orderTotalKey, cancelReasonKey).
 			Repeaters(orderItemsKey).AuthorizeArchivedRow(archivedOrderItem).TrackActions().AuthorizeView(viewHistory[models.DemoOrder]).
 			AllowRestore().AuthorizeRestore(restoreHistory[models.DemoOrder])
 	}
-	return flint.Model(definition, options)
+	return flint.Model(res)
 }
 
 func demoOrderFilters() []crud.Option[models.DemoOrder] {
@@ -146,7 +138,7 @@ func demoOrderFilters() []crud.Option[models.DemoOrder] {
 			q *model.Builder[models.DemoOrder], method string,
 		) *model.Builder[models.DemoOrder] {
 			return q.WhereEq(fulfillmentKey, method)
-		}).WithLabels(map[string]string{"ru": "Получение"}),
+		}),
 	)}
 }
 

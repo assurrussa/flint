@@ -3,10 +3,21 @@ set -eu
 
 root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 unset FLINT_MATRIX_ENGINES
+rc_source=
+rc_target=
 case "${1:-}" in
     --matrix)
         : "${FLINT_TEST_UPGRADE_TO:=HEAD}"
         FLINT_TEST_UPGRADE_FROM="$(python3 -B "$root/scripts/release_policy.py" "${FLINT_TEST_UPGRADE_FROM:-}" "$FLINT_TEST_UPGRADE_TO")"
+        case "$FLINT_TEST_UPGRADE_FROM" in
+            refs/tags/v*-rc.*)
+                rc_source="${FLINT_TEST_UPGRADE_FROM#refs/tags/}"
+                case "$FLINT_TEST_UPGRADE_TO" in
+                    refs/tags/*|v[0-9]*)
+                        rc_target="${FLINT_TEST_UPGRADE_TO#refs/tags/}"
+                        FLINT_TEST_UPGRADE_TO="refs/tags/$rc_target" ;;
+                esac ;;
+        esac
         if [ "$#" -gt 2 ]; then
             echo 'Use --matrix for all engines or specify exactly one engine' >&2
             exit 1
@@ -29,9 +40,6 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 cd "$root"
-if [ -z "${FLINT_MATRIX_ENGINES:-}" ]; then
-    export GOCACHE="$work/build"
-fi
 python3 -B scripts/test_upgrade_client.py
 
 checkout() {
@@ -74,6 +82,6 @@ toolchain="$(go env GOROOT)"
 shared="$(go env GOMODCACHE)"
 export PATH="$toolchain/bin:$PATH"
 export GOPROXY="file://$work/proxy,file://$shared/cache/download,${GOPROXY:-https://proxy.golang.org}"
-export GONOPROXY=none GONOSUMDB=github.com/assurrussa/flint
+export GONOPROXY=none GONOSUMDB="github.com/assurrussa/flint,github.com/assurrussa/flint/*"
 export GOMODCACHE="$work/mod" GOFLAGS="${GOFLAGS:-} -modcacherw -trimpath"
-python3 -B -u scripts/test-upgrade.py "$work" "$current"
+python3 -B -u scripts/test-upgrade.py "$work" "$current" "$rc_source" "$rc_target"

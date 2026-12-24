@@ -39,9 +39,6 @@ type (
 	AccessBus = access.Bus
 	// AccessStatus reports the local authorization runtime to host operations code.
 	AccessStatus = access.Status
-	// AccessPolicy returns the host's authoritative scopes for a delegated key.
-	// An empty result denies the permission. A zero ScopeRef grants the whole panel.
-	AccessPolicy = access.Policy
 	// AccessConfig configures Flint RBAC, optional headless mode and the local
 	// administrator directory. Pass it to [Access].
 	AccessConfig = access.Config
@@ -240,7 +237,7 @@ func ResourcePermission(key string, operation resource.Operation) string {
 
 // CheckPermission checks a registered RBAC permission against the current
 // request's bound RCU access decision without reloading access storage.
-// It honors RolePreview narrowing, AccessPolicies and Delegated host wrappers.
+// It honors RolePreview narrowing and configured AccessPolicies.
 func CheckPermission(ctx context.Context, permission string, scopes ...ScopeRef) error {
 	return access.CheckPermission(ctx, permission, scopes...)
 }
@@ -252,47 +249,57 @@ func Can(ctx context.Context, permission string, scopes ...ScopeRef) bool {
 	return CheckPermission(ctx, permission, scopes...) == nil
 }
 
+// AccessService exposes RBAC runtime lifecycle, authorization checks and catalogue management for a panel.
+type AccessService struct {
+	panel *Panel
+}
+
+// Access returns the RBAC runtime and authorization operations for this panel.
+func (p *Panel) Access() AccessService { return AccessService{panel: p} }
+
 func (p *Panel) accessBus(ctx context.Context, prefix string) (AccessBus, error) {
 	return p.accessService().AccessBus(ctx, prefix)
 }
 
-// StartAccess starts the local snapshot and subscription using the application's
-// context. Pass a context canceled at shutdown and call StopAccess before app.Close.
-func (p *Panel) StartAccess(ctx context.Context) error { return p.accessService().StartAccess(ctx) }
+// Start starts the local snapshot and subscription using the application's
+// context. Pass a context canceled at shutdown and call Stop before app.Close.
+func (s AccessService) Start(ctx context.Context) error {
+	return s.panel.accessService().StartAccess(ctx)
+}
 
-// StopAccess cancels and joins Flint's background work.
-func (p *Panel) StopAccess() { p.accessService().StopAccess() }
+// Stop cancels and joins Flint's background work.
+func (s AccessService) Stop() { s.panel.accessService().StopAccess() }
 
-// AccessReady reports whether this registered panel can authorize ordinary operations.
+// Ready reports whether this registered panel can authorize ordinary operations.
 // A panel with RBAC disabled requires no access snapshot.
-func (p *Panel) AccessReady() bool { return p.accessService().AccessReady() }
+func (s AccessService) Ready() bool { return s.panel.accessService().AccessReady() }
 
-// WaitAccessReady waits for a usable access snapshot after StartAccess.
+// WaitReady waits for a usable access snapshot after Start.
 // Temporary load failures are retried by the background runtime. Waiting ends
 // at cancellation or shutdown, and works without a worker when RBAC is disabled.
-func (p *Panel) WaitAccessReady(ctx context.Context) error {
-	return p.accessService().WaitAccessReady(ctx)
+func (s AccessService) WaitReady(ctx context.Context) error {
+	return s.panel.accessService().WaitAccessReady(ctx)
 }
 
-// AccessStatus gives the host diagnostics independently of RBAC admission.
-func (p *Panel) AccessStatus() AccessStatus { return p.accessService().AccessStatus() }
+// Status gives the host diagnostics independently of RBAC admission.
+func (s AccessService) Status() AccessStatus { return s.panel.accessService().AccessStatus() }
 
-// WatchAccess observes coalesced local publications. On each signal, read
+// Watch observes coalesced local publications. On each signal, read
 // the current membership for the host's connections. Cancel ctx to unsubscribe.
-func (p *Panel) WatchAccess(ctx context.Context) <-chan struct{} {
-	return p.accessService().WatchAccess(ctx)
+func (s AccessService) Watch(ctx context.Context) <-chan struct{} {
+	return s.panel.accessService().WatchAccess(ctx)
 }
 
-// AccessMembership reads the current local membership for a verified identity.
+// Membership reads the current local membership for a verified identity.
 // Intended for transports that own open connections. Session validity is checked by the host.
-func (p *Panel) AccessMembership(principal Principal) (bool, error) {
-	return p.accessService().AccessMembership(principal)
+func (s AccessService) Membership(principal Principal) (bool, error) {
+	return s.panel.accessService().AccessMembership(principal)
 }
 
-// NotifyAccessChange schedules a local reload and publishes a committed generation.
+// NotifyChange schedules a local reload and publishes a committed generation.
 // Call it after a change committed outside Flint's management API.
-func (p *Panel) NotifyAccessChange(ctx context.Context, generation uint64) error {
-	return p.accessService().NotifyAccessChange(ctx, generation)
+func (s AccessService) NotifyChange(ctx context.Context, generation uint64) error {
+	return s.panel.accessService().NotifyAccessChange(ctx, generation)
 }
 
 func (p *Panel) accessRuntime() *accessRuntime { return p.accessService().Runtime() }
@@ -304,21 +311,21 @@ func (p *Panel) accessFor(ctx context.Context, principal Principal, socket *Sock
 	return p.accessService().AccessFor(ctx, principal, socket)
 }
 
-// CheckAccess checks a host operation under the same admission and scope rules as Flint.
-func (p *Panel) CheckAccess(ctx context.Context, permission string, scopes ...ScopeRef) error {
-	return p.accessService().CheckAccess(ctx, permission, scopes...)
+// Check checks a host operation under the same admission and scope rules as Flint.
+func (s AccessService) Check(ctx context.Context, permission string, scopes ...ScopeRef) error {
+	return s.panel.accessService().CheckAccess(ctx, permission, scopes...)
 }
 
-// EvaluateAccess checks a registered operation and returns its authorization
+// Evaluate checks a registered operation and returns its authorization
 // freshness. The caller supplies the verified principal in the Laravel app
 // context. Use Socket only for trusted socket metadata verified by an adapter.
-func (p *Panel) EvaluateAccess(ctx context.Context, request AccessRequest) (AccessObservation, error) {
-	return p.accessService().EvaluateAccess(ctx, request)
+func (s AccessService) Evaluate(ctx context.Context, request AccessRequest) (AccessObservation, error) {
+	return s.panel.accessService().EvaluateAccess(ctx, request)
 }
 
-// CanManageAccess checks cached eligibility for displaying the access navigation.
-func (p *Panel) CanManageAccess(ctx context.Context) error {
-	return p.accessService().CanManageAccess(ctx)
+// CanManage checks cached eligibility for displaying the access navigation.
+func (s AccessService) CanManage(ctx context.Context) error {
+	return s.panel.accessService().CanManageAccess(ctx)
 }
 
 func (p *Panel) boundAccess(ctx context.Context) (accessDecision, error) {
@@ -329,45 +336,47 @@ func (p *Panel) isVerifiedAccess(ctx context.Context, principal Principal) bool 
 	return p.accessService().IsVerifiedAccess(ctx, principal)
 }
 
-// AccessPermissions returns all the permission keys registered for this panel.
-func (p *Panel) AccessPermissions() []string { return p.accessService().AccessPermissions() }
+// Permissions returns all the permission keys registered for this panel.
+func (s AccessService) Permissions() []string { return s.panel.accessService().AccessPermissions() }
 
-// AccessWritable reports whether the configured authoritative source accepts changes.
-func (p *Panel) AccessWritable() bool { return p.accessService().AccessWritable() }
+// Writable reports whether the configured authoritative source accepts changes.
+func (s AccessService) Writable() bool { return s.panel.accessService().AccessWritable() }
 
-// ReadAccess reads the authoritative catalogue and checks the manager in the same generation.
-func (p *Panel) ReadAccess(ctx context.Context) (AccessSnapshot, error) {
-	return p.accessService().ReadAccess(ctx)
+// Read reads the authoritative catalogue and checks the manager in the same generation.
+func (s AccessService) Read(ctx context.Context) (AccessSnapshot, error) {
+	return s.panel.accessService().ReadAccess(ctx)
 }
 
-// ChangeAccess applies a change with a fresh authoritative check and publishes
+// Change applies a change with a fresh authoritative check and publishes
 // its committed generation. Publish failure is recorded by the runtime.
-func (p *Panel) ChangeAccess(ctx context.Context, change AccessChange) (uint64, error) {
-	return p.accessService().ChangeAccess(ctx, change)
+func (s AccessService) Change(ctx context.Context, change AccessChange) (uint64, error) {
+	return s.panel.accessService().ChangeAccess(ctx, change)
 }
 
 // CreateRole inserts a new role at expectedGeneration. It rejects existing IDs
 // and requires a verified manager.
-func (p *Panel) CreateRole(ctx context.Context, expectedGeneration uint64, role AccessRole) (uint64, error) {
-	return p.accessService().CreateRole(ctx, expectedGeneration, role)
+func (s AccessService) CreateRole(ctx context.Context, expectedGeneration uint64, role AccessRole) (uint64, error) {
+	return s.panel.accessService().CreateRole(ctx, expectedGeneration, role)
 }
 
 // AssignRole grants a role to an existing participant at expectedGeneration.
-// It retains the assignment's scope and the checks performed by ChangeAccess.
-func (p *Panel) AssignRole(ctx context.Context, expectedGeneration uint64, assignment AccessAssignment) (uint64, error) {
-	return p.accessService().AssignRole(ctx, expectedGeneration, assignment)
+// It retains the assignment's scope and the checks performed by Change.
+func (s AccessService) AssignRole(
+	ctx context.Context, expectedGeneration uint64, assignment AccessAssignment,
+) (uint64, error) {
+	return s.panel.accessService().AssignRole(ctx, expectedGeneration, assignment)
 }
 
-// WatchAccessChanges observes locally published generations. The first,
+// WatchChanges observes locally published generations. The first,
 // missed, or ambiguous change reconciles the whole installation. Cancel ctx to stop.
-func (p *Panel) WatchAccessChanges(ctx context.Context) <-chan AccessInvalidation {
-	return p.accessService().WatchAccessChanges(ctx)
+func (s AccessService) WatchChanges(ctx context.Context) <-chan AccessInvalidation {
+	return s.panel.accessService().WatchAccessChanges(ctx)
 }
 
-// ValidateAccessRevocationDelay checks the maximum window between successful
+// ValidateRevocationDelay checks the maximum window between successful
 // RCU observations, plus the reserve required by a transport to renew a lease.
-func (p *Panel) ValidateAccessRevocationDelay(delay, reserve time.Duration) error {
-	return p.accessService().ValidateAccessRevocationDelay(delay, reserve)
+func (s AccessService) ValidateRevocationDelay(delay, reserve time.Duration) error {
+	return s.panel.accessService().ValidateAccessRevocationDelay(delay, reserve)
 }
 
 func (p *Panel) hasCustomAdmission() bool { return p.accessService().HasCustomAdmission() }

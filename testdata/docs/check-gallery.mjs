@@ -151,7 +151,7 @@ async function testInline(client) {
     await requested
     await expect(page.locator('.flint-gallery')).toHaveCount(0)
     assert(scripts.length <= 6, scripts.join('\n'))
-    assert(!scripts.some(url => url.includes('richtext-tiptap')))
+    assert(!scripts.some(url => /richtext-tiptap|markdown-editor|code-editor/.test(url)))
     const language = client === 'react' ? 'Vue' : 'React'
     const sourceTab = page.getByRole('tab', { name: language, exact: true })
     await sourceTab.tap()
@@ -303,6 +303,13 @@ async function exercise(page, name) {
       await expect(button('Add draft (2)')).toBeVisible()
       await page.getByRole('button', { name: 'Reset preview' }).click()
       return expect(button('Add draft (1)')).toBeVisible()
+    case 'Card':
+      await expect(demo).toContainText('API status')
+      return expect(button('Inspect')).toBeVisible()
+    case 'Chart':
+      await expect(demo.locator('svg').first()).toBeVisible()
+      await button('30d').click()
+      return expect(button('30d')).toHaveAttribute('aria-pressed', 'true')
     case 'Checkbox':
       await demo.getByText('Email me weekly').click()
       return expect(demo.getByRole('checkbox')).not.toBeChecked()
@@ -311,15 +318,41 @@ async function exercise(page, name) {
       await demo.getByRole('option', { name: 'Anne' }).click()
       await expect(demo.getByRole('listbox')).toBeHidden()
       return expect(demo.getByRole('combobox')).toHaveValue('Anne')
+    case 'CodeEditor':
+      await button('Highlight').click()
+      await expect(button('Highlight')).toHaveAttribute('aria-pressed', 'true')
+      return expect(demo.locator('.flint-code-preview')).toContainText('"strict"')
+    case 'ColorField': {
+      const hex = demo.locator('input[type="text"]')
+      await hex.fill('#0f766e')
+      return expect(hex).toHaveValue('#0f766e')
+    }
+    case 'Columns':
+      await expect(demo).toContainText('Revenue')
+      return expect(demo).toContainText('$42,800')
     case 'DataGrid':
       await button('Title').click()
       return expect(demo.getByRole('cell').first()).toHaveText('Night train')
+    case 'DescriptionList':
+      await expect(demo).toContainText('#1042')
+      return expect(demo).toContainText('Paid')
     case 'Drawer':
     case 'Modal':
       await button('Read draft').press('Enter')
       await expect(page.getByRole('dialog', { name: 'Night train' })).toBeVisible()
       await page.keyboard.press('Escape')
       return expect(button('Read draft')).toBeFocused()
+    case 'DropdownMenu':
+      await button('Order actions').click()
+      await page.getByRole('menuitem', { name: 'Export CSV' }).click()
+      return expect(demo).toContainText('Selected: Export CSV')
+    case 'EmptyState':
+      await expect(demo).toContainText('No shipments yet')
+      return expect(button('New shipment')).toBeVisible()
+    case 'FieldRenderer':
+      await expect(text).toHaveValue('Launch checklist')
+      await text.fill('Release checklist')
+      return expect(text).toHaveValue('Release checklist')
     case 'FileUpload':
       await demo.locator('input[type=file]').setInputFiles({
         name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('Draft'),
@@ -371,12 +404,32 @@ async function exercise(page, name) {
       await text.fill('Train')
       await expect(text).toHaveAccessibleName('Title')
       return expect(output).toHaveText('5 characters')
+    case 'JSONRepeaterField':
+      await expect(demo.getByRole('textbox').first()).toHaveValue('Starter kit')
+      await button('+ Add item').click()
+      return expect(demo.getByRole('textbox')).toHaveCount(2)
+    case 'KeyValueField':
+      await expect(demo.getByRole('textbox').first()).toHaveValue('region')
+      await button('+ Add pair').click()
+      return expect(demo.getByRole('textbox')).toHaveCount(4)
+    case 'MarkdownEditor':
+      await button('Preview').click()
+      await expect(button('Preview')).toHaveAttribute('aria-pressed', 'true')
+      return expect(demo.locator('.flint-md-preview')).toContainText('Release notes')
+    case 'MetricCard':
+      await expect(demo).toContainText('Monthly revenue')
+      return expect(demo).toContainText('$48,200')
     case 'PageHeader':
       await button('Add draft').click()
       return expect(demo).toContainText('3 drafts')
     case 'Panel':
       await demo.getByText('Delivery instructions').press('Enter')
       return expect(demo.getByText('Leave the order at reception.')).toBeVisible()
+    case 'Popover':
+      await button('Quick filters').click()
+      await expect(demo).toContainText('Filter orders by warehouse')
+      await page.keyboard.press('Escape')
+      return expect(demo.getByText('Filter orders by warehouse')).toBeHidden()
     case 'Rating': {
       const initial = demo.getByRole('radio', { name: '3 out of 5' })
       const next = demo.getByRole('radio', { name: '4 out of 5' })
@@ -424,9 +477,21 @@ async function exercise(page, name) {
       await back.press('Enter')
       return expect(page.getByLabel('Select a component')).toBeFocused()
     }
+    case 'Skeleton':
+      return expect(demo.locator('.flint-skeleton')).toHaveCount(4)
+    case 'Stack':
+      await expect(demo).toContainText('Pending')
+      return expect(demo).toContainText('Published')
     case 'Tabs':
       await demo.getByRole('tab', { name: 'Drafts' }).press('ArrowRight')
       return expect(demo.getByRole('tabpanel')).toContainText('A weekend by the coast')
+    case 'TagsField': {
+      const input = demo.locator('input[type="text"]')
+      await expect(demo).toContainText('release')
+      await input.fill('beta')
+      await input.press('Enter')
+      return expect(demo).toContainText('beta')
+    }
     case 'Tooltip':
       await button('Refresh').press('Enter')
       return expect(output).toContainText('1')

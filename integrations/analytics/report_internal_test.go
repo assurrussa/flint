@@ -72,6 +72,9 @@ func options(dir, key string, client flint.Client, cfg Config) laravel.Options {
 
 func fixture(t *testing.T, reader GA4Reader) (*laraveltest.Client, binding) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), flint.React, testConfig(reader))
 	app := laraveltest.New(t, opts, laraveltest.RefreshDatabase)
 	// 1–7 June inclusive in New York, already 8 June in UTC.
@@ -92,6 +95,9 @@ func runRefresh(t *testing.T, ctx context.Context, b binding) refreshJob {
 }
 
 func TestNoSource(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	disabled := Config{Sites: []Site{{ID: "travel"}}}
 	m := New(disabled)
 	if m.Package != nil || len(m.Migrations)+len(m.Routes) != 0 || m.Validate() != nil {
@@ -185,6 +191,9 @@ func TestReportPublication(t *testing.T) {
 }
 
 func TestAnalyticsRetryMigration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	dir := t.TempDir()
 	open := func(name string) *db.DB {
 		conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(dir, name)}, sqlite.Driver)
@@ -254,6 +263,9 @@ func checkRetryMigration(t *testing.T, conn *db.DB, backup string) string {
 }
 
 func TestLatestDuringPublication(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	reader := readerFunc(func(_ context.Context, q GA4Query) (GA4Report, error) { return sample(q), nil })
 	opts := options(t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), flint.React, testConfig(reader))
 	// Publish after the metadata query has closed its rows and before the
@@ -287,6 +299,9 @@ func TestLatestDuringPublication(t *testing.T) {
 }
 
 func TestReportSQL(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	for _, engine := range []struct {
 		name   string
 		driver db.Driver

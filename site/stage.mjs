@@ -3,9 +3,11 @@
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { sections } from './search.mjs'
-import { catalog, contents, markdown, read, root, target } from './content.mjs'
+import { catalog, contents, markdown, read, root, ruCatalog, ruContents, target } from './content.mjs'
 
 const { pages, groups, go } = catalog()
+const ru = ruCatalog()
+const allPages = new Set([...pages, ...ru.pages])
 const { base, ref, channel, versions } = JSON.parse(process.env.FLINT_MANUAL)
 const repository = 'https://github.com/assurrussa/flint'
 const origin = 'https://assurrussa.github.io'
@@ -19,8 +21,13 @@ const goVersion = module.match(/^go (\S+)$/m)[1]
 const laravelVersion = module.match(/^\s*go\.laravel\.com v(\S+)$/m)[1]
 const prerelease = installation.includes('-')
 const sourceURL = (file, dir = false) => repository + (dir ? '/tree/' : '/blob/') + ref + '/' + file
-const route = file => '/' + file.replace(/README\.md$/, 'index.md').replace(/VIDEO\.md$/, 'video.md')
-  .replace(/(?:index)?\.md$/, '')
+const route = file => {
+  if (file.startsWith('docs/ru/')) {
+    return '/ru/docs/' + file.slice('docs/ru/'.length).replace(/(?:index)?\.md$/, '')
+  }
+  return '/' + file.replace(/README\.md$/, 'index.md').replace(/VIDEO\.md$/, 'video.md')
+    .replace(/(?:index)?\.md$/, '')
+}
 const copy = (file, to) => {
   mkdirSync(dirname(to), { recursive: true })
   cpSync(join(root, file), to)
@@ -37,7 +44,7 @@ function rewrite(file, href, raw) {
   if (!link) return href
   const hash = link.fragment ? '#' + link.fragment : ''
   if (href.startsWith('#') && !raw) return href
-  if (pages.has(link.file)) return (raw ? here.slice(0, -1) : '') + route(link.file) + hash
+  if (allPages.has(link.file)) return (raw ? here.slice(0, -1) : '') + route(link.file) + hash
   if (/\.(png|webp|jpe?g|gif|svg)$/i.test(link.file)) {
     images.add(link.file)
     return (raw ? here : '/') + link.file + hash
@@ -78,6 +85,7 @@ function transform(file, text, doc, raw) {
 }
 
 const intro = 'Flint adds an Inertia admin panel to Laravel Go. Use existing request handlers, policies, models and authentication with embedded React or Vue clients.'
+const ruIntro = 'Flint добавляет модульную Inertia-админку в приложение Laravel Go. Сохраните свои хендлеры, политики, модели и аутентификацию с клиентами React или Vue.'
 const index = ['# Flint for Laravel Go', '', '> ' + intro, '',
   'This edition covers `github.com/assurrussa/flint@' + installation + '`. Start with installation and choose the sign-in flow for the host.']
 const full = ['# Flint for Laravel Go', '', '> ' + intro, '', 'Installation revision `' + installation + '`.']
@@ -92,6 +100,13 @@ for (const group of [{ title: 'Overview', items: [{ title: 'Documentation', file
   }
 }
 index.push('', '## Optional', '', '- [Complete Markdown manual](' + here + 'llms-full.txt)', '- [Repository](' + repository + ')')
+
+const ruChapters = new Map([[ruContents, { title: 'Документация', summary: '' }]])
+for (const group of ru.groups) {
+  for (const { title, file, summary } of group.items) {
+    ruChapters.set(file, { title, summary })
+  }
+}
 
 const routes = []
 const search = []
@@ -126,15 +141,43 @@ for (const file of pages) {
   routes.push({ file, url, title: doc.headings[0].text, headings: doc.headings.map(h => h.id) })
 }
 
+const ruRoutes = []
+const ruSearch = []
+for (const file of ru.pages) {
+  const text = read(file)
+  const doc = markdown(text)
+  const raw = transform(file, text, doc, true)
+  const url = route(file)
+  const chapter = ruChapters.get(file)
+  ruSearch.push(...sections(url, text, doc.headings, chapter))
+  const front = {
+    source: sourceURL(file), raw: '/markdown/' + file,
+    description: chapter?.summary || doc.headings[0].text + ' · Flint для Laravel Go. ' + ruIntro,
+    outline: [2, 3],
+    editLink: false,
+  }
+  save(work + url + (url.endsWith('/') ? 'index' : '') + '.md', '---\n' + JSON.stringify(front) + '\n---\n\n' + transform(file, text, doc, false))
+  save(assets + '/markdown/' + file, raw)
+  ruRoutes.push({ file, url, title: doc.headings[0].text, headings: doc.headings.map(h => h.id) })
+}
+
 for (const image of images) copy(image, join(assets, image))
 for (const name of ['manrope', 'inter', 'fira-code']) {
   copy('ui/src/shared/fonts/' + name + '-OFL.txt', assets + '/fonts/' + name + '-OFL.txt')
 }
 cpSync('mark.svg', assets + '/mark.svg')
 save(assets + '/search.json', JSON.stringify(search))
+if (ruRoutes.length) {
+  save(assets + '/search-ru.json', JSON.stringify([...ruSearch, ...search]))
+}
 save(assets + '/llms.txt', index.join('\n'))
 save(assets + '/llms-full.txt', full.join('\n'))
 save(work + '/index.md', '---\nlayout: page\ntitle: Flint for Laravel Go\ntitleTemplate: false\ndescription: ' + intro + '\n---\n\n<FlintHome />')
+const localeHomes = []
+if (ruRoutes.length) {
+  save(work + '/ru/index.md', '---\nlayout: page\ntitle: Flint для Laravel Go\ntitleTemplate: false\ndescription: ' + ruIntro + '\n---\n\n<FlintHome />')
+  localeHomes.push('/ru/')
+}
 const sidebar = [
   { text: 'Documentation', link: route(contents) },
   ...groups.map(({ title, items }) => ({
@@ -143,7 +186,29 @@ const sidebar = [
   })),
   { text: 'Go packages', collapsed: true, items: go.map(item => ({ text: item.title, link: route(item.file) })) },
 ]
-const manifest = { channel, versions, here, base, ref, installation, shortVersion, goVersion, laravelVersion, prerelease, intro, sidebar, routes }
+const ruSidebar = ruRoutes.length ? [
+  { text: 'Обзор', link: route(ruContents) },
+  ...ru.groups.map(({ title, items }) => ({
+    text: title, collapsed: false,
+    items: items.map(item => ({ text: item.title, link: route(item.file) })),
+  })),
+  {
+    text: 'Справочник API (EN)', collapsed: true,
+    items: [
+      { text: 'Go packages', link: '/reference/packages' },
+      { text: 'React SDK exports', link: '/reference/sdk/react' },
+      { text: 'Vue SDK exports', link: '/reference/sdk/vue' },
+    ],
+  },
+] : []
+const manifest = {
+  channel, versions, here, base, ref, installation, shortVersion, goVersion, laravelVersion, prerelease,
+  intro, ruIntro, sidebar, ruSidebar, routes, ruRoutes, localeHomes,
+}
 save('.work/manifest.json', JSON.stringify(manifest))
-save(assets + '/manual.json', JSON.stringify({ channel, ref, installation, pages: routes.map(({ url }) => url) }))
-console.log('Staged', channel, routes.length, 'documents and', images.size, 'images.')
+save(assets + '/manual.json', JSON.stringify({
+  channel, ref, installation,
+  pages: routes.map(({ url }) => url),
+  ruPages: ruRoutes.map(({ url }) => url),
+}))
+console.log('Staged', channel, routes.length, 'EN +', ruRoutes.length, 'RU documents and', images.size, 'images.')

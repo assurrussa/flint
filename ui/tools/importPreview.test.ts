@@ -1,3 +1,4 @@
+import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -20,6 +21,8 @@ const result = {
   errorCount: 101,
   errors: [{ number: 5, field: 'name', code: 'unique_conflict', message: 'Value already in use.' }],
 }
+
+await ensureLocale('ru')
 
 test('import previews retain the selected file and send explicit one-based mappings only after assignment', async t => {
   const controller = createImportPreview(options)

@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/storage"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -53,11 +54,11 @@ func (u *Uploads) RunWorker(ctx context.Context, panel *flint.Panel) error {
 	}
 	// A dedicated worker does not enter the HTTP lifecycle. Initialize the
 	// authorization snapshot it needs to evaluate background attachment policy.
-	if !panel.AccessReady() {
-		if err := panel.StartAccess(ctx); err != nil {
+	if !panel.Access().Ready() {
+		if err := panel.Access().Start(ctx); err != nil {
 			return err
 		}
-		defer panel.StopAccess()
+		defer panel.Access().Stop()
 	}
 	return u.run(ctx, panel, nil, true)
 }
@@ -167,7 +168,7 @@ func (v *moduleRuntime) runCleanup(ctx context.Context) error {
 
 func (v *moduleRuntime) loadFields() error {
 	v.targets = make(map[host.ObjectType]resource.ResumableUploadField)
-	for _, field := range v.panel.ResumableUploadFields() {
+	for _, field := range ext.Media(v.panel).ResumableFields() {
 		if field.Settings.Resumable != v.owner {
 			continue
 		}

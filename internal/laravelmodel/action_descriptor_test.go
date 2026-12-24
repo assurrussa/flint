@@ -64,7 +64,7 @@ func (p *deskPolicy) compile(t *testing.T) laravelmodel.ActionExecutable {
 		},
 		Authorize:     func(context.Context, resource.Operation, *deskTicket) error { return nil },
 		AuthorizeEdit: func(context.Context, deskTicket) error { return resource.ErrForbidden },
-		RecordActions: []laravelmodel.RecordAction[deskTicket]{move},
+		Actions:       []laravelmodel.RecordAction[deskTicket]{move},
 		AfterWrite: func(ctx context.Context, _ resource.Operation, row deskTicket) error {
 			if !db.InTransaction(ctx) {
 				return errors.New("missing transaction")
@@ -183,6 +183,7 @@ func assertOverlappingActions(t *testing.T, ctx context.Context, refs []resource
 }
 
 func TestActionDescriptorPermission(t *testing.T) {
+	t.Parallel()
 	ctx := accesscheck.Bind(relationDB(t).Context(t.Context()), invoiceDecision{})
 	for _, sql := range []string{
 		"CREATE TABLE action_invoices (id INTEGER PRIMARY KEY, team TEXT, settled BOOLEAN, revision INTEGER)",

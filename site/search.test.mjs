@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { commandNames } from './check.mjs'
-import { catalog, markdown, read } from './content.mjs'
+import { catalog, markdown, read, ruCatalog } from './content.mjs'
 import { search, sections } from './search.mjs'
 
 const text = '# flint\n\nFlint uses RenderGrid\n\n## Functions\n\n### RenderForm\n\n[Source](../forms.go)\n\n```go\nfunc RenderForm()\n```\n\n### RenderGrid\n\nSearch'
@@ -96,6 +96,7 @@ test('the client name selects the SDK and distinguishes subpath exports', () => 
   for (const client of ['react', 'vue']) {
     for (const [query, fragment] of [
       [' Button', 'button'], ['.Field', 'field'], [' Form', 'formform'],
+      [' controllers.createWriteState', 'controllerscreatewritestate'],
       [' datagrid.DataGrid', 'datagriddatagrid'], [' form.FormField', 'formformfield'],
     ]) {
       const hit = search(items, client + query)[0]
@@ -136,6 +137,22 @@ test('short searches distinguish installation, post handlers and host policies',
   ]) assert.equal(search(items, query)[0]?.url, file, query)
   const install = 'docs/installation.md#add-flint-to-your-laravel-go-app'
   assert.ok(search(items, 'Laravel Go').slice(0, 5).some(item => item.url === install))
+})
+
+test('Russian documentation search prioritizes native Russian guides', () => {
+  const ru = ruCatalog()
+  const ruChapters = new Map(ru.groups.flatMap(group => group.items.map(item => [item.file, item])))
+  const ruItems = [
+    ...[...ru.pages].flatMap(file => {
+      const source = read(file)
+      const url = '/ru/docs/' + file.slice('docs/ru/'.length).replace(/(?:index)?\.md$/, '')
+      return sections(url, source, markdown(source).headings, ruChapters.get(file))
+    }),
+    ...items.map(item => ({ ...item, url: '/' + item.url })),
+  ]
+  assert.equal(search(ruItems, 'динамические права на поля')[0]?.url, '/ru/docs/organization-fields')
+  assert.equal(search(ruItems, 'установка и быстрый старт')[0]?.url, '/ru/docs/installation')
+  assert.equal(search(ruItems, 'автономный DataGrid')[0]?.url, '/ru/docs/grids')
 })
 
 // This measures chapter discovery on the site. Only the separate live MCP

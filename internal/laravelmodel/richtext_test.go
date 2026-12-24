@@ -8,6 +8,7 @@ import (
 )
 
 func TestRichTextDocumentAndSummary(t *testing.T) {
+	t.Parallel()
 	const document = `{
 	  "type":"doc","content":[
 	    {"type":"paragraph","content":[{"type":"text","text":"Hello","marks":[{"type":"bold"}]},
@@ -29,6 +30,7 @@ func TestRichTextDocumentAndSummary(t *testing.T) {
 }
 
 func TestRichTextHeadingAndFlatLists(t *testing.T) {
+	t.Parallel()
 	const document = `{"type":"doc","content":[
 	  {"type":"heading","content":[{"type":"text","text":"Preparation"}]},
 	  {"type":"bulletList","content":[{"type":"listItem","content":[
@@ -82,6 +84,7 @@ func TestRichTextRejectsUnknownOrOversizedDocuments(t *testing.T) {
 }
 
 func TestRichTextRequiredTreatsInvisibleContentAsEmpty(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		`{"type":"doc","content":[{"type":"paragraph"}]}`,
 		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"hardBreak"},
@@ -147,6 +150,7 @@ func TestRichTextImageIsOnlyAnIDWithPlainAlt(t *testing.T) {
 }
 
 func TestRichTextVideoRequiresStableTypedAttachment(t *testing.T) {
+	t.Parallel()
 	const document = `{"type":"doc","content":[{"type":"flintVideo","attrs":{"id":"attachment-13","alt":"A clip"}}]}`
 	canonical, present, err := canonicalRichText(document)
 	if err != nil || !present || richTextSummary(canonical) != "" {
@@ -178,6 +182,7 @@ func TestRichTextVideoRequiresStableTypedAttachment(t *testing.T) {
 }
 
 func TestRichTextArticleDocumentCanonicalizesHeadingsAndQuotes(t *testing.T) {
+	t.Parallel()
 	const document = `{"type":"doc","content":[
 	  {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Section"}]},
 	  {"type":"heading","attrs":{"level":3},"content":[{"type":"text","text":"Subsection"}]},
@@ -208,6 +213,7 @@ func TestRichTextArticleDocumentCanonicalizesHeadingsAndQuotes(t *testing.T) {
 }
 
 func TestRichTextVideoVariantIsFixedPerPlacement(t *testing.T) {
+	t.Parallel()
 	video := `{"type":"doc","content":[{"type":"flintVideo","attrs":{"id":"attachment-1","variant":"compressed"}}]}`
 	normalized, _, err := canonicalRichText(video)
 	if err != nil || !strings.Contains(normalized, `"variant":"compressed"`) {

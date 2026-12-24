@@ -39,21 +39,24 @@ var (
 type operationAccessKey struct{}
 
 type panelOperations struct {
-	workspaceGrids     map[string]string
-	mcp                *mcpService
-	developer          *developerService
-	background         *operations.Service
-	inbox              *inbox.Service
-	auditLog           *auditlog.Service
-	serverUnavailable  atomic.Bool
-	serverRuntimes     []func(context.Context, func(context.Context) error) error
-	app                *config.Config
-	prefix             string
-	adminSessionCookie string
-	appearance         *project.Service
-	searchProviders    []SearchProvider
-	resources          map[string]laravelmodel.Compiled
-	access             accessState
+	workspaceGrids       map[string]string
+	mcp                  *mcpService
+	developer            *developerService
+	background           *operations.Service
+	inbox                *inbox.Service
+	auditLog             *auditlog.Service
+	serverUnavailable    atomic.Bool
+	serverRuntimeStarted atomic.Bool
+	runtimeMissingLogged atomic.Bool
+	needsServerRuntime   bool
+	serverRuntimes       []func(context.Context, func(context.Context) error) error
+	app                  *config.Config
+	prefix               string
+	adminSessionCookie   string
+	appearance           *project.Service
+	searchProviders      []SearchProvider
+	resources            map[string]laravelmodel.Compiled
+	access               accessState
 }
 
 func (p *Panel) registerServices(registrar *laravel.Registrar, ops *panelOperations) {
@@ -151,10 +154,18 @@ func (p *Panel) directHostPolicy(ctx context.Context, principal Principal) error
 	return nil
 }
 
-// ReadProjectAppearance returns the installed panel's shared appearance and
+// AppearanceService exposes authorized reads and writes of project-wide appearance.
+type AppearanceService struct {
+	panel *Panel
+}
+
+// Appearance returns the project appearance operations for this panel.
+func (p *Panel) Appearance() AppearanceService { return AppearanceService{panel: p} }
+
+// Read returns the installed panel's shared appearance and
 // revision. Bind a verified Principal and the Laravel application to ctx.
-func (p *Panel) ReadProjectAppearance(ctx context.Context) (appearance.Project, error) {
-	ctx, operations, err := p.readOperationContext(ctx)
+func (s AppearanceService) Read(ctx context.Context) (appearance.Project, error) {
+	ctx, operations, err := s.panel.readOperationContext(ctx)
 	if err != nil {
 		return appearance.Project{}, err
 	}
@@ -164,10 +175,10 @@ func (p *Panel) ReadProjectAppearance(ctx context.Context) (appearance.Project, 
 	return operations.appearance.Read(ctx)
 }
 
-// SaveProjectAppearance saves appearance at the expected revision in input.
+// Save saves appearance at the expected revision in input.
 // It requires the shared panel and appearance edit policies to grant access.
-func (p *Panel) SaveProjectAppearance(ctx context.Context, input appearance.Project) (appearance.Outcome, error) {
-	ctx, operations, err := p.operationContext(ctx)
+func (s AppearanceService) Save(ctx context.Context, input appearance.Project) (appearance.Outcome, error) {
+	ctx, operations, err := s.panel.operationContext(ctx)
 	if err != nil {
 		return appearance.Outcome{}, err
 	}
@@ -177,22 +188,30 @@ func (p *Panel) SaveProjectAppearance(ctx context.Context, input appearance.Proj
 	return operations.appearance.Save(ctx, input)
 }
 
-// ReadRecord returns the display values of an active record under the list
+// RecordService exposes authorized CRUD, action, export and import operations on registered resources.
+type RecordService struct {
+	panel *Panel
+}
+
+// Records returns the resource record operations for this panel.
+func (p *Panel) Records() RecordService { return RecordService{panel: p} }
+
+// Read returns the display values of an active record under the list
 // policy and scope. Supply the registered application's context and a verified
 // Principal. The result omits uploads and does not require edit permission.
-// Use ReadRecordForUpdate for editable values and the current revision.
-func (p *Panel) ReadRecord(ctx context.Context, key, id string) (resource.RecordDetail, error) {
-	ctx, model, err := p.resourceOperation(ctx, key, p.readOperationContext)
+// Use ReadForUpdate for editable values and the current revision.
+func (s RecordService) Read(ctx context.Context, key, id string) (resource.RecordDetail, error) {
+	ctx, model, err := s.panel.resourceOperation(ctx, key, s.panel.readOperationContext)
 	if err != nil {
 		return resource.RecordDetail{}, err
 	}
 	return model.ReadRecord(ctx, id)
 }
 
-// ReadRecordForUpdate returns the fields and revision that the verified caller
+// ReadForUpdate returns the fields and revision that the verified caller
 // can see when editing the identified record in a registered model.
-func (p *Panel) ReadRecordForUpdate(ctx context.Context, key, id string) (resource.Record, error) {
-	ctx, model, err := p.resourceOperation(ctx, key, p.readOperationContext)
+func (s RecordService) ReadForUpdate(ctx context.Context, key, id string) (resource.Record, error) {
+	ctx, model, err := s.panel.resourceOperation(ctx, key, s.panel.readOperationContext)
 	if err != nil {
 		return resource.Record{}, err
 	}
@@ -214,10 +233,7 @@ func (p *Panel) uploadContext(ctx context.Context) (context.Context, *panelOpera
 	return panelstore.WithPrefix(ctx, operations.prefix), operations, nil
 }
 
-// AuthorizeResumableUpload resolves the installed field's upload settings
-// after applying the same record visibility and update policy as the edit form.
-// Call it with a verified panel principal for each transport operation.
-func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.UploadTarget) (resource.Upload, error) {
+func (p *Panel) authorizeResumableUpload(ctx context.Context, target resource.UploadTarget) (resource.Upload, error) {
 	ctx, operations, err := p.uploadContext(ctx)
 	if errors.Is(err, ErrOperationUnavailable) {
 		return resource.Upload{}, resource.ErrNotFound
@@ -228,8 +244,7 @@ func (p *Panel) AuthorizeResumableUpload(ctx context.Context, target resource.Up
 	return admincrud.AuthorizeResumableUpload(ctx, operations.resources, target)
 }
 
-// CompleteRichTextUpload runs an explicitly background-safe attachment binding under the verified actor.
-func (p *Panel) CompleteRichTextUpload(ctx context.Context, target resource.UploadTarget, receipt string) (string, error) {
+func (p *Panel) completeRichTextUpload(ctx context.Context, target resource.UploadTarget, receipt string) (string, error) {
 	ctx, operations, err := p.operationContext(ctx)
 	if err != nil {
 		return "", err
@@ -272,9 +287,7 @@ func (p *Panel) verifyUploadActor(ctx context.Context) error {
 	return err
 }
 
-// ResumableUploadFields returns the server-side declarations for editable TUS
-// fields after the panel has been registered. No record data is returned.
-func (p *Panel) ResumableUploadFields() []resource.ResumableUploadField {
+func (p *Panel) resumableUploadFields() []resource.ResumableUploadField {
 	operations := p.operations.Load()
 	if operations == nil {
 		return nil
@@ -282,9 +295,7 @@ func (p *Panel) ResumableUploadFields() []resource.ResumableUploadField {
 	return admincrud.ResumableUploadFields(operations.resources)
 }
 
-// PromoteMediaFile switches an admitted upload to a ready rendition inside
-// the integration's writer transaction. This is a server-only maintenance API.
-func (p *Panel) PromoteMediaFile(ctx context.Context, target resource.UploadTarget, source, ready string) (bool, error) {
+func (p *Panel) promoteMediaFile(ctx context.Context, target resource.UploadTarget, source, ready string) (bool, error) {
 	operations := p.operations.Load()
 	if operations == nil || operations.app != config.From(ctx) {
 		return false, ErrPanelNotRegistered
@@ -301,9 +312,7 @@ func (p *Panel) PromoteMediaFile(ctx context.Context, target resource.UploadTarg
 	return store.PromoteMedia(ctx, target, source, ready)
 }
 
-// ManagedMediaKey verifies the stored reference before an integration reclaims
-// a superseded source. It is for server-side storage maintenance only.
-func (p *Panel) ManagedMediaKey(ctx context.Context, target resource.UploadTarget) (string, error) {
+func (p *Panel) managedMediaKey(ctx context.Context, target resource.UploadTarget) (string, error) {
 	operations := p.operations.Load()
 	if operations == nil || operations.app != config.From(ctx) {
 		return "", ErrPanelNotRegistered
@@ -317,9 +326,7 @@ func (p *Panel) ManagedMediaKey(ctx context.Context, target resource.UploadTarge
 	return store.ManagedMediaKey(ctx, target)
 }
 
-// ActiveMediaKey lets a server-side processor stop serving an original once the
-// resource has detached it or moved the record to the trash.
-func (p *Panel) ActiveMediaKey(ctx context.Context, target resource.UploadTarget) (string, error) {
+func (p *Panel) activeMediaKey(ctx context.Context, target resource.UploadTarget) (string, error) {
 	operations := p.operations.Load()
 	if operations == nil || operations.app != config.From(ctx) {
 		return "", ErrPanelNotRegistered
@@ -333,13 +340,13 @@ func (p *Panel) ActiveMediaKey(ctx context.Context, target resource.UploadTarget
 	return store.ActiveMediaKey(ctx, target)
 }
 
-// UpdateRecord applies the supplied fields to a registered model. It applies
+// Update applies the supplied fields to a registered model. It applies
 // the same scope, edit policy, revision checks and transaction as the web panel.
 // A successful move can return an ID without values if the caller cannot read the destination.
-func (p *Panel) UpdateRecord(
+func (s RecordService) Update(
 	ctx context.Context, key, id string, command resource.UpdateCommand,
 ) (resource.UpdateOutcome, error) {
-	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
+	ctx, model, err := s.panel.resourceOperation(ctx, key, s.panel.operationContext)
 	if err != nil {
 		return resource.UpdateOutcome{}, err
 	}
@@ -360,54 +367,39 @@ func (p *Panel) resourceOperation(
 	return ctx, model, nil
 }
 
-// ListRecords returns one page under the resource's read policy and scope.
-func (p *Panel) ListRecords(ctx context.Context, key string, query resource.Query) (resource.Page, error) {
-	ctx, model, err := p.resourceOperation(ctx, key, p.readOperationContext)
+// List returns one page under the resource's read policy and scope.
+func (s RecordService) List(ctx context.Context, key string, query resource.Query) (resource.Page, error) {
+	ctx, model, err := s.panel.resourceOperation(ctx, key, s.panel.readOperationContext)
 	if err != nil {
 		return resource.Page{}, err
 	}
 	return model.List(ctx, query)
 }
 
-// CountRecords counts active records under the same list policy and visibility
-// predicates as ListRecords, without fetching a page. Leave Limit and Offset
-// to pagination. CountRecords respects any bounds set by the host's Scope.
-func (p *Panel) CountRecords(ctx context.Context, key string) (int, error) {
-	ctx, model, err := p.resourceOperation(ctx, key, p.readOperationContext)
+// Count counts active records under the same list policy and visibility
+// predicates as List, without fetching a page. Leave Limit and Offset
+// to pagination. Count respects any bounds set by the host's Scope.
+func (s RecordService) Count(ctx context.Context, key string) (int, error) {
+	ctx, model, err := s.panel.resourceOperation(ctx, key, s.panel.readOperationContext)
 	if err != nil {
 		return 0, err
 	}
 	return model.Count(ctx)
 }
 
-// CreateRecord validates and creates a record using the registered model operation.
+// Create validates and creates a record using the registered model operation.
 // It returns an ID without values if the caller cannot read the result.
-func (p *Panel) CreateRecord(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error) {
-	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
+func (s RecordService) Create(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error) {
+	ctx, model, err := s.panel.resourceOperation(ctx, key, s.panel.operationContext)
 	if err != nil {
 		return resource.Record{}, err
 	}
 	return model.Create(ctx, mutation)
 }
 
-// RunRecordAction applies a declared row action at the expected revision.
-// The host supplies the actor. The action computes its own changes under lock.
-func (p *Panel) RunRecordAction(ctx context.Context, key, id, action, revision string) error {
-	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
-	if err != nil {
-		return err
-	}
-	actions, ok := model.(laravelmodel.ActionExecutable)
-	if !ok {
-		return ErrOperationUnavailable
-	}
-	_, err = actions.RunAction(ctx, id, action, revision)
-	return err
-}
-
-// DeleteRecord removes an authorized record at the expected revision.
-func (p *Panel) DeleteRecord(ctx context.Context, key, id, revision string) error {
-	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
+// Delete removes an authorized record at the expected revision.
+func (s RecordService) Delete(ctx context.Context, key, id, revision string) error {
+	ctx, model, err := s.panel.resourceOperation(ctx, key, s.panel.operationContext)
 	if err != nil {
 		return err
 	}

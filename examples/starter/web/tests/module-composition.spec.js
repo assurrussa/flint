@@ -129,7 +129,7 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
 
   test('external module composition: detect a links-only conflict in a second database', async ({ page, context }) => {
     const row = await createSession(page, 'Typography');
-    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const save = page.getByRole('button', { name: 'Save all changes', exact: true });
     const sessionTitle = page.getByRole('textbox', { name: 'Session title', exact: true });
     await row.getByRole('link', { name: 'Edit', exact: true }).click();
     const remove = page.getByRole('button', { name: 'Remove Jordan Bell' });
@@ -142,7 +142,7 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       await remove.click();
       await save.click();
       await expect(page).toHaveURL(sessions);
-      await stale.getByRole('button', { name: 'Save', exact: true }).click();
+      await stale.getByRole('button', { name: 'Save all changes', exact: true }).click();
       await expect(stale.getByText('Reopen the record to edit the latest version.')).toBeVisible();
       await expect(stale.getByRole('button', { name: 'Apply my changes' })).toHaveCount(0);
       await expect(title).toHaveValue('Typography for designers');
@@ -267,7 +267,7 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
         // Change the membership after the title snapshot was issued.
         await other.goto(edit);
         await other.getByRole('button', { name: 'Remove Jordan Bell' }).click();
-        await other.getByRole('button', { name: 'Save', exact: true }).click();
+        await other.getByRole('button', { name: 'Save all changes', exact: true }).click();
         await expect(other).toHaveURL(sessions);
         await other.goto(page.url());
         await expect(input(other)).toHaveValue('Design systems');

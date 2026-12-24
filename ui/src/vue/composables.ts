@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/vue3'
-import { onScopeDispose, ref, shallowRef, unref, watch, type Ref } from 'vue'
+import { onScopeDispose, ref, shallowRef, toValue, unref, watch, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 
 import { guardEditor } from '../shared/editorGuard.ts'
 import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
@@ -12,7 +12,7 @@ export { useLocale } from './locale.ts'
 export type { PanelRequestResult } from '../shared/panelRequest.ts'
 
 export function usePanelRequest<T = unknown>() {
-  const data = shallowRef<T | undefined>(undefined)
+  const data = shallowRef<T | undefined>(undefined) as ShallowRef<T | undefined>
   const status = ref<number | undefined>(undefined)
   const loading = ref(false)
   const error = ref('')
@@ -61,8 +61,8 @@ export function useSectionEditor(initial: SectionDescriptor | Ref<SectionDescrip
   }
 }
 
-export function useDraftGuard(active: () => boolean) {
-  watch(active, (enabled, _, cleanup) => {
+export function useDraftGuard(active: MaybeRefOrGetter<boolean>) {
+  watch(() => toValue(active), (enabled, _, cleanup) => {
     if (enabled) cleanup(guardEditor(router))
   }, { immediate: true })
 }

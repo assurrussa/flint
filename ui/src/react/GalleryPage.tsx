@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { GridLayout, GridSort } from '../datagrid/contract.ts'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import type { ShellProps } from '../shared/contracts.ts'
-import { gallerySlugControl, gallerySummary, type GallerySlug } from '../shared/gallery.ts'
+import { gallerySlugControl, galleryStructuredFields, gallerySummary, type GallerySlug } from '../shared/gallery.ts'
 import { Rating } from './Rating.tsx'
 import { ChoicePicker } from './ChoicePicker.tsx'
 import type { ChoiceValue } from '../shared/choiceSearch.ts'
@@ -42,6 +42,11 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   const [chosen, setChosen] = useState<ChoiceValue>(['info'])
   const [remote, setRemote] = useState<ChoiceValue>([])
   const [summary, setSummary] = useState('')
+  const [brandColor, setBrandColor] = useState('#1d56b5')
+  const [metaPairs, setMetaPairs] = useState<Record<string, string>>({ material: 'steel', finish: 'matte' })
+  const [showLazyEditors, setShowLazyEditors] = useState(false)
+  const [notes, setNotes] = useState('## Desk Lamp\n\n- Matte finish\n- **LED** dimmer')
+  const [snippet, setSnippet] = useState('{\n  "currency": "USD",\n  "stock": 24\n}')
   const [strict, setStrict] = useState(false)
   const [counter, setCounter] = useState(true)
   const [tone, setTone] = useState('info')
@@ -78,6 +83,11 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
     setRating('3')
     setRemote([])
     setSummary('')
+    setBrandColor('#1d56b5')
+    setMetaPairs({ material: 'steel', finish: 'matte' })
+    setShowLazyEditors(false)
+    setNotes('## Desk Lamp\n\n- Matte finish\n- **LED** dimmer')
+    setSnippet('{\n  "currency": "USD",\n  "stock": 24\n}')
     setStrict(false)
     setCounter(true)
     setDraft(galleryDraft(t))
@@ -193,6 +203,29 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
           <Checkbox checked={strict} onChange={event => setStrict(event.currentTarget.checked)}>{t('Strict limit')}</Checkbox>
           <Checkbox checked={counter} onChange={event => setCounter(event.currentTarget.checked)}>{t('Show counter')}</Checkbox>
         </div>
+        {(() => {
+          const structured = galleryStructuredFields(t)
+          return <>
+            <div className="flint-sample-fields">
+              <EditorField prefix="gallery-" field={structured.color} value={brandColor} onChange={value => setBrandColor(String(value ?? ''))}
+                disabled={false} previewAside={false} readOnlyFile={false} onFile={() => {}} onRetry={() => {}} onAdopt={() => {}} toggleRemoval={() => {}} />
+              <EditorField prefix="gallery-" field={structured.meta} value={metaPairs}
+                onChange={value => setMetaPairs(value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, string> : {})}
+                disabled={false} previewAside={false} readOnlyFile={false} onFile={() => {}} onRetry={() => {}} onAdopt={() => {}} toggleRemoval={() => {}} />
+            </div>
+            <div className="flint-gallery-buttons">
+              <Checkbox checked={showLazyEditors} onChange={event => setShowLazyEditors(event.currentTarget.checked)}>
+                {t('Show Markdown & Code editors')}
+              </Checkbox>
+            </div>
+            {showLazyEditors && <div className="flint-sample-fields">
+              <EditorField prefix="gallery-" field={structured.markdown} value={notes} onChange={value => setNotes(String(value ?? ''))}
+                disabled={false} previewAside={false} readOnlyFile={false} onFile={() => {}} onRetry={() => {}} onAdopt={() => {}} toggleRemoval={() => {}} />
+              <EditorField prefix="gallery-" field={structured.code} value={snippet} onChange={value => setSnippet(String(value ?? ''))}
+                disabled={false} previewAside={false} readOnlyFile={false} onFile={() => {}} onRetry={() => {}} onAdopt={() => {}} toggleRemoval={() => {}} />
+            </div>}
+          </>
+        })()}
         <div className="flint-gallery-buttons">
           <Select aria-label={t('Status')} value={tone} onChange={event => setTone(event.currentTarget.value)}>
             {options.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}

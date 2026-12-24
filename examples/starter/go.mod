@@ -3,11 +3,15 @@ module github.com/assurrussa/flint/examples/starter
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v1.0.0-rc.1.0.20261222115503-020a34103989
+	github.com/assurrussa/flint v1.0.0-rc.1.0.20261223074803-8e6af9498d17
 	github.com/assurrussa/flint/integrations/analytics v0.0.0
-	github.com/assurrussa/flint/integrations/gouploads v0.0.0
+	github.com/assurrussa/flint/integrations/authhub v0.0.0
+	github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261223074803-8e6af9498d17
+	github.com/assurrussa/flint/integrations/locks v0.0.0
 	github.com/assurrussa/flint/integrations/mcp v0.0.0
 	github.com/assurrussa/flint/integrations/mediaresizer v0.0.0
+	github.com/assurrussa/flint/integrations/notifyhub v0.0.0
+	github.com/assurrussa/flint/integrations/oidc v0.0.0
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/gowebsocket v0.4.0
 	github.com/assurrussa/laravel-go-audit v0.1.0
@@ -17,7 +21,7 @@ require (
 	github.com/assurrussa/outbox v0.17.0
 	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	go.laravel.com v0.4.0
+	go.laravel.com v0.5.0
 )
 
 require (
@@ -143,8 +147,16 @@ replace github.com/assurrussa/flint => ../..
 
 replace github.com/assurrussa/flint/integrations/analytics => ../../integrations/analytics
 
+replace github.com/assurrussa/flint/integrations/authhub => ../../integrations/authhub
+
 replace github.com/assurrussa/flint/integrations/gouploads => ../../integrations/gouploads
+
+replace github.com/assurrussa/flint/integrations/locks => ../../integrations/locks
 
 replace github.com/assurrussa/flint/integrations/mcp => ../../integrations/mcp
 
 replace github.com/assurrussa/flint/integrations/mediaresizer => ../../integrations/mediaresizer
+
+replace github.com/assurrussa/flint/integrations/notifyhub => ../../integrations/notifyhub
+
+replace github.com/assurrussa/flint/integrations/oidc => ../../integrations/oidc

@@ -2,6 +2,7 @@ package laravelmodel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -26,6 +27,7 @@ type Collection[T, R any] struct {
 	name, target, title string
 	titles              map[string]string
 	columns             []string
+	pivotFields         []resource.Field
 	count, create, edit bool
 	attach, detach      func(context.Context, T, R) error
 	invalidPolicy       bool
@@ -86,13 +88,21 @@ func (c Collection[T, R]) AllowDetach(check func(context.Context, T, R) error) C
 	return c
 }
 
+// PivotFields declares editable scalar attributes stored on a belongs_to_many join table.
+func (c Collection[T, R]) PivotFields(pivotFields ...resource.Field) Collection[T, R] {
+	c.pivotFields = clonePivotFields(pivotFields)
+	return c
+}
+
 // Manager handles a single tab. Neither a target key nor a foreign key comes
 // from the request. All operations resolve the saved parent again.
 type Manager interface {
 	Key() string
 	Target() Compiled
 	Columns() []string
+	PivotFields() []resource.Field
 	ParentField() string
+	ParentFields() []string
 	List(ctx context.Context, parentID string, query resource.Query, candidates bool) (ManagerPage, error)
 	Form(ctx context.Context, parentID, id string) (resource.Record, error)
 	ReactiveForm(ctx context.Context, parentID, id string, record resource.Record) (*resource.ReactiveForm, error)
@@ -103,6 +113,8 @@ type Manager interface {
 	Create(ctx context.Context, parentID string, mutation resource.Mutation) (resource.Record, error)
 	Update(ctx context.Context, parentID, id string, mutation resource.Mutation) (resource.UpdateOutcome, error)
 	Attach(ctx context.Context, parentID string, ids []string) error
+	AttachWithPivot(ctx context.Context, parentID string, ids []string, pivot map[string]json.RawMessage) error
+	UpdatePivot(ctx context.Context, parentID, id string, pivot map[string]json.RawMessage) error
 	Detach(ctx context.Context, parentID, id string) error
 }
 
@@ -112,12 +124,16 @@ type ManagerInfo struct {
 	Titles               map[string]string
 	Count                *int
 	CanCreate, CanAttach bool
+	CanUpdatePivot       bool
+	PivotFields          []resource.Field
+	PivotChoices         map[string][]resource.Choice
 }
 
 // ManagerPage separates pair actions from ordinary row permissions.
 type ManagerPage struct {
 	resource.Page
 	CanAttach, CanDetach map[string]bool
+	CanUpdatePivot       bool
 }
 
 type boundManager[T any] interface {
@@ -129,11 +145,16 @@ type boundManager[T any] interface {
 }
 
 type manager[T, R any] struct {
-	spec    Collection[T, R]
-	kind    string
-	parent  *store[T]
-	target  *store[R]
-	foreign binding
+	spec         Collection[T, R]
+	kind         string
+	parent       *store[T]
+	target       *store[R]
+	foreign      binding
+	morphType    binding
+	morphTypeVal string
+	join         joinTableSpec
+	pivot        []compiledPivotField
+	pivotPublic  []resource.Field
 }
 
 // BindManagers resolves references after registration, including self-references.
@@ -189,6 +210,9 @@ func (s *store[T]) bindManagers(resources map[string]Compiled) error {
 			return fmt.Errorf("duplicate relation tab %q", m.Key())
 		}
 		keys[m.Key()] = true
+		for _, pf := range m.PivotFields() {
+			s.knownFields[m.Key()+"."+pf.Key] = true
+		}
 		bound = append(bound, m)
 	}
 	for _, field := range s.fields {
@@ -229,11 +253,31 @@ func (m *manager[T, R]) mutable() bool {
 	return m.spec.create || m.spec.edit || m.spec.attach != nil || m.spec.detach != nil
 }
 
-func (m *manager[T, R]) Key() string           { return m.spec.name }
-func (m *manager[T, R]) developerKind() string { return m.kind }
-func (m *manager[T, R]) Target() Compiled      { return m.target }
-func (m *manager[T, R]) Columns() []string     { return slices.Clone(m.spec.columns) }
-func (m *manager[T, R]) ParentField() string   { return m.foreign.field.Key }
+func (m *manager[T, R]) Key() string                   { return m.spec.name }
+func (m *manager[T, R]) developerKind() string         { return m.kind }
+func (m *manager[T, R]) Target() Compiled              { return m.target }
+func (m *manager[T, R]) Columns() []string             { return slices.Clone(m.spec.columns) }
+func (m *manager[T, R]) PivotFields() []resource.Field { return clonePivotFields(m.pivotPublic) }
+func (m *manager[T, R]) ParentField() string           { return m.foreign.field.Key }
+
+func (m *manager[T, R]) ParentFields() []string {
+	var keys []string
+	add := func(key string) {
+		if key != "" && !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	add(m.foreign.field.Key)
+	add(m.morphType.field.Key)
+	if m.kind == morphManyKind {
+		for _, morph := range m.target.morphs {
+			if morph.typeCol.field.Column == m.morphType.field.Column && morph.idCol.field.Column == m.foreign.field.Column {
+				add(morph.field.Key)
+			}
+		}
+	}
+	return keys
+}
 
 func (m *manager[T, R]) validate() (err error) {
 	// Laravel reports bad relation tags and incompatible key mappings by panic.
@@ -267,22 +311,161 @@ func (m *manager[T, R]) validate() (err error) {
 	}
 	kind, options, _ := strings.Cut(field.Tag.Get("model"), ",")
 	m.kind = kind
+	if err := m.bindKind(kind, options); err != nil {
+		return err
+	}
+	model.Related[R](new(T), c.name)
+	return nil
+}
+
+func (m *manager[T, R]) bindKind(kind, options string) error {
+	c := m.spec
 	switch kind {
 	case "has_many":
 		if c.attach != nil || c.detach != nil {
 			return errors.New("has_many cannot attach or detach")
 		}
-		if err := m.bindForeign(options); err != nil {
+		if err := validatePivotFieldsSupported(len(c.pivotFields) > 0, kind); err != nil {
 			return err
 		}
+		return m.bindForeign(options)
+	case morphManyKind:
+		if c.attach != nil || c.detach != nil {
+			return errors.New("morph_many cannot attach or detach")
+		}
+		if err := validatePivotFieldsSupported(len(c.pivotFields) > 0, kind); err != nil {
+			return err
+		}
+		return m.bindMorph(options)
 	case belongsToManyKind:
 		if c.create || c.edit {
 			return errors.New("belongs_to_many only supports attach and detach")
 		}
+		if len(c.pivotFields) > 0 {
+			pivotSpecs, pivotPublic, err := compilePivotFields(c.pivotFields)
+			if err != nil {
+				return err
+			}
+			m.pivot = pivotSpecs
+			m.pivotPublic = pivotPublic
+			m.join = resolveJoinTableSpec[T, R](options)
+		}
+		return nil
 	default:
-		return errors.New("expected has_many or belongs_to_many")
+		return errors.New("expected has_many, morph_many or belongs_to_many")
 	}
-	model.Related[R](new(T), c.name)
+}
+
+const (
+	localKeyOption = "local_key"
+	morphManyKind  = "morph_many"
+)
+
+func (m *manager[T, R]) parseMorphOptions(options string) (typeCol, idCol string, err error) {
+	var morphPrefix string
+	for option := range strings.SplitSeq(options, ",") {
+		key, val, hasEq := strings.Cut(option, "=")
+		switch {
+		case key == "name":
+			morphPrefix = strings.TrimSpace(val)
+		case key == localKeyOption:
+			if m.mutable() && strings.TrimSpace(val) != m.parent.key.field.Column {
+				return "", "", errors.New("writes require a parent primary key")
+			}
+		case !hasEq && morphPrefix == "" && strings.TrimSpace(key) != "":
+			morphPrefix = strings.TrimSpace(key)
+		case key == "type" || key == "type_column":
+			typeCol = strings.TrimSpace(val)
+		case key == "id" || key == "id_column":
+			idCol = strings.TrimSpace(val)
+		}
+	}
+	if morphPrefix == "" {
+		return "", "", errors.New("morph_many requires an inverse morph name (model:\"morph_many,name=<name>\")")
+	}
+	if typeCol == "" {
+		typeCol = morphPrefix + "_type"
+	}
+	if idCol == "" {
+		idCol = morphPrefix + "_id"
+	}
+	return typeCol, idCol, nil
+}
+
+func (m *manager[T, R]) bindMorph(options string) error {
+	typeCol, idCol, err := m.parseMorphOptions(options)
+	if err != nil {
+		return err
+	}
+	columns, err := mappedColumns(reflect.TypeFor[R]())
+	if err != nil {
+		return err
+	}
+	fk, ok := columns[idCol]
+	if !ok {
+		return fmt.Errorf("missing morph id column %q on %s", idCol, reflect.TypeFor[R]())
+	}
+	mt, ok := columns[typeCol]
+	if !ok || mt.scalarType().Kind() != reflect.String {
+		return fmt.Errorf("missing string morph type column %q on %s", typeCol, reflect.TypeFor[R]())
+	}
+	if m.mutable() {
+		if fk, mt, err = m.bindMutableMorph(fk, mt, idCol, typeCol); err != nil {
+			return err
+		}
+	}
+	m.foreign = fk
+	m.morphType = mt
+	m.morphTypeVal = model.MorphName[T]()
+	return nil
+}
+
+func (m *manager[T, R]) bindMutableMorph(fk, mt binding, idCol, typeCol string) (boundFK, boundMT binding, err error) {
+	if len(fk.index) != 1 || fk.scalarType().Kind() != m.parent.key.typ.Kind() ||
+		idCol == m.target.key.field.Column || idCol == m.target.revision.field.Column {
+		return binding{}, binding{}, fmt.Errorf("invalid morph id column %q for %s", idCol, reflect.TypeFor[R]())
+	}
+	if len(mt.index) != 1 || typeCol == m.target.key.field.Column || typeCol == m.target.revision.field.Column || typeCol == idCol {
+		return binding{}, binding{}, fmt.Errorf("invalid morph type column %q for %s", typeCol, reflect.TypeFor[R]())
+	}
+	var create, edit bool
+	for i := range m.target.fields {
+		f := &m.target.fields[i]
+		switch f.field.Column {
+		case idCol:
+			if err := m.assignParentMorphBinding(&fk, f, "morph id", idCol); err != nil {
+				return binding{}, binding{}, err
+			}
+		case typeCol:
+			if err := m.assignParentMorphBinding(&mt, f, "morph type", typeCol); err != nil {
+				return binding{}, binding{}, err
+			}
+		default:
+			create = create || f.field.Create
+			edit = edit || f.field.Update
+		}
+	}
+	for _, morph := range m.target.morphs {
+		if morph.typeCol.field.Column == typeCol && morph.idCol.field.Column == idCol {
+			continue
+		}
+		create = create || morph.field.Create
+		edit = edit || morph.field.Update
+	}
+	if (m.spec.create && !create) || (m.spec.edit && !edit) {
+		return binding{}, binding{}, errors.New("target lacks writable child fields")
+	}
+	return fk, mt, nil
+}
+
+func (m *manager[T, R]) assignParentMorphBinding(dst, f *binding, label, col string) error {
+	if dst.field.Key != "" {
+		return fmt.Errorf("ambiguous public fields for %s column %q", label, col)
+	}
+	if err := m.validateParentField(f); err != nil {
+		return err
+	}
+	*dst = *f
 	return nil
 }
 
@@ -293,7 +476,7 @@ func (m *manager[T, R]) bindForeign(options string) error {
 		switch key {
 		case "foreign_key":
 			column = val
-		case "local_key":
+		case localKeyOption:
 			if m.mutable() && val != m.parent.key.field.Column {
 				return errors.New("writes require a parent primary key")
 			}

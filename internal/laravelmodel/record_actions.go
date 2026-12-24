@@ -45,21 +45,18 @@ func validateBadges(field resource.Field) error {
 }
 
 func (s *store[T]) bindRecordActions() error {
-	if len(s.options.RecordActions) == 0 {
+	if len(s.options.Actions) == 0 {
 		return nil
 	}
 	if !s.descriptor.Versioned || s.options.Update != nil {
 		return errors.New("record actions require a versioned resource using the native model writer")
 	}
 	keys := map[string]bool{}
-	for _, old := range s.actions {
-		keys[old.Key] = true
-	}
 	for _, old := range s.bulkUpdates {
 		keys[old.Key] = true
 	}
 	var primary string
-	for _, spec := range s.options.RecordActions {
+	for _, spec := range s.options.Actions {
 		if v := reflect.ValueOf(spec); !v.IsValid() || v.Kind() == reflect.Pointer && v.IsNil() {
 			return errors.New("missing record action")
 		}
@@ -104,8 +101,41 @@ func (s *store[T]) ActionPermissions() []string {
 	return keys
 }
 
+func (s *store[T]) HasActions() bool { return len(s.recordActions) != 0 }
+
 func (s *store[T]) HasBulkActions() bool {
 	return slices.ContainsFunc(s.recordActions, func(a boundAction[T]) bool { return a.info.Bulk })
+}
+
+func (s *store[T]) HasActionChoiceLoaders() bool {
+	return slices.ContainsFunc(s.recordActions, func(a boundAction[T]) bool { return len(a.choiceLoaders) > 0 })
+}
+
+func (s *store[T]) ActionChoices(ctx context.Context, actionKey, fieldKey, term string) ([]resource.Choice, error) {
+	if !accesscheck.AllowsMutation(ctx) {
+		return nil, resource.ErrForbidden
+	}
+	a := s.recordAction(actionKey)
+	if a == nil || !featuregate.Active(ctx, a.feature) {
+		return nil, resource.ErrNotFound
+	}
+	if err := s.Authorize(ctx, resource.List); err != nil {
+		return nil, err
+	}
+	if a.permission != "" {
+		decision := accesscheck.From(ctx)
+		if decision == nil {
+			return nil, resource.ErrForbidden
+		}
+		if err := s.checkPermission(ctx, decision, a.permission, nil); err != nil {
+			return nil, err
+		}
+	}
+	loader := a.choiceLoaders[fieldKey]
+	if loader == nil {
+		return nil, resource.ErrNotFound
+	}
+	return loader(ctx, strings.TrimSpace(term))
 }
 
 func (s *store[T]) RecordActionInfo(key string) (resource.RecordActionInfo, bool) {

@@ -13,18 +13,33 @@ GO_FORMAT_PATHS := . $(wildcard examples/starter/web/testdata/*) testdata/backof
 PORT ?=
 EXTRA ?= 1
 GOWEBSOCKET ?= v0.4.0
+FLINT_RELEASE_VERSION ?= 1.0.0
+FLINT_ASSETS_DIR ?= ../flint-assets
 
 # Keep browser fixtures local even when the checkout has a configured starter.
 BROWSER_ENV = DB_WRITE_URL= DB_READ_HOSTS= FLINT_SSO_ISSUER= FLINT_OIDC_ISSUER= FLINT_AUTH_MAILER= \
 	FLINT_EMAIL_VERIFICATION=off FLINT_SOCIAL_PROVIDERS= FLINT_REALTIME=false MAIL_MAILER=log QUEUE_CONNECTION=sync
 BROWSER_ASSETS = [ "$${FLINT_TEST_BROWSER_ASSETS_READY:-0}" = 1 ] || $(NPM) --prefix examples/starter/web run build
-BROWSER_STANDARD = $(BROWSER_ENV) FLINT_TEST_INDEPENDENT_AUTH=0 FLINT_INDEPENDENT_AUTH=false \
-	$(NPM) --prefix examples/starter/web run test:browser
+# Expand in the same recipe shell as all profiles that use these binaries.
+# Each Playwright server still creates its own database, credentials and storage.
+PREPARE_BROWSER = set -eu; \
+	case "$${TMPDIR:-/tmp}" in /*) ;; *) export TMPDIR="$$PWD/$$TMPDIR" ;; esac; \
+	fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
+	trap 'rm -rf "$$fixture"' EXIT; \
+	trap 'exit 130' INT; trap 'exit 143' TERM; \
+	$(BUILD_BROWSER)
+BUILD_BROWSER = $(BROWSER_ASSETS); export FLINT_TEST_BROWSER_ASSETS_READY=1; \
+	if [ -z "$${FLINT_TEST_STARTER_BIN:-}" ]; then \
+	  $(GO) -C examples/starter build -o "$$fixture/starter" .; \
+	  export FLINT_TEST_STARTER_BIN="$$fixture/starter"; \
+	fi; \
+	$(GO) -C examples/starter test -c -o "$$fixture/fixtures.test" .; \
+	export FLINT_TEST_FIXTURE_BIN="$$fixture/fixtures.test"
+BROWSER_STANDARD = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py standard
+BROWSER_REQUIRED = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py required
 BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
-BROWSER_TRANSLATIONS = for rule in fallback missing required; do \
-	$(BROWSER_ENV) FLINT_TEST_SECTIONS=sqlite FLINT_TEST_MANUAL_TRANSLATIONS=1 FLINT_TEST_TRANSLATION_RULE=$$rule \
-	$(NPM) --prefix examples/starter/web run test:browser -- --grep 'manual translations without AI' || exit $$?; done
+BROWSER_TRANSLATIONS = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py translations
 BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:relations
 BROWSER_WIZARD = $(BROWSER_ENV) FLINT_TEST_WIZARD=memory $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_WIZARD_DRAFTS = $(BROWSER_ENV) FLINT_TEST_WIZARD=draft $(NPM) --prefix examples/starter/web run test:browser
@@ -36,6 +51,7 @@ BROWSER_ACTIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:a
 BROWSER_POSTS = $(BROWSER_ENV) FLINT_TEST_POSTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_IMPORTS = $(BROWSER_ENV) FLINT_TEST_IMPORTS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_OPERATIONS = $(BROWSER_ENV) FLINT_TEST_OPERATIONS=1 $(NPM) --prefix examples/starter/web run test:browser
+BROWSER_TELEMETRY = $(BROWSER_ENV) GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-telemetry.py
 BROWSER_MCP_COMMANDS = $(BROWSER_ENV) FLINT_TEST_MCP_COMMANDS=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP = $(BROWSER_ENV) FLINT_TEST_MCP=1 $(NPM) --prefix examples/starter/web run test:browser
 BROWSER_MCP_REMOTE = $(BROWSER_ENV) FLINT_TEST_MCP_REMOTE=1 $(NPM) --prefix examples/starter/web run test:browser
@@ -48,7 +64,7 @@ BROWSER_NOTIFICATIONS = (cd examples/starter && $(BROWSER_ENV) FLINT_INDEPENDENT
 
 .PHONY: help minimal-react minimal-vue starter-init starter-assets starter-react starter-vue test-dokploy-mcp \
 	starter-inspector-react starter-inspector-vue \
-	deps lint-install browser-install ui-build ui-check-generated test vet tidy generate fmt fmt-check lint lint-fix \
+	deps lint-install browser-install ui-build ui-check-generated release-assets-local test vet tidy generate fmt fmt-check lint lint-fix \
 	test-ui test-browser-minimal test-browser test-browser-accounts test-browser-directory test-browser-relations test-browser-orders test-browser-sections test-browser-sections-sql test-browser-sections-matrix test-browser-batch-edit-matrix test-browser-actions test-browser-imports test-browser-operations test-telemetry test-browser-inspector test-browser-model-fields test-browser-wizard test-browser-monitoring test-browser-messages \
 	test-browser-mcp test-datagrid test-starter-uploads test-starter-video test-integration-db test-realtime test-echo test-notifications test-consumer check check-all check-common
 
@@ -57,34 +73,39 @@ help:
 	  'Local: minimal-react, minimal-vue [EXTRA=0 hides About] [PORT=8001]' \
 	  'Full starter: starter-assets, starter-init (fresh SQLite only), starter-react, starter-vue [PORT=8001]' \
 	  'Disposable SQL Inspector: starter-inspector-react (17821), starter-inspector-vue (17822) [PORT=8001]' \
-	  'Set up checks: deps, lint-install, browser-install' \
+	  'Set up checks: deps, docs-deps, lint-install, browser-install' \
 	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (PostgreSQL + MySQL), test-browser-sections-matrix (all 6 cells)' \
 	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (PostgreSQL + MySQL), test-browser-action-forms-matrix (all 6 cells)' \
 	  'check-fast: run check-fast-go and check-fast-ui locally, without browsers or external services' \
-	  'Local gate: check (Go, formatting, lint, UI, browser modes, notifications and clean consumer)' \
+	  'Local gate: check (Go, formatting, lint, UI build, Chromium, SQLite)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
 	  'Session renewal: test-sso (local TLS issuer, React and Vue)' \
 	  'Optional queue and scheduler examples: test-health, test-analytics' \
 	  'Documentation: docs-deps, docs-check, docs-check-links, docs-check-api, docs-test-examples, docs-api' \
 	  'Documentation site: docs-build, docs-test-site, docs-preview' \
 	  'Context7: docs-context7-schema, docs-context7-sample (public), docs-context7 (live retrieval, FLINT_REPORT_DIR required)' \
-	  'First login in the official Laravel Go template: test-first-login, docs-test-install' \
+	  'First login in the official Laravel Go template: test-first-login, test-sqlite-quickstart, docs-test-install' \
 	  'Generated page and widget policies in React and Vue: test-generated-components' \
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
-	  'Release verification: release-check (local by default), test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
+	  'Release verification: verify-release [VERSION=1.0.0-rc.3]. Individual suites: release-check, test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue), profile-orders (PostgreSQL and MySQL)' \
 	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-telemetry, test-browser-inspector, test-browser-model-fields, test-browser-wizard, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-accessibility, test-components, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
 	  'Dokploy MCP environment (Compose CLI only): test-dokploy-mcp' \
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
-	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures' \
-	  'Rebuild embedded assets and SDK after UI changes: ui-build' \
+	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures (or check-all-docker via Docker)' \
+	  'Rebuild local UI dist and npm SDK packages after UI changes: ui-build' \
+	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-build VERSION=1.0.0-rc.3' \
 	  'Verify generated assets and SDK: ui-check-generated'
 
 minimal-react minimal-vue:
 	@set -eu; \
+	  client=$(@:minimal-%=%); \
+	  if [ ! -f "ui/dist/$$client/flint-manifest.json" ]; then \
+	    printf 'Missing ui/dist/%s/flint-manifest.json. Run make ui-build first.\n' "$$client" >&2; exit 1; \
+	  fi; \
 	  if [ -z "$${FLINT_MINIMAL_PASSWORD:-}" ]; then \
 	    FLINT_MINIMAL_PASSWORD=$$(openssl rand -hex 16); \
 	    printf 'Local preview password: %s\n' "$$FLINT_MINIMAL_PASSWORD"; \
@@ -92,7 +113,7 @@ minimal-react minimal-vue:
 	  export FLINT_MINIMAL_PASSWORD; \
 	  port="$(PORT)"; port=$${port:-$${FLINT_MINIMAL_PORT:-8000}}; \
 	  printf 'Open http://127.0.0.1:%s\n' "$$port"; \
-	  FLINT_MINIMAL_PORT="$$port" FLINT_MINIMAL_CLIENT=$(@:minimal-%=%) FLINT_MINIMAL_EXTRA=$(EXTRA) \
+	  FLINT_MINIMAL_PORT="$$port" FLINT_MINIMAL_CLIENT="$$client" FLINT_MINIMAL_EXTRA=$(EXTRA) \
 	    exec $(GO) run ./examples/minimal
 
 starter-init:
@@ -117,6 +138,10 @@ starter-inspector-react starter-inspector-vue:
 
 starter-react starter-vue:
 	@cd examples/starter && set -eu; \
+	  client=$(@:starter-%=%); \
+	  if [ ! -f "../../ui/dist/$$client/flint-manifest.json" ]; then \
+	    printf 'Missing ui/dist/%s/flint-manifest.json. Run make ui-build first.\n' "$$client" >&2; exit 1; \
+	  fi; \
 	  if [ ! -f .env ] || [ ! -s web/dist/host.js ]; then \
 	    printf '%s\n' 'Run make starter-assets and, for a fresh checkout, make starter-init.' >&2; exit 1; \
 	  fi; \
@@ -127,7 +152,7 @@ starter-react starter-vue:
 	    stamp=github.com/assurrussa/flint/internal/buildversion; \
 	    set -- -ldflags "-X $$stamp.sourceRevision=$$revision -X $$stamp.sourceBranchBase64=$$branch"; \
 	  fi; \
-	  FLINT_CLIENT=$(@:starter-%=%) SERVER_HOST=127.0.0.1 exec $(GO) run "$$@" . serve
+	  FLINT_CLIENT="$$client" SERVER_HOST=127.0.0.1 exec $(GO) run "$$@" . serve
 
 deps:
 	$(NPM) --prefix ui ci
@@ -143,18 +168,29 @@ ui-build:
 	$(NPM) --prefix ui run build
 	$(NPM) --prefix ui run pack-sdk
 
+.PHONY: verify-release release-build release-publish
+verify-release:
+	@GO="$(GO)" NPM="$(NPM)" GOLANGCI_LINT="$(GOLANGCI_LINT_CMD)" python3 -B scripts/verify_release.py
+
+release-build:
+	@GO="$(GO)" NPM="$(NPM)" python3 -B scripts/verify_release.py --build-only
+
+# Compatibility with the previous staging target. Keep its explicit output path.
+release-assets-local:
+	@VERSION="$(FLINT_RELEASE_VERSION)" GO="$(GO)" NPM="$(NPM)" python3 -B scripts/verify_release.py --build-only --out "$(FLINT_ASSETS_DIR)"
+
+# Explicit macOS release only. GitHub uses SSH, npm uses the Keychain when needed.
+release-publish:
+	@python3 -B scripts/local_release.py --version "$${VERSION:?supply VERSION}" --report "$${REPORT:?supply REPORT}" --publish
+
 ui-check-generated:
 	sh ui/tools/check-generated.sh "$(NPM)"
 
 test:
-	$(GO) test $(GO_PACKAGES)
-	$(GO) -C examples/starter test $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS); do $(GO) -C "$$dir" test $(GO_PACKAGES); done
+	GO="$(GO)" python3 -B scripts/go_modules.py test
 
 vet:
-	$(GO) vet $(GO_PACKAGES)
-	$(GO) -C examples/starter vet $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS) examples/health; do $(GO) -C "$$dir" vet $(GO_PACKAGES); done
+	GO="$(GO)" python3 -B scripts/go_modules.py vet
 
 tidy:
 	$(GO) mod tidy
@@ -168,15 +204,13 @@ fmt:
 	$(GOLANGCI_LINT) fmt $(GO_FORMAT_PATHS)
 
 test-ui:
-	$(NPM) --prefix ui run check
+	@NPM="$(NPM)" python3 -B scripts/check_fast.py full-ui
 
 fmt-check:
 	$(GOLANGCI_LINT) fmt --diff $(GO_FORMAT_PATHS)
 
 lint:
-	$(GOLANGCI_LINT) run -v --timeout=5m $(GO_PACKAGES)
-	cd examples/starter && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml -v --timeout=5m $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS) examples/health; do (cd "$$dir" && $(GOLANGCI_LINT_CMD) run --config ../../.golangci.yml --timeout=5m $(GO_PACKAGES)); done
+	GOLANGCI_LINT="$(GOLANGCI_LINT_CMD)" python3 -B scripts/go_modules.py lint
 
 lint-fix:
 	$(GOLANGCI_LINT) run -v --fix --timeout=5m $(GO_PACKAGES)
@@ -205,17 +239,13 @@ test-browser-accounts:
 	$(BROWSER_ACCOUNTS)
 
 test-browser-directory:
-	$(BROWSER_ASSETS)
-	$(BROWSER_DIRECTORY)
-	$(BROWSER_POSTS)
+	@$(PREPARE_BROWSER); $(BROWSER_DIRECTORY); $(BROWSER_POSTS)
 
 test-browser-relations:
-	$(BROWSER_ASSETS)
-	$(BROWSER_RELATIONS)
+	@$(PREPARE_BROWSER); $(BROWSER_RELATIONS)
 
 test-browser-orders:
-	$(BROWSER_ASSETS)
-	$(BROWSER_ORDERS)
+	@$(PREPARE_BROWSER); $(BROWSER_ORDERS)
 
 test-browser-sections:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite sections
@@ -235,8 +265,7 @@ check-action-form-sql-fixtures:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --preflight-only --engines sql action-forms
 
 test-browser-actions:
-	$(BROWSER_ASSETS)
-	$(BROWSER_ACTIONS)
+	@$(PREPARE_BROWSER); $(BROWSER_ACTIONS)
 
 test-browser-action-forms:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite action-forms
@@ -251,41 +280,30 @@ test-browser-batch-edit-matrix:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all batch-edit
 
 test-browser-imports:
-	$(BROWSER_ASSETS)
-	$(BROWSER_IMPORTS)
+	@$(PREPARE_BROWSER); $(BROWSER_IMPORTS)
 
 test-browser-wizard:
-	$(BROWSER_ASSETS)
-	$(BROWSER_WIZARD)
-	$(BROWSER_WIZARD_DRAFTS)
+	@$(PREPARE_BROWSER); $(BROWSER_WIZARD); $(BROWSER_WIZARD_DRAFTS)
 
 test-browser-model-fields:
-	$(BROWSER_ASSETS)
-	$(BROWSER_MODEL_FIELDS)
+	@$(PREPARE_BROWSER); $(BROWSER_MODEL_FIELDS)
 
 test-browser-inspector:
-	$(BROWSER_ASSETS)
-	$(BROWSER_INSPECTOR)
+	@$(PREPARE_BROWSER); $(BROWSER_INSPECTOR)
 
 test-telemetry:
-	$(BROWSER_ASSETS)
-	$(BROWSER_ENV) GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-telemetry.py
+	@$(PREPARE_BROWSER); $(BROWSER_TELEMETRY)
 
 test-browser-operations:
-	$(BROWSER_ASSETS)
-	$(BROWSER_OPERATIONS)
+	@$(PREPARE_BROWSER); $(BROWSER_OPERATIONS)
 
 test-browser-mcp:
-	$(BROWSER_ASSETS)
-	$(BROWSER_MCP)
-	$(BROWSER_MCP_PROPOSALS)
-	$(BROWSER_MCP_REMOTE)
-	$(BROWSER_MCP_REMOTE_PROPOSALS)
-	$(BROWSER_MCP_COMMANDS)
+	@$(PREPARE_BROWSER); \
+	  $(BROWSER_MCP); $(BROWSER_MCP_PROPOSALS); $(BROWSER_MCP_REMOTE); \
+	  $(BROWSER_MCP_REMOTE_PROPOSALS); $(BROWSER_MCP_COMMANDS)
 
 test-browser-monitoring:
-	$(BROWSER_ASSETS)
-	$(BROWSER_MONITORING)
+	@$(PREPARE_BROWSER); $(BROWSER_MONITORING)
 
 test-browser-messages:
 	$(BROWSER_ASSETS)
@@ -301,7 +319,7 @@ profile-orders:
 
 .PHONY: test-client-compatibility
 test-client-compatibility:
-	$(NPM) --prefix examples/starter/web run build
+	$(BROWSER_ASSETS)
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-client-compatibility.py
 
 .PHONY: docs-deps docs-check docs-check-links docs-test-examples docs-api docs-check-api docs-build docs-test-site docs-preview
@@ -334,15 +352,26 @@ docs-context7:
 	@test -n "$$FLINT_REPORT_DIR" || { echo 'Set FLINT_REPORT_DIR to the report directory.' >&2; exit 1; }
 	python3 -B scripts/context7_check.py --report "$$FLINT_REPORT_DIR/context7.json"
 
-.PHONY: test-analytics test-health
+.PHONY: test-analytics test-health test-orders
 test-analytics:
 	FLINT_TEST_ANALYTICS_BROWSER=1 $(GO) -C integrations/analytics test -mod=readonly -count=1 -run '^Test(ReportRestart|ConnectionsBrowser)$$' -v .
 
 test-health:
 	FLINT_TEST_HEALTH_BROWSER=1 $(GO) -C examples/health test -mod=readonly -count=1 ./...
 
+# Go package discovery omits testdata. Both matrices run this tutorial explicitly.
+test-orders:
+	$(GO) test -count=1 -v ./testdata/docs/orders
+
+# The shared matrix already covers Orders, Health, Analytics, the full
+# application suites and all Node tests.
+.PHONY: verify-docs
+verify-docs: docs-check-links docs-check-api
+	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/guides
+	python3 -B scripts/docs-ui.py --browser
+
 docs-test-examples: test-health test-analytics
-	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./examples/minimal ./examples/laravel-resource ./internal/apicheck
+	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./testdata/docs/guides ./examples/minimal ./examples/laravel-resource ./internal/apicheck
 	$(GO) test -count=1 -run '^(TestMakeResource.*|TestResourceModules)$$' ./internal/commands
 	$(GO) test -count=1 -run '^(TestModelWithHostAuth|ExampleModel|TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation)$$' .
 	$(GO) -C examples/starter test -count=1 ./bootstrap ./posts
@@ -380,24 +409,27 @@ test-integrations:
 	GO="$(GO)" python3 -B scripts/test-integrations.py
 
 rehearse-rc:
-	GO="$(GO)" python3 -B scripts/test-integrations.py --rehearse-rc
+	GO="$(GO)" python3 -B scripts/test-integrations.py --rehearse-rc $(if $(FLINT_CANDIDATE_RC),--candidate-rc $(FLINT_CANDIDATE_RC))
 
 test-import-restart:
-	$(GO) test -count=1 -v -run '^TestBackgroundImportWorkerRestart$$' .
+	$(GO) test -count=1 -v -run '^TestBackgroundImportWorkerRestart$$' ./e2etest
 
 release-check:
-	GO="$(GO)" NPM="$(NPM)" GOLANGCI_LINT="$(GOLANGCI_LINT_CMD)" python3 -B scripts/release_check.py
+	GO="$(GO)" NPM="$(NPM)" GOLANGCI_LINT="$(GOLANGCI_LINT_CMD)" python3 -B scripts/release_check.py $(if $(FLINT_CANDIDATE_RC),--candidate-rc $(FLINT_CANDIDATE_RC))
 
 .PHONY: test-sso
 test-sso:
 	sh examples/starter/web/test-sso.sh
 
-.PHONY: test-first-login test-generated-components docs-test-install
+.PHONY: test-first-login test-sqlite-quickstart test-generated-components docs-test-install
 docs-test-install:
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-first-login.py --docs
 
 test-first-login:
 	GO="$(GO)" NPM="$(NPM)" python3 -B scripts/test-first-login.py
+
+test-sqlite-quickstart:
+	GO="$(GO)" python3 -B scripts/test-sqlite-quickstart.py
 
 test-generated-components:
 	$(GO) test -count=1 -v -run '^TestGeneratedComponentsWithBundledSDK$$' ./internal/commands
@@ -414,12 +446,13 @@ coverage-all: check-go-sql-fixtures
 check-go-sql-fixtures: check-datagrid-sql-fixtures
 	@missing=0; \
 	  for engine in POSTGRES MYSQL; do \
-	    for prefix in FLINT_TEST FLINT_TEST_STARTER_ACCESS FLINT_TEST_STARTER_CATALOG FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
+	    for prefix in FLINT_TEST FLINT_TEST_ADMIN FLINT_TEST_DORMANT \
 	      FLINT_TEST_PREFS FLINT_TEST_INBOX FLINT_TEST_OTP FLINT_TEST_RBAC FLINT_TEST_NOTIFYHUB FLINT_TEST_INVITE FLINT_TEST_INVITE_DUPLICATE \
 	      FLINT_TEST_INVITE_WORKFLOW FLINT_TEST_WORKFLOW_MONITOR \
 	      FLINT_TEST_ANALYTICS FLINT_TEST_QUEUE_MONITOR FLINT_TEST_QUEUE_CONTROL FLINT_TEST_RESOURCE FLINT_TEST_IMPORT FLINT_TEST_IMPORT_PANEL FLINT_TEST_BACKGROUND_IMPORT FLINT_TEST_OPERATIONS \
 	      FLINT_TEST_MCP FLINT_TEST_MCP_QUEUE FLINT_TEST_MCP_PROPOSALS FLINT_TEST_MCP_REMOTE FLINT_TEST_MCP_REMOTE_PROPOSALS \
-	      FLINT_TEST_MCP_MIXED_PROPOSALS FLINT_TEST_MCP_READ_ONLY_STDIO; do \
+	      FLINT_TEST_MCP_MIXED_PROPOSALS FLINT_TEST_MCP_READ_ONLY_STDIO \
+	      FLINT_TEST_WORKSPACE FLINT_TEST_RICHTEXT FLINT_TEST_FILE_UPLOAD FLINT_TEST_RELATIONS_TAGS; do \
 	      var="$${prefix}_$${engine}_URL"; \
 	      if [ -z "$$(printenv "$$var")" ]; then printf 'Set %s to a disposable test database.\n' "$$var" >&2; missing=1; fi; \
 	    done; \
@@ -427,9 +460,7 @@ check-go-sql-fixtures: check-datagrid-sql-fixtures
 	  test "$$missing" -eq 0
 
 test-integration-db: check-go-sql-fixtures
-	$(GO) test -count=1 -p=1 $(GO_PACKAGES)
-	$(GO) -C examples/starter test -count=1 -p=1 $(GO_PACKAGES)
-	@set -e; for dir in $(GO_INTEGRATIONS); do $(GO) -C "$$dir" test -count=1 -p=1 $(GO_PACKAGES); done
+	GO="$(GO)" python3 -B scripts/go_modules.py test-integration-db
 
 # Keep the DataGrid-specific fixtures separate from the base SQL suite list.
 .PHONY: check-datagrid-sql-fixtures
@@ -464,8 +495,18 @@ test-starter-video:
 
 .PHONY: test-panel-request test-components test-accessibility
 test-accessibility:
-	FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=0 node ui/tools/ux-matrix.mjs
-	FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=1 node ui/tools/ux-matrix.mjs
+	@set -eu; \
+	  if [ "$${FLINT_TEST_SERIAL:-0}" = 1 ]; then \
+	    FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=0 node ui/tools/ux-matrix.mjs; \
+	    FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=1 node ui/tools/ux-matrix.mjs; \
+	  else \
+	    tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-a11y.XXXXXXXX"); \
+	    trap 'rm -rf "$$tmp"' EXIT; \
+	    FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=0 node ui/tools/ux-matrix.mjs >"$$tmp/pages.log" 2>&1 & p1=$$!; \
+	    FLINT_UX_ACCESSIBILITY=1 FLINT_UX_STRICT=1 FLINT_UX_PARITY=1 FLINT_UX_WIDTHS=390,1280 FLINT_UX_STATES=1 node ui/tools/ux-matrix.mjs >"$$tmp/states.log" 2>&1 & p2=$$!; \
+	    rc=0; wait "$$p1" || rc=1; wait "$$p2" || rc=1; \
+	    cat "$$tmp/pages.log"; cat "$$tmp/states.log"; exit "$$rc"; \
+	  fi
 
 test-components:
 	NPM="$(NPM)" python3 -B scripts/docs-ui.py --components
@@ -483,82 +524,81 @@ test-dokploy-mcp:
 test-backoffice:
 	sh scripts/test-backoffice.sh
 
+.PHONY: test-clean-consumer test-packaged-ui test-upload-consumer
 test-consumer: test-backoffice
+	$(MAKE) test-clean-consumer
+	$(MAKE) test-packaged-ui
+	$(MAKE) test-upload-consumer
+
+test-clean-consumer:
 	cd examples/starter && sh web/test-clean-consumer.sh
+
+test-packaged-ui:
+	cd examples/starter && sh web/test-clean-consumer.sh ui-features
+
+test-upload-consumer:
 	sh examples/starter/web/test-upload-consumer.sh
 
 .PHONY: test-extensions
 test-extensions:
 	cd examples/starter && sh web/test-clean-consumer.sh extensions
 
-# Keep Go and UI sequential even with make -j on a small development machine.
+# Both halves use bounded parallelism. FLINT_TEST_SERIAL=1 runs them in order.
 .PHONY: check-fast check-fast-go check-fast-ui
-check-fast: check-fast-go
-	$(MAKE) check-fast-ui
+check-fast:
+	@GO="$(GO)" NPM="$(NPM)" python3 -B scripts/check_fast.py
 
 check-fast-go:
+	@GO="$(GO)" python3 -B scripts/check_fast.py go
+
+check-fast-ui:
+	@NPM="$(NPM)" python3 -B scripts/check_fast.py ui
+
+check: ui-build
+	$(MAKE) check-common
+
+# The runner checks all SQL fixtures before starting writers. Each stage
+# invokes one recipe with its own log, ports and Playwright output directory.
+.PHONY: check-all-docker
+check-all:
+	@python3 -B scripts/check_all.py --sql
+
+check-all-docker:
+	@python3 -B scripts/check_all.py --sql --docker
+
+check-common:
+	@python3 -B scripts/check_all.py
+
+.PHONY: check-runners check-starter check-scripts
+check-scripts:
+	python3 -B scripts/test_runners.py
+	python3 -B scripts/test_fast_go.py
+	python3 -B scripts/test_check_fast.py
 	python3 -B scripts/test_release_check.py
 	python3 -B scripts/test_release_modules.py
 	python3 -B scripts/test_real_media.py
-	GO="$(GO)" python3 -B scripts/test-fast.py
+	python3 -B scripts/test_local_release.py
+	python3 -B scripts/test_verify_release.py
 
-check-fast-ui:
-	$(NPM) --prefix ui run typecheck:fast
-	cd ui && node --test --test-concurrency=2 --test-reporter=dot \
-	  tools/sdkV2.test.ts tools/guest.test.ts tools/access.test.ts tools/csrf.test.ts \
-	  tools/customPage.test.ts tools/datagrid-boundary.test.ts tools/grid-views.test.ts \
-	  tools/reactiveForm.test.ts tools/writeState.test.ts tools/panelRequest.test.ts tools/standaloneForm.test.ts \
-	  tools/standaloneGrid.test.ts tools/navigationBadges.test.ts tools/dashboard.test.ts \
-	  tools/inspector.test.ts tools/wizard.test.ts tools/textLength.test.ts tools/sectionEditor.test.ts tools/inlineSection.test.ts
+check-runners: check-scripts
+	python3 -B scripts/test_flint_assets.py
+	GO="$(GO)" python3 -B scripts/test-fast.py --boundary-only
 
-# Keep the browser modes sequential: they use the same local ports.
-check: test
-	$(MAKE) check-common
-
-check-all: check-section-sql-fixtures check-action-form-sql-fixtures test-integration-db
-	$(MAKE) check-common FLINT_CHECK_SECTION_SQL=1 FLINT_CHECK_ACTION_FORMS_SQL=1 FLINT_CHECK_VIDEO=1
-
-check-common:
-	$(MAKE) test-health test-analytics vet fmt-check lint test-ui ui-check-generated test-datagrid test-panel-request test-components test-accessibility test-browser-minimal
+check-starter:
 	@set -eu; \
-	  fixture=$$(mktemp -d "$${TMPDIR:-/tmp}/flint-check.XXXXXXXX"); \
-	  trap 'rm -rf "$$fixture"' EXIT; \
-	  trap 'exit 130' INT; trap 'exit 143' TERM; \
-	  $(NPM) --prefix examples/starter/web run build; \
-	  $(GO) -C examples/starter build -o "$$fixture/starter" .; \
-	  export FLINT_TEST_STARTER_BIN="$$fixture/starter" FLINT_TEST_BROWSER_ASSETS_READY=1; \
-	  $(BROWSER_STANDARD); \
-	  $(BROWSER_ACCOUNTS); \
-	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_STANDARD); \
-	  FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_ACCOUNTS); \
-	  $(BROWSER_DIRECTORY); \
-	  $(BROWSER_TRANSLATIONS); \
-	  $(BROWSER_POSTS); \
-	  $(BROWSER_RELATIONS); \
-	  $(BROWSER_ORDERS); \
-	  $(BROWSER_INSPECTOR); \
-	  $(BROWSER_MODEL_FIELDS); \
-	  $(BROWSER_WIZARD); \
-	  $(BROWSER_WIZARD_DRAFTS); \
-	  if [ "$(FLINT_CHECK_SECTION_SQL)" = 1 ]; then \
-	    GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines all sections; \
-	  else \
-	    GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite sections; \
-	  fi; \
-	  $(BROWSER_ACTIONS); \
-	  $(BROWSER_IMPORTS); \
-	  $(BROWSER_OPERATIONS); \
-	  $(MAKE) test-telemetry; \
-	  $(BROWSER_MCP); \
-	  $(BROWSER_MCP_PROPOSALS); \
-	  $(BROWSER_MCP_REMOTE); \
-	  $(BROWSER_MCP_COMMANDS); \
-	  $(BROWSER_MCP_REMOTE_PROPOSALS); \
-	  $(BROWSER_MONITORING); \
-	  $(BROWSER_MESSAGES); \
-	  $(BROWSER_NOTIFICATIONS); \
-	  if [ "$(FLINT_CHECK_VIDEO)" = 1 ]; then \
-	    FLINT_STARTER_VIDEO_BINARY="$$fixture/starter" FLINT_PLAYWRIGHT_PACKAGE="$$PWD/examples/starter/web/node_modules/playwright/index.mjs" \
-	      $(GO) -C examples/starter test -race -count=1 -v -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$$' .; \
-	  fi
-	$(MAKE) test-consumer
+	  : "$${FLINT_CHECK_DIR:?run via check-all or check-common}"; \
+	  unset FLINT_TEST_STARTER_BIN FLINT_TEST_BROWSER_ASSETS_READY; \
+	  if [ "$${FLINT_CHECK_WEB_BUILT:-}" = 1 ] && [ -n "$${FLINT_CHECK_SHARE:-}" ]; then export FLINT_TEST_BROWSER_ASSETS_READY=1; fi; \
+	  fixture="$$FLINT_CHECK_DIR"; $(BUILD_BROWSER)
+
+BROWSER_EDITOR = $(BROWSER_ENV) FLINT_TEST_PROFILE_EDITOR=1 $(NPM) --prefix examples/starter/web run test:browser
+BROWSER_EDITOR_ACCOUNTS = FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_ACCOUNTS)
+BROWSER_SECTIONS = GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite sections
+BROWSER_VIDEO = FLINT_STARTER_VIDEO_BINARY="$$FLINT_TEST_STARTER_BIN" FLINT_PLAYWRIGHT_PACKAGE="$$PWD/examples/starter/web/node_modules/playwright/index.mjs" \
+	$(GO) -C examples/starter test -race -count=1 -v -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$$' .
+
+.PHONY: force-check-profile
+force-check-profile:
+
+check-browser-%: force-check-profile
+	@set -eu; $(or $(BROWSER_$*),$(error Unknown browser profile $*))

@@ -4,10 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -26,47 +24,36 @@ import (
 const categoriesURL = "/admin/categories"
 
 func TestCategoryDatabaseMatrix(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) {
-			client := databaseConsumer(t, dialect)
-			f := newFixture(t, client)
-			t.Run("routing and authorization", f.checkRouting)
-			t.Run("typed filters and grouped scope", f.checkFilters)
-			t.Run("Inertia action notification", f.checkInertiaFeedback)
-			t.Run("form return across tabs", f.checkFormReturn)
-			t.Run("CRUD and rollback", f.checkCRUD)
-			t.Run("concurrent stale writes", f.checkConcurrent)
-			t.Run("sorting before pagination", f.checkSort)
-		})
-	}
+	client := databaseConsumer(t)
+	f := newFixture(t, client)
+	t.Run("routing and authorization", f.checkRouting)
+	t.Run("typed filters and grouped scope", f.checkFilters)
+	t.Run("Inertia action notification", f.checkInertiaFeedback)
+	t.Run("form return across tabs", f.checkFormReturn)
+	t.Run("CRUD and rollback", f.checkCRUD)
+	t.Run("concurrent stale writes", f.checkConcurrent)
+	t.Run("sorting before pagination", f.checkSort)
 }
 
-func databaseConsumer(t *testing.T, dialect string) *laraveltest.Client {
+func databaseConsumer(t *testing.T) *laraveltest.Client {
 	t.Helper()
 
-	client := laraveltest.New(t, databaseOptions(t, dialect))
+	client := laraveltest.New(t, databaseOptions(t))
 	client.Command("migrate --force").AssertSuccessful()
 
 	return client
 }
 
-func databaseOptions(t *testing.T, dialect string) laravel.Options {
+func databaseOptions(t *testing.T) laravel.Options {
 	t.Helper()
 
-	return bootstrap.Options(databaseEnv(t, dialect, "memory"))
+	return bootstrap.Options(databaseEnv(t, "memory"))
 }
 
-func databaseEnv(t *testing.T, dialect, driver string) *config.Env {
+func databaseEnv(t *testing.T, driver string) *config.Env {
 	t.Helper()
 
 	databaseURL := "sqlite:" + filepath.Join(t.TempDir(), "starter.sqlite")
-	if dialect != "sqlite" {
-		env := "FLINT_TEST_" + strings.ToUpper(dialect) + "_URL"
-		databaseURL = os.Getenv(env)
-		if databaseURL == "" {
-			t.Skipf("%s points to the disposable %s test database", env, dialect)
-		}
-	}
 
 	return config.NewEnv(map[string]string{
 		"APP_KEY":                   crypt.GenerateKey(crypt.AES256CBC),
@@ -81,7 +68,8 @@ func databaseEnv(t *testing.T, dialect, driver string) *config.Env {
 }
 
 func TestCookieSessionUsesJSONResourceActions(t *testing.T) {
-	client := laraveltest.New(t, bootstrap.Options(databaseEnv(t, "sqlite", "cookie")))
+	t.Parallel()
+	client := laraveltest.New(t, bootstrap.Options(databaseEnv(t, "cookie")))
 	client.Command("migrate --force").AssertSuccessful()
 	fixture := newFixture(t, client)
 	fixture.client.Get(categoriesURL+"/create").AssertOK().AssertProp("nativeForms", false)

@@ -31,6 +31,38 @@ const (
 	Delete Operation = "delete"
 	// Restore permits recovering a soft-deleted record.
 	Restore Operation = "restore"
+	// ForceDelete permits permanently deleting a soft-deleted record from trash.
+	ForceDelete Operation = "force_delete"
+)
+
+// SummaryKind selects a table footer aggregation computed for a readable field.
+type SummaryKind string
+
+const (
+	SummarySum   SummaryKind = "sum"
+	SummaryAvg   SummaryKind = "avg"
+	SummaryMin   SummaryKind = "min"
+	SummaryMax   SummaryKind = "max"
+	SummaryCount SummaryKind = "count"
+)
+
+// SummaryItem is one computed aggregation displayed in a table footer cell.
+type SummaryItem struct {
+	Kind  SummaryKind `json:"kind"`
+	Label string      `json:"label,omitempty"`
+	Value string      `json:"value"`
+}
+
+// TrashedMode selects soft-delete visibility in a resource list query.
+type TrashedMode string
+
+const (
+	// TrashedWithout returns only active (non-deleted) records (default).
+	TrashedWithout TrashedMode = "without"
+	// TrashedWith returns both active and soft-deleted records.
+	TrashedWith TrashedMode = "with"
+	// TrashedOnly returns only soft-deleted records.
+	TrashedOnly TrashedMode = "only"
 )
 
 const (
@@ -56,6 +88,22 @@ const (
 	Float = "float"
 	// JSON is a structured document backed by go.laravel.com/db.JSON[T].
 	JSON = "json"
+	// KeyValue stores a string-to-string dictionary in a Laravel db.JSON[map[string]string] column.
+	KeyValue = "keyvalue"
+	// Color stores a validated #RRGGBB hex color string.
+	Color = "color"
+	// Markdown stores Markdown text edited in a lazy-loaded split editor with safe preview.
+	Markdown = "markdown"
+	// Code stores source code text edited in a lazy-loaded code editor.
+	Code = "code"
+	// JSONRepeater stores a structured slice of items in a single db.JSON[[]Item] column.
+	JSONRepeater = "json_repeater"
+	// Tags stores free-form string tag chips in a db.JSON[[]string] column.
+	Tags = "tags"
+	// ActionFile uploads a validated inline file into a FormAction modal.
+	ActionFile = "action_file"
+	// MorphToKind marks an editable polymorphic MorphToSelect relation field.
+	MorphToKind = "morph_to"
 	// Select stores one configured string key.
 	Select = "select"
 	// MultiSelect stores configured string keys in a Laravel JSON column.
@@ -110,6 +158,60 @@ func (s SlugOptions) Suggest(text string) string {
 	return str.Slug(text)
 }
 
+// KeyValueConfig configures a KeyValue map editor field.
+type KeyValueConfig struct {
+	KeyLabel         string `json:"keyLabel,omitempty"`
+	ValueLabel       string `json:"valueLabel,omitempty"`
+	KeyPlaceholder   string `json:"keyPlaceholder,omitempty"`
+	ValuePlaceholder string `json:"valuePlaceholder,omitempty"`
+	MaxPairs         int    `json:"maxPairs,omitempty"`
+	MaxKeyLength     int    `json:"maxKeyLength,omitempty"`
+	MaxValueLength   int    `json:"maxValueLength,omitempty"`
+}
+
+// CodeConfig configures a lazy-loaded code editor field.
+type CodeConfig struct {
+	Language    string `json:"language,omitempty"`
+	LineNumbers bool   `json:"lineNumbers"`
+	Rows        int    `json:"rows,omitempty"`
+}
+
+// JSONRepeaterConfig configures an inline JSON array repeater backed by db.JSON[[]Item].
+type JSONRepeaterConfig struct {
+	Fields      []Field             `json:"fields"`
+	Choices     map[string][]Choice `json:"choices,omitempty"`
+	MinItems    int                 `json:"minItems,omitempty"`
+	MaxItems    int                 `json:"maxItems,omitempty"`
+	Reorderable bool                `json:"reorderable,omitempty"`
+	AddLabel    string              `json:"addLabel,omitempty"`
+}
+
+// TagsConfig configures free-form string tags backed by db.JSON[[]string].
+type TagsConfig struct {
+	MaxItems     int      `json:"maxItems,omitempty"`
+	MaxTagLength int      `json:"maxTagLength,omitempty"`
+	Suggestions  []string `json:"suggestions,omitempty"`
+}
+
+// QuickCreateConfig declares an inline creation modal for a BelongsTo selector.
+type QuickCreateConfig struct {
+	Resource string   `json:"resource"`
+	Fields   []string `json:"fields,omitempty"`
+}
+
+// ActionFileConfig limits an inline file uploaded into a FormAction modal.
+type ActionFileConfig struct {
+	MaxBytes   int64    `json:"maxBytes,omitempty"`
+	MediaTypes []string `json:"mediaTypes,omitempty"`
+}
+
+// MorphTargetOption describes one allowed polymorphic target type for MorphToSelect.
+type MorphTargetOption struct {
+	Type   string            `json:"type"`
+	Label  string            `json:"label"`
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
 	Translation      *Translation      `json:"-"`
@@ -124,32 +226,40 @@ type Field struct {
 	Slug             *SlugOptions      `json:"slug,omitempty"`
 	ChoiceMode       string            `json:"choiceMode,omitempty"`
 	// RelationMany is a form selection backed by native pivot rows, never a JSON column.
-	RelationMany   bool                `json:"relationMany,omitempty"`
-	MinItems       int                 `json:"minItems,omitempty"`
-	MaxItems       int                 `json:"maxItems,omitempty"`
-	Initial        *InitialValue       `json:"-"`
-	RichTextImages RichTextImageSource `json:"-"`
-	RichTextMedia  RichTextMediaLookup `json:"-"`
-	RichTextPreset RichTextPreset      `json:"richTextPreset,omitempty"`
-	Upload         *Upload             `json:"upload,omitempty"`
-	Key            string              `json:"key"`
-	Label          string              `json:"label"`
-	Kind           string              `json:"kind"`
-	Component      string              `json:"component,omitempty"`
-	Display        string              `json:"display,omitempty"`
-	Currency       string              `json:"currency,omitempty"`
-	Badges         map[string]Badge    `json:"badges,omitempty"`
-	Read           bool                `json:"read"`
+	RelationMany bool `json:"relationMany,omitempty"`
+	// PivotFields declares editable attributes stored on a belongs_to_many join table.
+	PivotFields []Field `json:"pivotFields,omitempty"`
+	// QuickCreate enables an inline "+ Create" modal on an editable BelongsTo selector.
+	QuickCreate      *QuickCreateConfig  `json:"quickCreate,omitempty"`
+	MinItems         int                 `json:"minItems,omitempty"`
+	MaxItems         int                 `json:"maxItems,omitempty"`
+	Initial          *InitialValue       `json:"-"`
+	RichTextImages   RichTextImageSource `json:"-"`
+	RichTextMedia    RichTextMediaLookup `json:"-"`
+	RichTextPreset   RichTextPreset      `json:"richTextPreset,omitempty"`
+	Upload           *Upload             `json:"upload,omitempty"`
+	Key              string              `json:"key"`
+	Label            string              `json:"label"`
+	Kind             string              `json:"kind"`
+	Component        string              `json:"component,omitempty"`
+	DisplayComponent string              `json:"displayComponent,omitempty"`
+	IndexComponent   string              `json:"indexComponent,omitempty"`
+	Display          string              `json:"display,omitempty"`
+	Currency         string              `json:"currency,omitempty"`
+	Badges           map[string]Badge    `json:"badges,omitempty"`
+	Read             bool                `json:"read"`
 	// HideOnIndex and HideOnDetail change presentation only. Read controls disclosure.
-	HideOnIndex  bool   `json:"hideOnIndex,omitempty"`
-	HideOnDetail bool   `json:"hideOnDetail,omitempty"`
-	Create       bool   `json:"create"`
-	Update       bool   `json:"update"`
-	Filter       bool   `json:"filter"`
-	Sortable     bool   `json:"sortable,omitempty"`
-	Required     bool   `json:"required"`
-	Nullable     bool   `json:"nullable"`
-	Column       string `json:"-"`
+	HideOnIndex  bool          `json:"hideOnIndex,omitempty"`
+	HideOnDetail bool          `json:"hideOnDetail,omitempty"`
+	ColSpan      int           `json:"colSpan,omitempty"`
+	Summaries    []SummaryKind `json:"summaries,omitempty"`
+	Create       bool          `json:"create"`
+	Update       bool          `json:"update"`
+	Filter       bool          `json:"filter"`
+	Sortable     bool          `json:"sortable,omitempty"`
+	Required     bool          `json:"required"`
+	Nullable     bool          `json:"nullable"`
+	Column       string        `json:"-"`
 
 	// Precognitive fields share native validation rules between live checks and writes.
 	Precognitive bool              `json:"precognitive,omitempty"`
@@ -168,6 +278,20 @@ type Field struct {
 	Tree *Tree `json:"tree,omitempty"`
 	// Gallery binds this virtual field to an ordered attachment resource.
 	Gallery *GalleryUpload `json:"gallery,omitempty"`
+	// KeyValue configures a KeyValue field backed by db.JSON[map[string]string].
+	KeyValue *KeyValueConfig `json:"keyValue,omitempty"`
+	// Code configures a lazy-loaded Code editor field.
+	Code *CodeConfig `json:"code,omitempty"`
+	// JSONRepeater configures a JSONRepeater field backed by db.JSON[[]Item].
+	JSONRepeater *JSONRepeaterConfig `json:"jsonRepeater,omitempty"`
+	// Tags configures a free-form Tags field backed by db.JSON[[]string].
+	Tags *TagsConfig `json:"tags,omitempty"`
+	// ActionFile configures an inline file upload inside a FormAction modal.
+	ActionFile *ActionFileConfig `json:"actionFile,omitempty"`
+	// MorphTargets lists allowed polymorphic target types for an editable MorphToSelect field.
+	MorphTargets []MorphTargetOption `json:"morphTargets,omitempty"`
+	// FilterMulti enables multi-value WHERE col IN (...) filtering for this field.
+	FilterMulti bool `json:"-"`
 	// ListText is the typed server formatter set by fields.DisplayUsing.
 	ListText any `json:"-"`
 	// ListLink is the typed, context-aware link configured by fields.LinkUsing
@@ -199,10 +323,11 @@ type Concurrency struct {
 type RowAction string
 
 const (
-	RowView    RowAction = "view"
-	RowEdit    RowAction = "edit"
-	RowRestore RowAction = "restore"
-	RowDelete  RowAction = "delete"
+	RowView        RowAction = "view"
+	RowEdit        RowAction = "edit"
+	RowRestore     RowAction = "restore"
+	RowDelete      RowAction = "delete"
+	RowForceDelete RowAction = "force_delete"
 )
 
 // Navigation places the resource's list in the panel without changing its URL
@@ -235,18 +360,20 @@ type Definition[T any] struct {
 	// UploadDirectory is the default disk-relative prefix for this resource’s file fields.
 	// An explicit field or profile directory takes precedence.
 	UploadDirectory string
-	// SoftDelete opts a versioned resource with a nullable deleted_at into the trash lifecycle.
+	// SoftDelete opts a resource with a nullable deleted_at into the trash lifecycle.
 	SoftDelete bool
-	// BulkRestore adds atomic, versioned recovery from a paginated trash list.
+	// BulkRestore adds atomic recovery from a paginated trash list.
 	BulkRestore bool
-	// BulkTrash adds atomic, versioned removal from a paginated live list.
+	// BulkTrash adds atomic removal from a paginated live list.
 	BulkTrash bool
+	// ForceDelete enables permanent deletion of trashed records (checked with ForceDelete operation).
+	ForceDelete bool
+	// BulkForceDelete enables atomic permanent deletion of selected trashed records.
+	BulkForceDelete bool
 	// BulkUpdates opts a versioned resource into named, server-declared batch updates.
 	BulkUpdates []BulkUpdate
 	// BatchEdit opts a versioned resource into per-row multi-cell batch editing of scalar columns.
 	BatchEdit []string
-	// Actions offers scoped, versioned updates computed on the server for a single row.
-	Actions []Action[T]
 	// CompactActions groups a resource's row actions in a popover.
 	CompactActions bool
 	// OverflowActions explicitly selects which allowed actions go into the row
@@ -268,8 +395,10 @@ type Descriptor struct {
 	Fields          []Field           `json:"fields"`
 	Filters         []Filter          `json:"filters"`
 	SoftDelete      bool              `json:"softDelete,omitempty"`
+	ForceDelete     bool              `json:"forceDelete,omitempty"`
 	BulkRestore     bool              `json:"-"`
 	BulkTrash       bool              `json:"-"`
+	BulkForceDelete bool              `json:"-"`
 	BatchEdit       []string          `json:"batchEdit,omitempty"`
 	CompactActions  bool              `json:"compactActions,omitempty"`
 	OverflowActions *[]RowAction      `json:"overflowActions,omitempty"`
@@ -286,27 +415,6 @@ type BulkUpdate struct {
 	Label   string
 	Labels  map[string]string
 	Values  map[string]any
-}
-
-// Action describes a named update on a versioned row. Authorize runs when listing
-// and again under the row lock, in addition to the normal update policy. Changes
-// returns public editable field keys and values for the standard model writer.
-// Both callbacks must be side-effect free. Use AfterWrite for transactional work.
-type Action[T any] struct {
-	Tooltip   string `json:"tooltip,omitempty"`
-	Key       string
-	Label     string
-	Labels    map[string]string
-	Authorize func(context.Context, T) error
-	Changes   func(context.Context, T) (map[string]any, error)
-}
-
-// AvailableAction contains the public metadata of an authorized action.
-type AvailableAction struct {
-	Tooltip string `json:"tooltip,omitempty"`
-	Key     string
-	Label   string
-	Labels  map[string]string
 }
 
 // RevisionedID identifies an existing versioned row for an explicit batch action.
@@ -356,12 +464,13 @@ type Query struct {
 
 // Page carries scoped rows and pagination metadata.
 type Page struct {
-	Records    []Record            `json:"records"`
-	Page       int                 `json:"page"`
-	Total      int                 `json:"total"`
-	PageSize   int                 `json:"pageSize"`
-	CanCreate  bool                `json:"canCreate"`
-	Navigation datagrid.Navigation `json:"navigation,omitzero"`
+	Records    []Record                 `json:"records"`
+	Summaries  map[string][]SummaryItem `json:"summaries,omitempty"`
+	Page       int                      `json:"page"`
+	Total      int                      `json:"total"`
+	PageSize   int                      `json:"pageSize"`
+	CanCreate  bool                     `json:"canCreate"`
+	Navigation datagrid.Navigation      `json:"navigation,omitzero"`
 }
 
 // Choice is a permitted option returned for a resource form.
@@ -380,26 +489,29 @@ type RecordDetail struct {
 
 // Record exposes only fields approved for a particular operation.
 type Record struct {
-	LockedRatings     map[string]bool            `json:"lockedRatings,omitempty"`
-	Snapshot          string                     `json:"snapshot,omitempty"`
-	FieldTooltips     map[string]string          `json:"-"`
-	FieldLinks        map[string]string          `json:"-"`
-	CanViewHistory    bool                       `json:"-"`
-	RecordActions     []RecordActionState        `json:"-"`
-	Repeaters         map[string][]FormRow       `json:"repeaters,omitempty"`
-	InlineValues      map[string]any             `json:"-"`
-	BatchEditValues   map[string]any             `json:"-"`
-	Actions           []AvailableAction          `json:"-"`
-	RichTextImages    map[string][]RichTextImage `json:"-"`
-	Choices           map[string][]Choice        `json:"-"`
-	SearchableChoices []string                   `json:"-"`
-	TreeFields        []string                   `json:"-"`
-	ID                string                     `json:"id"`
-	Revision          string                     `json:"revision,omitempty"`
-	Values            map[string]any             `json:"values"`
-	CanUpdate         bool                       `json:"canUpdate"`
-	CanDelete         bool                       `json:"canDelete"`
-	CanRestore        bool                       `json:"canRestore,omitempty"`
+	LockedRatings     map[string]bool                      `json:"lockedRatings,omitempty"`
+	Snapshot          string                               `json:"snapshot,omitempty"`
+	FieldTooltips     map[string]string                    `json:"-"`
+	FieldLinks        map[string]string                    `json:"-"`
+	CanViewHistory    bool                                 `json:"-"`
+	RecordActions     []RecordActionState                  `json:"-"`
+	Repeaters         map[string][]FormRow                 `json:"repeaters,omitempty"`
+	InlineValues      map[string]any                       `json:"-"`
+	BatchEditValues   map[string]any                       `json:"-"`
+	RichTextImages    map[string][]RichTextImage           `json:"-"`
+	Choices           map[string][]Choice                  `json:"-"`
+	SearchableChoices []string                             `json:"-"`
+	TreeFields        []string                             `json:"-"`
+	ID                string                               `json:"id"`
+	Revision          string                               `json:"revision,omitempty"`
+	Values            map[string]any                       `json:"values"`
+	Pivot             map[string]any                       `json:"pivot,omitempty"`
+	PivotValues       map[string]map[string]map[string]any `json:"pivotValues,omitempty"`
+	CanUpdate         bool                                 `json:"canUpdate"`
+	CanDelete         bool                                 `json:"canDelete"`
+	CanRestore        bool                                 `json:"canRestore,omitempty"`
+	CanForceDelete    bool                                 `json:"canForceDelete,omitempty"`
+	Trashed           bool                                 `json:"trashed,omitempty"`
 }
 
 // Mutation retains presence, null, and zero-value distinctions.
@@ -418,10 +530,11 @@ type Mutation struct {
 	// ProcessFiles records the choice verified by the resumable upload provider.
 	ProcessFiles map[string]bool `json:"-"`
 	// ProcessMultipartFiles records a validated choice for an actual multipart file.
-	ProcessMultipartFiles map[string]bool            `json:"-"`
-	Uploads               map[string]string          `json:"uploads,omitempty"`
-	Values                map[string]json.RawMessage `json:"values"`
-	Revision              string                     `json:"revision,omitempty"`
+	ProcessMultipartFiles map[string]bool                                  `json:"-"`
+	Uploads               map[string]string                                `json:"uploads,omitempty"`
+	Values                map[string]json.RawMessage                       `json:"values"`
+	PivotValues           map[string]map[string]map[string]json.RawMessage `json:"pivotValues,omitempty"`
+	Revision              string                                           `json:"revision,omitempty"`
 }
 
 // UpdateCommand changes the supplied public fields. Keys with nil values

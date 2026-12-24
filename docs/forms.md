@@ -40,15 +40,6 @@ If the list has a broader audience, assign each route its own policy.
 Check the creation form and its submission separately. See [My posts](standalone-forms.md)
 for independent permissions.
 
-<details lang="ru">
-<summary>Как показать форму для отдельной команды</summary>
-
-В GET-обработчике верните `flint.RenderForm` с полями и адресом отправки. Для именованной
-операции используйте `flint.To(r, "posts.update", id).RenderForm(editor)`. Laravel Go
-передаст данные обработчику PATCH. Регистрация ресурса не требуется.
-
-</details>
-
 ## Choose controls
 
 The `form` package is independent of the panel. Describe fields in display
@@ -63,8 +54,13 @@ digits, underscores or hyphens. Field keys must be unique.
 | `form.Number("fee", "Fee")` | Decimal string such as `"12.50"` | Empty string |
 | `form.Date("day", "Review date")` | `YYYY-MM-DD` | Empty string |
 | `form.Time("at", "Review time")` | `HH:MM` or `HH:MM:SS` | Empty string |
+| `form.DateTime("publish_at", "Publish at")` | `YYYY-MM-DDTHH:MM` | Empty string |
+| `form.Color("accent", "Accent color")` | `#rrggbb` | Empty string |
 | `form.Checkbox("featured", "Featured")` | Boolean | `false` |
 | `form.Select("status", "Status", choices...)` | String | Empty string |
+| `form.MultiSelect("roles", "Roles", choices...)` | `[]string` | Empty slice |
+| `form.Tags("tags", "Tags")` | `[]string` | Empty slice |
+| `form.KeyValue("meta", "Metadata")` | `map[string]string` | Empty map |
 
 For a select, provide at least one choice. Use a unique value and a visible
 label for each option. The client keeps a retired stored value visible

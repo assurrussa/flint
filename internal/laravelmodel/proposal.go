@@ -156,8 +156,29 @@ func (s *store[T]) proposalScalar(b binding, spec ReadSpec) bool {
 		slices.Contains(spec.Detail, f.Key) && slices.Contains(h.fields, f.Key) && !slices.Contains(h.mask, f.Key)
 }
 
+// ProposalFieldsFor returns the proposal fields allowed by the caller's dynamic field policy.
+func ProposalFieldsFor(ctx context.Context, plan ProposalPlan, op resource.Operation) ([]ReadField, error) {
+	if scoped, ok := plan.(interface {
+		fieldsFor(ctx context.Context, op resource.Operation) ([]ReadField, error)
+	}); ok {
+		return scoped.fieldsFor(ctx, op)
+	}
+	return plan.Fields(op), nil
+}
+
 func (p *proposalPlan[T]) Fields(op resource.Operation) []ReadField {
-	fields := p.fields[op]
+	return proposalReadFields(p.fields[op])
+}
+
+func (p *proposalPlan[T]) fieldsFor(ctx context.Context, op resource.Operation) ([]ReadField, error) {
+	fp, err := p.store.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return proposalReadFields(p.allowedFieldsFor(op, fp)), nil
+}
+
+func proposalReadFields(fields []proposalField) []ReadField {
 	out := make([]ReadField, 0, len(fields))
 	for _, f := range fields {
 		desc := f.readField()
@@ -165,6 +186,33 @@ func (p *proposalPlan[T]) Fields(op resource.Operation) []ReadField {
 			desc.Target = f.target.Definition().Key
 		}
 		out = append(out, desc)
+	}
+	return out
+}
+
+func (p *proposalPlan[T]) allowedFieldsFor(op resource.Operation, fp resolvedFieldPolicy) []proposalField {
+	fields := p.fields[op]
+	if !fp.restricted {
+		return fields
+	}
+	out := make([]proposalField, 0, len(fields))
+	for _, f := range fields {
+		if !fp.canWrite(f.field, op) {
+			continue
+		}
+		if f.target == nil && !fp.canRead(f.field) {
+			continue
+		}
+		out = append(out, f)
+	}
+	if op == resource.Create {
+		for _, b := range p.store.fields {
+			if b.field.Create && b.field.Required && !slices.ContainsFunc(out, func(f proposalField) bool {
+				return f.field.Key == b.field.Key
+			}) {
+				return nil
+			}
+		}
 	}
 	return out
 }
@@ -177,11 +225,19 @@ func (p *proposalPlan[T]) Authorize(ctx context.Context, op resource.Operation) 
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return err
 	}
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return err
+	}
+	allowed := p.allowedFieldsFor(op, fp)
+	if len(allowed) == 0 {
+		return resource.ErrForbidden
+	}
 	if op == resource.Update {
 		// The host update policy expects a real row, checked after resolution.
 		return s.checkAccess(ctx, op, nil)
 	}
-	for _, f := range p.fields[op] {
+	for _, f := range allowed {
 		if f.target != nil {
 			if err := f.target.Authorize(ctx, resource.List); err != nil {
 				return err
@@ -198,8 +254,8 @@ func (p *proposalPlan[T]) TitleField() string {
 	return p.title.field.Key
 }
 
-func (p *proposalPlan[T]) rowTitle(row T) string {
-	if p.title == nil {
+func (p *proposalPlan[T]) rowTitleFor(row T, fp resolvedFieldPolicy) string {
+	if p.title == nil || !fp.canRead(p.title.field) {
 		return ""
 	}
 	return importValue(reflect.ValueOf(row), *p.title)

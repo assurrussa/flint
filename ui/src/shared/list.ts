@@ -1,13 +1,13 @@
 import type { Router } from '@inertiajs/core'
 import type { GridSort } from '../datagrid/contract.ts'
 
-import type { BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldChoice, FieldValue, Filter, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
+import type { ActionEffect, BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldChoice, FieldValue, Filter, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
 import { csrfToken } from './csrf.ts'
 import type { IconName } from './icons.ts'
 import { currentLocale, feedbackMessage, localized, translate, type Language } from './locale.ts'
 import {
-  actionCatalog, actionError, actionPayload, changeActionValue, confirmWithHost, fieldBadge, invalidActionDraft, newActionDraft,
+  actionCatalog, actionError, actionPayload, applyActionEffect, changeActionValue, confirmWithHost, fieldBadge, invalidActionDraft, newActionDraft,
   recordActionControls, reviewActionDraft, type ActionControl, type ActionDraft, type ActionValidation,
 } from './recordActions.ts'
 import { batchCounts } from './gridControls.ts'
@@ -66,8 +66,13 @@ export function listFilters({ resource, filters }: Pick<ListProps, 'resource' | 
         ...choice,
         label: localized(language, choice.label, choice.labels),
       }))
-      const current = filters?.[filter.key]
-      if (current && !choices.some(choice => choice.value === current)) {
+      const rawCurrent = filters?.[filter.key]
+      const current = resource.softDelete && filter.key === 'deleted' ? trashMode(rawCurrent) : rawCurrent
+      if (filter.kind === 'multiselect') {
+        for (const item of parseMultiFilter(current)) {
+          if (!choices.some(choice => choice.value === item)) choices.push({ value: item, label: item })
+        }
+      } else if (current && !choices.some(choice => choice.value === current)) {
         choices.push({ value: current, label: current })
       }
       return { ...filter, choices }
@@ -102,6 +107,14 @@ export function toggleChecked(value?: string, defaultChecked = false) {
   return value ? booleanFilterKey(value) === 'true' : defaultChecked
 }
 
+export function trashMode(value?: string): '' | 'with' | 'only' {
+  const normalized = value?.trim().toLowerCase()
+  if (!normalized || normalized === 'without') return ''
+  if (normalized === 'with') return 'with'
+  if (normalized === 'only' || booleanFilterKey(value) === 'true') return 'only'
+  return ''
+}
+
 interface EmptyList {
   label: string
   hint?: string
@@ -111,6 +124,12 @@ interface EmptyList {
 function filterLabelValue(filter: ListFilter, raw: string, language: Language) {
   if (raw === '') return translate(language, 'Empty string')
   if (filter.kind === 'toggle') return toggleChecked(raw) ? '' : translate(language, 'No')
+  if (filter.kind === 'multiselect') {
+    return parseMultiFilter(raw).map(item => {
+      const match = filter.choices?.find(choice => choice.value === item)
+      return match ? localized(language, match.label, match.labels) : item
+    }).join(', ')
+  }
   const choice = filter.choices?.find(item => item.value === raw)
   if (choice) return localized(language, choice.label, choice.labels)
   if (isRangeFilterKind(filter.kind)) return formatRangeChip(raw)
@@ -140,7 +159,9 @@ export function listResult(props: ListProps, language: Language, pending: boolea
   const { resource, filters = {} } = props
   const searchField = resourceSearch(resource)
   const searchValue = searchField ? filters[searchField.key] ?? '' : ''
-  const trash = !!resource.softDelete && toggleChecked(filters.deleted)
+  const deletedMode = resource.softDelete ? trashMode(filters.deleted) : ''
+  const trash = deletedMode !== ''
+  const onlyTrash = deletedMode === 'only'
   const applied = new Set(Object.keys(filters).filter(key => {
     if (key === searchField?.key) return false
     if (resource.softDelete && key === 'deleted') return trash
@@ -149,10 +170,16 @@ export function listResult(props: ListProps, language: Language, pending: boolea
   const extra = applied.size - Number(trash)
   const filterFields = listFilters(props, language)
   // Display only public filter descriptors, in the order the host declared.
-  const activeFilters = filterFields.filter(field => applied.has(field.key)).map(field => ({
-    key: field.key, label: localized(language, field.label, field.labels),
-    value: filterLabelValue(field, filters[field.key], language),
-  }))
+  const activeFilters = filterFields.filter(field => applied.has(field.key)).map(field => {
+    if (resource.softDelete && field.key === 'deleted' && field.kind !== 'toggle') {
+      const chip = deletedMode === 'only' ? 'Deleted only' : 'With deleted'
+      return { key: field.key, label: translate(language, chip), value: '' }
+    }
+    return {
+      key: field.key, label: localized(language, field.label, field.labels),
+      value: filterLabelValue(field, filters[field.key], language),
+    }
+  })
   const rows = props.gridScroll?.data ?? props.rows ?? []
   const t = (key: string) => translate(language, key)
   function emptyState(): EmptyList {
@@ -168,7 +195,7 @@ export function listResult(props: ListProps, language: Language, pending: boolea
         : { label: t('No results for this search.'), hint: t('Try changing or clearing your search.'), icon: 'search' }
     }
     if (extra) return { label: t('No records match these filters.'), hint: t('Try changing or resetting the filters.'), icon: 'filters' }
-    if (trash) return { label: t('Trash is empty.'), hint: t('Reset filters to leave the trash.'), icon: 'trash' }
+    if (onlyTrash) return { label: t('Trash is empty.'), hint: t('Reset filters to leave the trash.'), icon: 'trash' }
     const custom = resource.presentation?.grid?.emptyState
     const label = custom?.translations?.[language]?.trim() || custom?.text.trim() || t('No records available yet.')
     return { label, icon: 'folder' }
@@ -231,6 +258,19 @@ export function listSearchFilters(filters: Record<string, string>, key: string, 
   return next
 }
 
+export function parseMultiFilter(raw?: string): string[] {
+  if (!raw) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim()
+    if (!trimmed || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    out.push(trimmed)
+  }
+  return out
+}
+
 export function listFilterURL(props: ListLocation, form: FormData, view?: string) {
   const filters: Record<string, string> = {}
   for (const filter of resourceFilters(props.resource)) {
@@ -243,6 +283,13 @@ export function listFilterURL(props: ListLocation, form: FormData, view?: string
         ? formatRange(typeof from === 'string' ? from : '', typeof to === 'string' ? to : '')
         : String(form.get('filter.' + key) ?? '').trim()
       if (range !== '') filters[key] = range
+      continue
+    }
+    if (kind === 'multiselect') {
+      const items = form.getAll('filter.' + key)
+        .flatMap(entry => typeof entry === 'string' ? parseMultiFilter(entry) : [])
+      const unique = [...new Set(items)]
+      if (unique.length) filters[key] = unique.join(',')
       continue
     }
     const value = form.get('filter.' + key)
@@ -300,7 +347,7 @@ export function formQuerySuffix({ formQuery, gridScroll }: Pick<ListProps, 'form
   return params.size ? '?' + params : ''
 }
 
-type ListRouter = Pick<Router, 'get' | 'reload'>
+type ListRouter = Pick<Router, 'get' | 'reload'> & Partial<Pick<Router, 'visit'>>
 type RefreshResult = { status: 'loaded' | 'failed' | 'cancelled', page?: ListProps, notification?: Notification, details?: FailureDetails }
 
 function refreshList(router: ListRouter, props: ListProps, isActive: () => boolean, explicit = false) {
@@ -462,13 +509,70 @@ export function createListActions(router: ListRouter) {
     }
   }
 
+  function trashPayload(row: ListRecord) {
+    return row.snapshot ? { snapshot: row.snapshot } : { revision: row.revision }
+  }
+
+  function batchTrashRecords(props: ListProps, rows: ListRecord[], check: (row: ListRecord) => string | undefined) {
+    return rows
+      .filter(row => Boolean(check(row)) && (!props.resource.versioned || Boolean(row.revision)))
+      .map(({ id, revision, snapshot }) => ({ id, revision: revision ?? snapshot ?? '' }))
+  }
+
   function remove(props: ListProps, row: ListRecord) {
     const partialMessage = props.resource.softDelete ? 'Record moved to trash. Could not refresh the list.' : 'Record deleted. Could not refresh the list.'
-    return mutate(props, row.deleteUrl, 'DELETE', { revision: row.revision }, partialMessage, row)
+    return mutate(props, row.deleteUrl, 'DELETE', trashPayload(row), partialMessage, row)
   }
 
   function restore(props: ListProps, row: ListRecord) {
-    return mutate(props, row.restoreUrl, 'PATCH', { revision: row.revision }, 'Record restored. Could not refresh the list.', row)
+    return mutate(props, row.restoreUrl, 'PATCH', trashPayload(row), 'Record restored. Could not refresh the list.', row)
+  }
+
+  async function confirmForceDelete(props: ListProps, row: ListRecord, trigger?: HTMLElement) {
+    if (confirming || !row.forceDeleteUrl || state.busy || state.needsRefresh) return
+    confirming = true
+    const source = window.location.href
+    const { language } = currentLocale.getState()
+    try {
+      const confirmed = await confirmAction({
+        title: translate(language, 'Delete permanently?'),
+        message: translate(language, 'This record will be permanently removed and cannot be restored.'),
+        confirmLabel: translate(language, 'Delete permanently'),
+        cancelLabel: translate(language, 'Cancel'),
+        danger: true,
+        trigger,
+      })
+      if (confirmed && window.location.href === source && listeners.size > 0) {
+        await mutate(props, row.forceDeleteUrl, 'DELETE', trashPayload(row),
+          'Record permanently deleted. Could not refresh the list.', row)
+      }
+    } finally {
+      confirming = false
+    }
+  }
+
+  async function confirmForceDeleteSelected(props: ListProps, rows: ListRecord[], trigger?: HTMLElement) {
+    const records = batchTrashRecords(props, rows, row => row.forceDeleteUrl)
+    if (!records.length || !props.bulkForceDeleteUrl || confirming || state.busy || state.needsRefresh) return
+    confirming = true
+    const source = window.location.href
+    const { language } = currentLocale.getState()
+    try {
+      const confirmed = await confirmAction({
+        title: translate(language, 'Delete selected permanently?'),
+        message: batchCounts(records.length, rows.length),
+        confirmLabel: translate(language, 'Delete permanently'),
+        cancelLabel: translate(language, 'Cancel'),
+        danger: true,
+        trigger,
+      })
+      if (confirmed && window.location.href === source && listeners.size > 0) {
+        await mutate(props, props.bulkForceDeleteUrl, 'POST', { records },
+          'Selected records permanently deleted. Could not refresh the list.')
+      }
+    } finally {
+      confirming = false
+    }
   }
 
   function runAction(props: ListProps, row: ListRecord, action: BulkUpdateAction) {
@@ -514,7 +618,7 @@ export function createListActions(router: ListRouter) {
   }
 
   async function confirmTrashSelected(props: ListProps, rows: ListRecord[], trigger?: HTMLElement) {
-    const records = rows.filter(row => row.deleteUrl && row.revision).map(({ id, revision }) => ({ id, revision }))
+    const records = batchTrashRecords(props, rows, row => row.deleteUrl)
     if (!records.length || !props.bulkTrashUrl || confirming || state.busy || state.needsRefresh) return
     confirming = true
     const source = window.location.href
@@ -537,8 +641,9 @@ export function createListActions(router: ListRouter) {
   }
 
   function restoreSelected(props: ListProps, rows: ListRecord[]) {
-    if (!rows.length) return
-    return mutate(props, props.bulkRestoreUrl, 'POST', { records: rows.map(({ id, revision }) => ({ id, revision })) },
+    const records = batchTrashRecords(props, rows, row => row.restoreUrl)
+    if (!records.length) return
+    return mutate(props, props.bulkRestoreUrl, 'POST', { records },
       'Records restored. Could not refresh the list.')
   }
 
@@ -556,10 +661,26 @@ export function createListActions(router: ListRouter) {
     let nextForm: ActionDraft | undefined
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
-      const { response, data } = await requestJSON<ActionValidation & { location: string, record: RecordData, message?: string }>(url, method, body)
+      const { response, data } = await requestJSON<ActionValidation & { location: string, record: RecordData, message?: string, effect?: ActionEffect }>(url, method, body)
       const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
       if (!ownsPage()) {
-        if (response.ok && data.location === props.resource.url) notifyServer(data.notification)
+        if (response.ok && (data.effect || data.location === props.resource.url)) notifyServer(data.notification)
+        return
+      }
+      if (response.ok && data.effect) {
+        const baseNotice = readNotification(data.notification)
+        const notice = baseNotice
+          ? { ...baseNotice, ...(data.effect.operationId && { operationId: data.effect.operationId }) }
+          : undefined
+        if (notice) notifyServer(notice, details)
+        const outcome = applyActionEffect(data.effect, !!notice, target => {
+          if (router.visit) router.visit(target)
+          else router.get(target)
+        })
+        if (outcome.redirected) return
+        const result = await refreshList(router, props, () => listeners.size > 0)
+        if (!listeners.size || result.status === 'cancelled' && !ownsPage()) return
+        update({ error: result.status === 'failed', message: result.status === 'failed' ? refreshError : '', needsRefresh: result.status !== 'loaded' })
         return
       }
       if (response.ok && data.location !== props.resource.url || response.status >= 500) {
@@ -622,6 +743,8 @@ export function createListActions(router: ListRouter) {
     },
     refresh,
     confirmRemove,
+    confirmForceDelete,
+    confirmForceDeleteSelected,
     runAction,
     beginAction,
     changeActionField,
@@ -638,12 +761,18 @@ export function createListActions(router: ListRouter) {
 export { rowActionTrigger } from './disclosure.ts'
 
 // Selection is presentation state, scoped to the latest page of server-authorized rows.
-export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkUpdates' | 'recordActions' | 'batchEdit' | 'rows'>) {
-  return (props.rows ?? []).filter(row => row.revision && (
-    props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl || props.bulkUpdates?.length && row.editUrl ||
-    props.recordActions?.some(action => action.bulkUrl && row.recordActions?.some(item => item.key === action.key && item.url)) ||
-    !!props.batchEdit?.rows?.[row.id]
-  ))
+export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkForceDeleteUrl' | 'bulkUpdates' | 'recordActions' | 'batchEdit' | 'rows'> & { resource?: Pick<Resource, 'versioned'> }) {
+  const versioned = props.resource?.versioned
+  return (props.rows ?? []).filter(row => {
+    const canTrashRow = versioned === false || Boolean(row.revision || row.snapshot)
+    if (canTrashRow && (props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl ||
+        props.bulkForceDeleteUrl && row.forceDeleteUrl)) return true
+    return Boolean(row.revision) && (
+      props.bulkUpdates?.length && row.editUrl ||
+      props.recordActions?.some(action => action.bulkUrl && row.recordActions?.some(item => item.key === action.key && item.url)) ||
+      !!props.batchEdit?.rows?.[row.id]
+    )
+  })
 }
 
 export { display } from './gridValue.ts'
@@ -670,6 +799,7 @@ export function rowActionGroups(
   const placements = resource.overflowActions ?? (resource.compactActions ? ['delete'] : [])
   const available = [
     canView && 'view', row.editUrl && 'edit', row.restoreUrl && 'restore', row.deleteUrl && 'delete',
+    row.forceDeleteUrl && 'forceDelete',
   ].filter((action): action is RowAction => Boolean(action))
   return [false, true].map(overflow => ({
     overflow,

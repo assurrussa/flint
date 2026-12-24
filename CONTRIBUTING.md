@@ -6,10 +6,11 @@ the server allows; React and Vue should not duplicate authorization.
 
 ## Run locally
 
-Use the Go version in [go.mod](go.mod). The minimal demo needs no separate
-frontend build:
+Use the Go version in [go.mod](go.mod). From a fresh source checkout, build the
+local UI bundles once before starting the minimal demo:
 
 ```sh
+make deps ui-build
 make minimal-react
 # Or use Vue:
 make minimal-vue
@@ -22,205 +23,122 @@ The [standalone DataGrid example](examples/datagrid-crud) runs without the panel
 
 ## Build and check Flint
 
-Compare public packages and client types with `make check-api FLINT_API_BASE=bd55f25`.
-Run `make test-api-consumers` for the earlier Catalog and standalone grids.
-See [API compatibility](docs/api-compatibility.md) for baselines and migration rules.
+Three commands cover almost every local workflow from the repository root:
 
-Use `make coverage-root` for a SQLite statement profile of the public Go package.
-It ignores external test fixtures. `make coverage-all` runs the root, Starter and all integration modules
-with the same instrumentation, including callers in the Starter and adapters.
-It requires the disposable databases for `make test-integration-db` below,
-the four `FLINT_TEST_IMPORT_{SHARED,MIXED}_{POSTGRES,MYSQL}_URL` databases,
-two distinct PostgreSQL databases for `FLINT_TEST_RBAC_FANOUT_PRIMARY_URL`
-and `FLINT_TEST_RBAC_FANOUT_STALE_URL`, and a disposable Redis Unix socket
-at `FLINT_TEST_REDIS_SOCKET`. Use fresh databases on every run.
+| Command | When to use | Scope |
+| --- | --- | --- |
+| `make check-fast` | During development | Automatically discovered Go and UI units, in-memory SQLite and HTTP, incremental TypeScript. No prior build, Chromium or Docker required. |
+| `make check` | Before finishing a task | Fresh Go tests, file-backed SQLite, real servers, Chromium, React and Vue, full types, UI and SDK builds, contract checks, formatting, vet and lint. |
+| `make verify-release` | Before release | Includes the ordinary checks once, disposable PostgreSQL, MySQL and Redis, clean consumers, upgrades, coverage, documentation, media and a retained candidate rehearsal. |
 
-Both commands print the report directory under the system temporary directory
-or `FLINT_REPORT_DIR`. Open `coverage.html` to inspect the source. The report
-includes Go's `root.cover`, `functions.txt`, and a `summary.json` with the
-revision, module results and optional skips. The report records a SHA-256 digest
-of the root Go sources and a `statements`
-section with covered and missed counts, per-file totals and uncovered ranges.
-A covered block counts once across packages. The command writes the report
-before failing below 85% for `root` or 92% for `all`. It compares statement
-counts before rounding. A change to HEAD or the measured Go sources during
-the run invalidates the result. Run `python3 -B scripts/test_coverage.py` to check
-the arithmetic. Compare two fresh runs with the same source digest and mode
-by inspecting `statements.files` and the recorded skips. Only statements in
-`github.com/assurrussa/flint` enter the denominator.
-Independent browser processes, internal packages and client code need their own
-checks. Avoid publishing reports containing application source or local paths.
+See [the release prerequisites](maintainers/releasing.md#before-a-tag) and
+[the timing comparison](maintainers/check-performance.md).
+`make check-all-docker` remains available for the SQL matrix in isolation.
 
-### Test documentation
+For manual external database DSNs (60+ fixture variables for `make test-integration-db`,
+`make check-all`, `make coverage-all`, and browser SQL matrices), see
+[SQL & External Service Test Fixtures](maintainers/sql-fixtures.md).
 
-Run `make deps docs-deps browser-install` for setup. Then run `make docs-check`
-to check links, the API reference, Go examples and interactive React and Vue
-examples. The [documentation checks](#check-the-documentation)
-also cover a fresh consumer and the public installation revision.
-
-### Quick checks during development
-
-Use Go 1.27.5, Python 3, Node 24, npm and GNU Make from the repository root.
-Install the UI dependencies once with `npm --prefix ui ci` or use the existing
-`make deps` setup. Run `make check-fast` after a small change. It runs these
-steps in order, even with `make -j`. Either step also works on its own.
-
-| Command | Scope |
-| --- | --- |
-| `make check-fast-go` | Release-report regression tests and selected tests for minimal embedding, access control, SQLite CRUD, DataGrid, Starter CLI, adapters and the optional Health widget. No Node setup required. |
-| `make check-fast-ui` | Incremental type checking for React and Vue, then selected Node tests for SDK exports, access, forms and grid settings. |
-
-Run `make test-accessibility` separately for [keyboard, axe-core and layout checks](docs/accessibility.md)
-on mobile and desktop. It needs Chromium and the Starter web dependencies.
-
-The [Go selection](scripts/test-fast.py) fails if a named test goes missing
-or skips. Go uses its normal cache and defaults to two processors here.
-Set `GOMAXPROCS=1` to use one. Node runs at most two test files at once.
-TypeScript stores its incremental data under `ui/node_modules/.cache`.
-The first run can take longer while dependencies compile.
-
-Run `make test-client-compatibility` with Chromium and the Starter web
-dependencies installed to check an older contract-9 client against current
-Go code. The test requires local Git commit `5680d48`. For React and Vue it
-checks a read-only seller catalog and editable sellers against the previous
-dist, then refreshes the old scaffold through standalone `flint-ui` and
-repeats both checks. The [client recovery guide](docs/installation.md#match-a-custom-client-to-the-registered-resources)
-explains which apps require a rebuild.
-
-For [first login](docs/installation.md#reproduce-the-first-login), run
-`make docs-test-install` for the public installation guide or
-`make test-first-login` for the checked-out commit. Both use Docker and the official Laravel Go template.
-Use `make test-generated-components` to exercise the [new CLI policies](CHANGELOG.md)
-in built React and Vue applications. Run `make test-sso` to check
-[AuthHub rotation and sign-in recovery](docs/admin-auth.md#recover-from-an-unavailable-sso-session)
-with a local TLS issuer. All three checks use the Starter's Chromium setup.
-
-### Full checks before integration
-
-For a release rehearsal, follow the [version matrix and release checklist](docs/releasing.md).
-`make rehearse-rc` tests six fresh installations and exports the proposed Go
-dependency patches for the [next candidate](docs/releasing.md#rehearse-the-module-set).
-It leaves the checkout and its tags untouched.
-`make release-check` includes `check-all`, the [adapter installs](docs/integrations-release.md)
-and the [six upgrade and recovery cases](docs/consumer-upgrade.md#rehearse-an-upgrade-and-recovery).
-It requires a clean Git checkout and provisions disposable databases through Docker.
-
-Finish with `make check`, or `make check-all` when running the SQL matrix.
-The quick checks omit the rest of the suite, full vet, formatting, lint,
-regeneration checks, browser scenarios and clean consumers. For the full
-setup, run these commands from the repository root.
+### Setup
 
 ```sh
-make deps
+make deps docs-deps
 make lint-install
 make browser-install
-make check
 ```
 
-`make lint-install` builds the pinned golangci-lint version into the ignored
-`.cache/tools` directory. The Make targets use it when installed and otherwise
-look for `golangci-lint` on `PATH`. The configured formatters, including
-gofumpt and gci, come with golangci-lint. Run `make fmt` to apply the same
-formatting rules that `make fmt-check` verifies.
+`make lint-install` builds the pinned `golangci-lint` binary into `.cache/tools`.
+Run `make fmt` to apply the exact `gofumpt` + `gci` formatting checked by `make fmt-check`.
+Run `make ui-build` after editing `ui/src/` to refresh local `ui/dist/` and `ui/packages/`.
 
-`make check` runs the Go suite (including the minimal example and SQLite),
-format and lint checks, UI checks, Chromium scenarios for React and Vue, and a
-clean consumer that installs the packaged module and both SDKs. Go tests,
-vet and lint cover the root, starter, GoUploads, Media Resizer, MCP, Analytics and
-[Health example](docs/queue-monitor.md#check-the-queue-worker-and-scheduler) modules.
-Use `make test-health` to run just the example with a disposable SQLite
-database, real Laravel commands and both clients. It needs no external services.
-Use `make test-analytics` to sync GA4 against a loopback fixture, stop it,
-restart the application and open both periods in each client.
-Four further clean builds each require a single integration to check that
-its declared dependencies work without the checkout's local replacements.
-The consumer
-checks the independent guest Inertia screen and its private initialization boundary, and verifies
-that a custom bundle without `Flint/Guest` is rejected only when independent
-authentication is enabled. The gate also compares the generated bundles, SDK
-archives and scaffold lockfiles with a fresh build.
-Run `make ui-build` to refresh those files after UI changes. See `make help`
-for individual commands and [the starter checks](examples/starter#run-the-checks)
-for prerequisites.
-Run `make test-extensions` for the custom module, training desk and installed
-Catalog packages in a clean application with both clients.
+### Additional targeted checks
 
-Use `make test-integration-db` for the PostgreSQL and MySQL fixture suites, or
-`make check-all` to require them alongside the normal checks. For each engine,
-set the `FLINT_TEST_{POSTGRES,MYSQL}_URL` starter DSN and the separate DSNs
-listed by `make test-integration-db`, including `FLINT_TEST_INBOX_POSTGRES_URL`
-and `FLINT_TEST_INBOX_MYSQL_URL` for notification delivery and reads.
-Use a separate `FLINT_TEST_MCP_QUEUE_{POSTGRES,MYSQL}_URL` for the worker
-test that invalidates an administrator session during a queued command.
-Set `FLINT_TEST_ANALYTICS_{POSTGRES,MYSQL}_URL` for Analytics publication tests.
-Use `FLINT_TEST_IMPORT_POSTGRES_URL` and `FLINT_TEST_IMPORT_MYSQL_URL` for
-[resource imports on a business database](docs/resource-import.md#use-a-business-database).
-For each engine, set `FLINT_TEST_IMPORT_PANEL_{POSTGRES,MYSQL}_URL` and
-`FLINT_TEST_BACKGROUND_IMPORT_{POSTGRES,MYSQL}_URL` to two additional,
-separate databases for [queued imports](docs/background-operations.md#applying-on-another-database).
-The target fails early if any required DSN is missing.
-Two further fixtures are optional per engine. Set
-`FLINT_TEST_IMPORT_SHARED_{POSTGRES,MYSQL}_URL` to exercise rollback when
-the resource explicitly uses the panel writer. Set
-`FLINT_TEST_IMPORT_MIXED_{POSTGRES,MYSQL}_URL` to queue a write from a SQLite
-panel to that engine. Give each fixture its own empty database.
-Use **dedicated disposable databases**. Tests run migrations,
-write fixtures, and may clean up tables. Redis and the PostgreSQL replica
-scenarios remain opt-in via their test environment variables.
-
-To exercise the strict doctor against PostgreSQL and MySQL, optionally set
-`FLINT_TEST_DOCTOR_POSTGRES_URL` and `FLINT_TEST_DOCTOR_MYSQL_URL` to separate,
-empty disposable databases and run `go test -count=1 -run TestDoctorStrictIndependentLogin .`.
-This test migrates each database and deliberately removes a required column.
-Supply fresh databases for every run. Never share them with the other fixtures.
-SQLite runs by default.
-
-Run `make test-browser-sections` for the React and Vue section editors on
-SQLite, `make test-browser-sections-sql` for PostgreSQL and MySQL, or
-`make test-browser-sections-matrix` for all six `(SQLite, PostgreSQL, MySQL) × (React, Vue)`
-combinations in one build. Give each client and engine its own empty test
-database using `FLINT_TEST_SECTIONS_REACT_POSTGRES_URL`,
-`FLINT_TEST_SECTIONS_VUE_POSTGRES_URL`, `FLINT_TEST_SECTIONS_REACT_MYSQL_URL`
-and `FLINT_TEST_SECTIONS_VUE_MYSQL_URL`. `make check-all` validates all four
-URLs and verifies each database is empty upfront, then runs all six client and
-database combinations.
-
-Run `make test-browser-action-forms` for TicketDesk and OrderDesk on SQLite in
-the independent consumer, `make test-browser-action-forms-sql` for PostgreSQL
-and MySQL, or `make test-browser-action-forms-matrix` for all six combinations
-from a single consumer build. `make test-browser-action-forms-sql` and
-`make check-all` require four more empty databases, one per client and engine.
-Set `FLINT_TEST_ACTION_FORMS_REACT_POSTGRES_URL`,
-`FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL`,
-`FLINT_TEST_ACTION_FORMS_REACT_MYSQL_URL` and
-`FLINT_TEST_ACTION_FORMS_VUE_MYSQL_URL`. Both suites run through the shared
-[SQL matrix runner](scripts/test-sql-matrix.sh) (`--engines`, `--clients`,
-`--preflight-only`, `--dry-run`) and print a full six-cell summary table.
-`make check` uses SQLite for these scenarios.
-
-The default clean consumer exercises batch editing on SQLite. For all six
-client and database combinations, run `make test-browser-batch-edit-matrix`
-separately with four empty disposable databases. Set
-`FLINT_TEST_BATCH_EDIT_REACT_POSTGRES_URL`, `FLINT_TEST_BATCH_EDIT_VUE_POSTGRES_URL`,
-`FLINT_TEST_BATCH_EDIT_REACT_MYSQL_URL` and `FLINT_TEST_BATCH_EDIT_VUE_MYSQL_URL`.
-The runner checks every selected database before it builds the consumer.
-
-Run `make test-browser-inspector` for permission changes, history and the
-two clients. `make test-telemetry` runs the same queued import with
-different server and worker settings. See [local profiling](docs/client-profile.md#measure-observation-overhead)
-for the server benchmarks and the limits of local timings.
-
-Run `make test-realtime` (local TLS/browser) and `make test-echo` (published
-GoWebSocket, or pass `GOWEBSOCKET=/path/to/checkout`) when changing those integrations.
+- **API compatibility:** `make check-api FLINT_API_BASE=bd55f25` and `make test-api-consumers` (see [API compatibility](maintainers/api-compatibility.md)).
+- **Coverage:** `make coverage-root` (SQLite, ≥85%) and `make coverage-all` (full matrix, ≥92%, requires [SQL fixtures](maintainers/sql-fixtures.md)).
+- **Accessibility & layout parity:** `make test-accessibility` runs axe-core and ±1px React/Vue layout parity in Chromium.
+- **First-login & generated components:** `make test-first-login` / `make docs-test-install` (Docker + Laravel Go template), `make test-generated-components`, `make test-sso`, `make test-client-compatibility`.
+- **Release rehearsals:** `make rehearse-rc` and `make release-check FLINT_RELEASE_MODE=local` (see [releasing guide](maintainers/releasing.md)).
+- **Realtime & telemetry:** `make test-telemetry`, `make test-realtime`, `make test-echo`.
+- **Parallelism:** `scripts/check_all.py` defaults to `CPUs / 3` (2–6 stages); override with `FLINT_CHECK_JOBS=1..8` or `FLINT_TEST_SERIAL=1`. Set `FLINT_REPORT_DIR` to save `check-all-timings.json`.
 
 ## Submit a change
 
-Run `make check-fast` while editing. The [fast checks](.github/workflows/fast.yml)
-run the same two targets in parallel on every pull request. Use
-`make check-fast-go` for Go or `make check-fast-ui` for React and Vue.
-Neither target needs a browser or an external service. The documentation
-job also exercises real SDK hooks and standalone grids in Chromium on
-pull requests into `main`.
+Run `make check-fast` after `make deps`. The Go and UI halves run concurrently.
+A focused package or browser run can reproduce a defect. Run `make check`
+before submitting the change. For storage changes also run the disposable
+SQL matrix. A release candidate needs fresh local `make verify-release`
+evidence for the exact clean commit. A merge changes the commit if Git
+creates a merge commit or squashes the branch. Verify that new HEAD before
+publishing.
+
+### What CI checks
+
+[Flint checks](.github/workflows/fast.yml) uses one read-only Linux job on
+pull requests targeting `main` and pushes to `main`. It compares the PR
+merge tree with the base commit or a push with its previous tip.
+
+On a cold runner CI processes one Go module at a time so concurrent builds
+do not compile the same dependencies. Go can still build packages in parallel.
+Before linting, CI prepares the root module's export data, including test
+packages, in the Go build cache. This keeps compilation outside the linter's
+time budget. Every module still runs through both vet and lint.
+
+| Changes | Checks |
+| --- | --- |
+| Code | `make check-fast`, formatting, vet, lint and the Analytics dependency boundary |
+| UI, Starter web, packaging and release inputs | Also build React, Vue and all four SDKs, run the full UI suite and test the generated Go module |
+| Runner scripts, release policy fixtures, Starter web shell scripts, UI tools or package manifests | Build the assets first, then run `make check-scripts` with Node 24 against all four archives |
+| Documentation and site sources | `make docs-check-links`, including both languages |
+
+[The path selector](scripts/ci_scope.py) combines matching groups, includes
+both sides of renames and runs all groups for a workflow or Makefile change,
+manual dispatch or an unavailable comparison. Documentation alone can skip
+the code checks. The SQL/Redis matrix, browser journeys, accessibility,
+coverage, clean installs and upgrade rehearsal stay in local verification.
+Tag checks use the same `make test-ui` entry point as a local build.
+[Publication](maintainers/local-release.md) requires an explicit local
+command on macOS. The publisher uses SSH for both GitHub repositories and
+reads the npm token from Keychain only when packages need uploading.
+Development, verification and CI need no publishing credentials.
+
+### Adding tests
+
+- Go discovers ordinary tests across the core, functional Starter packages,
+  Health and all eight adapters. Use `internal/flinttest.New` for isolated
+  Laravel tests with SQLite in memory, synchronous jobs, HTTP, mail and
+  notification fakes. Give each test only the schema it uses. A shared
+  integration fixture can call `t.Skip("full suite")` under `testing.Short()`.
+  A wholly integration-only test file can use `//go:build !flintfast`.
+  The fast summary counts a top-level test once when it passes on its own
+  or at least one of its leaf subtests passes. A group with every branch
+  skipped contributes zero. Unclassified skips fail the run.
+  Keep pure Starter logic in a package below the executable. The executable,
+  E2E, benchmarks and application demos run in the full suite. The full
+  commands use fresh Go tests without the fast build tag.
+- `make check` and `make verify-release` run `TestOrders` explicitly because
+  Go skips the `testdata/docs/orders` directory during package discovery.
+  Both React and Vue must pass. Use `make test-orders` to reproduce a failure.
+- Every `ui/tools/*.test.ts` file joins the fast Node process by default.
+  Keep global mutations isolated. The four suites in `scripts/check_fast.py`
+  that read compiled files run with the full UI suite. Only successful
+  type and unit results are cached, under `ui/node_modules/.cache`, keyed by
+  sources, installed dependencies, fixtures, Node, the selected npm command
+  and script shell. An empty, skipped or incomplete Node run cannot populate
+  the cache. Full checks ignore the stamp and run each file with Node's
+  default isolation. The reviewed RC.3 minimums are 541 fast tests and
+  564 full tests. New tests are discovered automatically. Review any
+  intentional reduction before changing the minimums in `scripts/check_fast.py`.
+- Remove test selectors from `NODE_OPTIONS`, npm's `node-options` (including
+  `.npmrc`) and `GOFLAGS` before running a suite. Check `go env GOFLAGS`
+  for persisted settings. Quoted or escaped selectors can still change
+  which tests run. The Go runners also reject dry-run mode (`-n`), including
+  during `make release-build`. For focused work, run an individual test directly.
+- Browser profiles cover both clients. Full matrices discard inherited profile
+  switches such as `FLINT_TEST_CLIENTS`, including Make overrides. Use a single
+  browser target for a filtered run. Diagnostics and invitations must pass
+  in their dedicated profile. An allowed configuration skip needs a matching
+  pass in another profile. See [the release evidence](maintainers/releasing.md#before-a-tag)
+  for the recorded pairs.
 
 1. Keep each PR focused. Explain the user-visible behavior, how to reproduce it,
    and the compatibility impact. Discuss new public APIs before large changes.
@@ -228,10 +146,10 @@ pull requests into `main`.
    Check both React and Vue for UI changes. For storage changes, check SQLite,
    PostgreSQL and MySQL using disposable databases.
 3. Follow the [build and check instructions](#build-and-check-flint).
-   Run `make ui-build` after frontend changes and `make check` before review.
+   Run `make check` before review. It rebuilds both clients.
    List what actually passed, and disclose skipped checks.
 
-Check the [release guide](docs/releasing.md) for versioned installs and recovery
+Check the [release guide](maintainers/releasing.md) for versioned installs and recovery
 rehearsals. [Report potential security vulnerabilities privately](SECURITY.md).
 
 ## Write a guide
@@ -261,14 +179,13 @@ For integration packages, link the package README directly.
 ## Check the documentation
 
 Use Node 24, Go from `go.mod` and Python 3. From the repository root, run
-`make deps docs-deps browser-install` once, followed by `make docs-check`.
+`make deps docs-deps ui-build browser-install` once, followed by `make docs-check`.
 This runs the guide and example checks locally. The
 [Documentation workflow](https://github.com/assurrussa/flint/actions/workflows/docs.yml)
-checks each pull request into `main`. It runs `make docs-check` and
-`make docs-test-site` with read-only repository access, including on code
-changes that might invalidate a guide. This job uses no Context7 secret
-and uploads no artifacts. Opening or merging a pull request leaves the
-public site unchanged.
+runs on manual dispatch. It runs `make docs-check`, browser and accessibility
+checks, `make docs-test-site` and a clean installation. Automatic
+[CI checks](#what-ci-checks) validate changed documentation sources.
+Opening or merging a pull request leaves the public site unchanged.
 
 | Check | What it covers |
 | --- | --- |
@@ -455,15 +372,17 @@ Context7 publishes its own benchmark score.
 
 ## Maintainer notes
 
-- [Admin migration roadmap](docs/admin-roadmap.md)
-- [API compatibility](docs/api-compatibility.md)
-- [Measuring bulk history](docs/bulk-audit-study.md)
-- [Profile Flint locally](docs/client-profile.md)
-- [Test a consumer upgrade](docs/consumer-upgrade.md)
-- [План выпуска Flint v1.0.0](docs/flint-v1-plan.md)
-- [Проверка интеграций Flint](docs/integrations-release.md)
-- [Verify a Flint release](docs/releasing.md)
-- [Capture the Starter screenshots](docs/screenshots.md)
-- [Resumable upload settings and authorization](docs/upload-boundary.md)
-- [Flint interface acceptance](docs/ux-review.md)
-- [Phase 7 module extraction](docs/walkthrough.md)
+- [Admin migration roadmap](maintainers/admin-roadmap.md)
+- [API compatibility](maintainers/api-compatibility.md)
+- [Measuring bulk history](maintainers/bulk-audit-study.md)
+- [Profile Flint locally](maintainers/client-profile.md)
+- [Test a consumer upgrade](maintainers/consumer-upgrade.md)
+- [Verify a Flint release](maintainers/releasing.md)
+- [Publish a verified release from macOS](maintainers/local-release.md)
+- [SQL & External Service Test Fixtures](maintainers/sql-fixtures.md)
+- [Capture the Starter screenshots](maintainers/screenshots.md)
+- [Upgrade from an older host (#177)](maintainers/upgrade-from-177.md)
+- [Resumable upload settings and authorization](maintainers/upload-boundary.md)
+- [Compact panel migration archive](maintainers/ux-upgrade.md)
+- [Flint interface acceptance](maintainers/ux-review.md)
+- [Phase 7 module extraction](maintainers/walkthrough.md)

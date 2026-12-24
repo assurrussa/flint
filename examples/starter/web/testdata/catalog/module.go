@@ -72,7 +72,7 @@ func Module[P, S any](cfg Config[P, S]) flint.Module {
 		flint.Model(flint.Resource[S]{
 			Key: "suppliers", Title: "Suppliers", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 			Fields: []flint.Field{StockCodeFieldFor("vendor_code", "Vendor code", fields.Required())},
-		}, options(cfg.Connection, cfg.SupplierScope, cfg.authorize)),
+		}.WithOptions(options(cfg.Connection, cfg.SupplierScope, cfg.authorize))),
 	}
 	return desk
 }
@@ -91,7 +91,7 @@ func (cfg Config[P, S]) products() flint.Registration {
 			return map[string]any{"published": true}, nil
 		})
 	opts := options(cfg.Connection, cfg.ProductScope, cfg.authorize)
-	opts.RecordActions = []flint.RecordAction[P]{publish}
+	opts.Actions = []flint.RecordAction[P]{publish}
 	return flint.Model(flint.Resource[P]{
 		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 		Fields: []flint.Field{
@@ -108,11 +108,11 @@ func (cfg Config[P, S]) products() flint.Registration {
 				{Key: "pricing", Title: "Pricing", Fields: []string{"price"}, SaveIndependently: true},
 			},
 		}}}},
-	}, opts)
+	}.WithOptions(opts))
 }
 
 func loadDesk(r *web.Request) (any, error) {
-	page, err := flint.From(r).ListRecords(r, "products", resource.Query{Page: 1})
+	page, err := flint.From(r).Records().List(r, "products", resource.Query{Page: 1})
 	if err != nil {
 		return nil, err
 	}

@@ -161,7 +161,7 @@ Invalidation addresses a principal, a session, or an entire application.
 | [`RegisterPresence`](../../realtime/module.go#L172) | `RegisterPresence(channels *routing.Channels, pattern string)` |
 | [`RegisterPrivate`](../../realtime/module.go#L168) | `RegisterPrivate(channels *routing.Channels, pattern string)` |
 | [`RevokeSession`](../../realtime/module.go#L348) | `RevokeSession(ctx context.Context, sessionRef string) error` RevokeSession sends a prompt signal for one session. Invoke it after invalidating that session in the source used by ReadSession. With DisableInvalidationSignals it only validates the session reference. |
-| [`Run`](../../realtime/module.go#L362) | `Run(ctx context.Context) error` Run publishes applied RCU changes until ctx is canceled. Run once per application replica, after StartAccess. Delivery failures are retried as an application-wide invalidation so no partially sent event is lost. With DisableInvalidationSignals it returns immediately. |
+| [`Run`](../../realtime/module.go#L362) | `Run(ctx context.Context) error` Run publishes applied RCU changes until ctx is canceled. Run once per application replica, after Access().Start. Delivery failures are retried as an application-wide invalidation so no partially sent event is lost. With DisableInvalidationSignals it returns immediately. |
 
 ### Session
 

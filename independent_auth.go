@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -42,14 +43,8 @@ func IndependentAuth(cfg ...IndependentAuthConfig) Module {
 		err = errors.New("flint: expected at most one IndependentAuthConfig")
 	} else if len(cfg) == 1 {
 		settings = cfg[0]
-		if settings.SocialProviders != nil {
-			providers := slices.Clone(*settings.SocialProviders)
-			settings.SocialProviders = &providers
-		}
-		if settings.Providers != nil {
-			providers := slices.Clone(*settings.Providers)
-			settings.Providers = &providers
-		}
+		settings.SocialProviders = slices.Clone(settings.SocialProviders)
+		settings.Providers = slices.Clone(settings.Providers)
 		if settings.Profile != nil {
 			copied := *settings.Profile
 			copied.Fields = slices.Clone(copied.Fields)
@@ -79,9 +74,11 @@ func compileIndependentAfter(raw any) error {
 	if !ok {
 		return errors.New("flint: invalid independent auth compile context")
 	}
-	for _, page := range []string{modadminauth.AccountSecurityPage, modadminauth.GuestPage} {
-		if !slices.Contains(ctx.bundle.Pages, page) {
-			return fmt.Errorf("independent authentication requires page %q in the selected client", page)
+	if !ctx.bundle.DevHMR {
+		for _, page := range []string{modadminauth.AccountSecurityPage, modadminauth.GuestPage} {
+			if !slices.Contains(ctx.bundle.Pages, page) {
+				return fmt.Errorf("independent authentication requires page %q in the selected client", page)
+			}
 		}
 	}
 	for _, route := range ctx.registry.Routes {
@@ -106,12 +103,8 @@ type (
 	AdminSSO = modadminauth.SSOProvider
 	// SSOProvider names one adapter in IndependentAuthConfig.Providers.
 	SSOProvider = modadminauth.Provider
-	// SSOProviders lists the external sign-in choices in display order.
-	SSOProviders = modadminauth.ProviderList
 	// SocialProvider selects a Laravel Social driver for independent sign-in.
 	SocialProvider = sociallogin.Provider
-	// SocialProviders lists the panel's Laravel Social drivers in display order.
-	SocialProviders = modadminauth.SocialProviderList
 	// AdminSSOWithCallback is supported by providers that can move their browser
 	// callback route when the panel is mounted away from /admin.
 	AdminSSOWithCallback = modadminauth.SSOWithCallback
@@ -146,7 +139,7 @@ var (
 func adminConfig(c panelConfig) modadminauth.Config {
 	return modadminauth.Config{
 		Enabled: c.independentAuth, BasePath: c.BasePath, LoginURL: c.LoginURL, TablePrefix: c.TablePrefix,
-		Providers: c.adminSSO,
+		Providers: c.adminSSO, Locales: c.locales,
 		Options: modadminauth.Options{
 			Security: c.adminSecurity, FirstAdminSetupToken: c.firstAdminSetupToken,
 			Profile: c.adminProfile, Invitations: c.adminInvitations,
@@ -154,11 +147,13 @@ func adminConfig(c panelConfig) modadminauth.Config {
 	}
 }
 
+const ownerSyncTimeout = 2 * time.Second
+
 func (p *Panel) adminHooks() modadminauth.HostHooks {
 	return modadminauth.HostHooks{
 		UsesBuiltInAccess:  p.setupUsesBuiltInAccess,
 		PublishOwnerChange: p.publishAdminOwnerChange,
-		NotifyAccessChange: p.NotifyAccessChange,
+		NotifyAccessChange: p.notifyInvitationAccessChange,
 		RealtimeContext:    p.independentRealtimeContext,
 		Registration: func() (string, bool) {
 			if ops := p.operations.Load(); ops != nil {
@@ -231,12 +226,27 @@ func (p *Panel) publishAdminOwnerChange(ctx context.Context, prefix string, gene
 		if err := runtime.PublishChange(ctx, generation); err != nil {
 			slog.WarnContext(ctx, "Flint owner change committed. The access catalog will refresh on schedule.")
 		}
+		waitCtx, cancel := context.WithTimeout(ctx, ownerSyncTimeout)
+		defer cancel()
+		if err := runtime.WaitGeneration(waitCtx, generation); err != nil {
+			slog.WarnContext(ctx, "Flint owner change committed. The local access snapshot will refresh on schedule.")
+		}
 		return
 	}
 	bus, err := p.accessBus(ctx, prefix)
 	if err != nil || rbaccache.Publish(ctx, bus, generation) != nil {
 		slog.WarnContext(ctx, "Flint owner change committed. The access catalog will refresh on schedule.")
 	}
+}
+
+func (p *Panel) notifyInvitationAccessChange(ctx context.Context, generation uint64) error {
+	err := p.Access().NotifyChange(ctx, generation)
+	if runtime := p.accessRuntime(); runtime != nil && generation > 0 {
+		waitCtx, cancel := context.WithTimeout(ctx, ownerSyncTimeout)
+		defer cancel()
+		_ = runtime.WaitGeneration(waitCtx, generation)
+	}
+	return err
 }
 
 func (p *Panel) independentRealtimeContext(ctx context.Context) (context.Context, error) {
@@ -256,60 +266,69 @@ func GuestAuthView(r *web.Request, tablePrefix, name string, data any) *web.Resp
 	return modadminauth.GuestAuthView(r, tablePrefix, name, data)
 }
 
-// RunAuthMail runs the independent authentication outbox until ctx is canceled.
+// AuthService exposes independent authentication lifecycle, mail outbox, SSO and realtime session helpers.
+type AuthService struct {
+	panel *Panel
+}
+
+// Auth returns the independent authentication operations for this panel.
+func (p *Panel) Auth() AuthService { return AuthService{panel: p} }
+
+// RunMail runs the independent authentication outbox until ctx is canceled.
 // The caller supplies the server's Laravel application context and joins on shutdown.
-func (p *Panel) RunAuthMail(ctx context.Context) error {
-	return p.adminService().RunAuthMail(ctx)
+func (s AuthService) RunMail(ctx context.Context) error {
+	return s.panel.adminService().RunAuthMail(ctx)
 }
 
-// RunAuthMailCleanup clears expired outbox payloads without sending mail.
-// Run it instead of RunAuthMail when independent authentication has no transport.
+// RunMailCleanup clears expired outbox payloads without sending mail.
+// Run it instead of RunMail when independent authentication has no transport.
 // Supply the server's Laravel application context and join it on shutdown.
-func (p *Panel) RunAuthMailCleanup(ctx context.Context) error {
-	return p.adminService().RunAuthMailCleanup(ctx)
+func (s AuthService) RunMailCleanup(ctx context.Context) error {
+	return s.panel.adminService().RunAuthMailCleanup(ctx)
 }
 
-// AuthMailReady reports the outbox database's last observed status.
-func (p *Panel) AuthMailReady() bool {
-	return p.adminService().AuthMailReady()
+// MailReady reports the outbox database's last observed status.
+func (s AuthService) MailReady() bool {
+	return s.panel.adminService().AuthMailReady()
 }
 
-// ReportAdminRecovery reports a spent recovery token in the server configuration.
-func (p *Panel) ReportAdminRecovery(ctx context.Context) error {
-	return p.adminService().ReportAdminRecovery(ctx)
+// ReportRecovery reports a spent recovery token in the server configuration.
+func (s AuthService) ReportRecovery(ctx context.Context) error {
+	return s.panel.adminService().ReportAdminRecovery(ctx)
 }
 
-// ReportAdminSetup checks the startup status after migrations. A retained
+// ReportSetup checks the startup status after migrations. A retained
 // token is safe to ignore once the persistent setup fence has closed.
-func (p *Panel) ReportAdminSetup(ctx context.Context) error {
-	return p.adminService().ReportAdminSetup(ctx)
+func (s AuthService) ReportSetup(ctx context.Context) error {
+	return s.panel.adminService().ReportAdminSetup(ctx)
 }
 
-// IndependentSessionMiddleware loads the separate Flint cookie and checks its
+// SessionMiddleware loads the separate Flint cookie and checks its
 // CSRF token on a bare HTTP route beneath BasePath, such as its broadcasting/auth route.
-func (p *Panel) IndependentSessionMiddleware(r *web.Request, next web.Next) *web.Response {
-	return p.adminService().IndependentSessionMiddleware(r, next)
+func (s AuthService) SessionMiddleware(r *web.Request, next web.Next) *web.Response {
+	return s.panel.adminService().IndependentSessionMiddleware(r, next)
 }
 
-// IndependentRealtimeIdentity admits only durable sessions loaded by Flint's
+// RealtimeIdentity admits only durable sessions loaded by Flint's
 // middleware. A pending MFA session and a Laravel host session both deny.
-func (p *Panel) IndependentRealtimeIdentity(r *web.Request) (IndependentRealtimeSession, error) {
-	return p.adminService().IndependentRealtimeIdentity(r)
+func (s AuthService) RealtimeIdentity(r *web.Request) (IndependentRealtimeSession, error) {
+	return s.panel.adminService().IndependentRealtimeIdentity(r)
 }
 
-// ReadIndependentRealtimeSession checks a previous binding using the writer
+// ReadRealtimeSession checks a previous binding using the writer
 // database and the caller's registered Laravel application context.
-func (p *Panel) ReadIndependentRealtimeSession(
+func (s AuthService) ReadRealtimeSession(
 	ctx context.Context, reference string,
 ) (IndependentRealtimeSession, error) {
-	return p.adminService().ReadIndependentRealtimeSession(ctx, reference)
+	return s.panel.adminService().ReadIndependentRealtimeSession(ctx, reference)
 }
 
-// AdminSSOCallbackPath returns the browser callback route for this panel.
-func (p *Panel) AdminSSOCallbackPath() string {
-	return p.adminService().AdminSSOCallbackPath()
+// SSOCallbackPath returns the browser callback route for this panel.
+func (s AuthService) SSOCallbackPath() string {
+	return s.panel.adminService().AdminSSOCallbackPath()
 }
 
-func (p *Panel) ReadyAdminSSO(ctx context.Context) error {
-	return p.adminService().ReadyAdminSSO(ctx)
+// ReadySSO retires removed SSO providers and checks configured provider readiness.
+func (s AuthService) ReadySSO(ctx context.Context) error {
+	return s.panel.adminService().ReadyAdminSSO(ctx)
 }

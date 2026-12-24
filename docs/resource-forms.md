@@ -121,7 +121,7 @@ venue. The owner list follows the current seller policy.
 [React venue form](wizard-react.png) · [Vue on a phone](wizard-vue.png)
 
 The [venue resource](../examples/starter/bootstrap/venues.go) sets
-`ModelOptions[Venue].Wizard` to `&flint.Wizard[Venue]{Optional: []string{"owner"}, ValidateStep: validateVenueStep}`.
+`flint.Resource[Venue].Wizard` to `&flint.Wizard[Venue]{Optional: []string{"owner"}, ValidateStep: validateVenueStep}`.
 Define one keyed tab per step in `Presentation.CreateLayout.Tabs` and
 assign every create field to a tab or a section within one. Flint adds
 the final review. Omit `Wizard` to keep ordinary tabs. Edit and view
@@ -225,8 +225,11 @@ definition.Presentation.EditLayout = &resource.FormLayout{
 
 - Declare independent groups in `EditLayout`. Creating a record and editing a
   child through a Relation Manager still use a single save. The regular
-  **Save** button checks the whole record. Remove the opt-in to return to
+  **Save all changes** button checks the whole record. Remove the opt-in to return to
   ordinary editing. No Flint table or section column is needed.
+- In a drawer, **Close** changes to **Cancel** when leaving would discard a draft.
+  Hiding an edited field with a condition keeps its draft locally and excludes
+  it from the save request. Show the field again to review the value.
 - Use readable, updatable built-in text, textarea, boolean, integer or
   fixed-choice single-select fields. A text field may use a registered client editor
   via `fields.Component`. Other custom controls, custom Go JSON or text
@@ -392,7 +395,7 @@ all unsaved sections, including hidden tabs.
 
 ## Related records
 
-Add [relation tabs](relation-manager.md) through `ModelOptions.RelationManagers`.
+Add [relation tabs](relation-manager.md) through `flint.Resource[T].RelationManagers`.
 They follow the field tabs in the standard viewer and editor. On a new record,
 choose **Save and continue editing** to assign the parent an ID first.
 Each change to a collection is saved immediately. Cancelling the parent
@@ -475,7 +478,7 @@ these options.
 
 ## Use a separate database for ordinary forms
 
-Set `flint.ModelOptions[T].Connection` to a host-owned Laravel Go
+Set `flint.Resource[T].Connection` to a host-owned Laravel Go
 `*db.DB` when a list and its create/edit forms belong to a separate
 business database. Leave it nil to keep normal app-connection behaviour.
 The application opens, migrates and closes the business connection.
@@ -487,7 +490,7 @@ same pool, Flint uses the active transaction. Legacy custom writers continue
 to own their database selection unless you specify `Connection`.
 
 ```go
-options := flint.ModelOptions[Tariff]{
+res := flint.Resource[Tariff]{
     Connection: businessDB,
     Scope:      tariffScope, // Keep tenant and visibility predicates here.
     Authorize:  authorizeTariff,
@@ -518,7 +521,7 @@ disabled until you opt in separately. Choose one of the following.
 
 - For trash and restore, declare `SoftDelete: true` on the resource and a
   revision column. The model must include a nullable `deleted_at` timestamp.
-- For permanent deletion, set `ModelOptions.Delete` to your delete callback
+- For permanent deletion, set `flint.Resource[T].Delete` to your delete callback
   (for example, `model.Delete[Tariff]`). Use the supplied transaction context.
 
 Grant delete and restore separately through the resource policy. An individual

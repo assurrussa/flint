@@ -37,10 +37,10 @@ Inertia contract. Flint checks the manifest at startup for
 `Flint/Monitor/QueueJobs`. Rebuild custom clients with the current SDK
 before enabling these pages.
 
-Run `go test -count=1 -run TestQueueMonitorHTTP .` for the SQLite acceptance.
+Run `go test -count=1 -run TestQueueMonitorHTTP ./e2etest` for the SQLite acceptance.
 Set `FLINT_TEST_QUEUE_MONITOR_POSTGRES_URL` and
 `FLINT_TEST_QUEUE_MONITOR_MYSQL_URL` to dedicated disposable databases and run
-`go test -count=1 -run TestQueueMonitorDatabases .` to cover both SQL drivers.
+`go test -count=1 -run TestQueueMonitorDatabases ./e2etest` to cover both SQL drivers.
 For `TestQueueJobControl`, set `FLINT_TEST_QUEUE_CONTROL_POSTGRES_URL` and
 `FLINT_TEST_QUEUE_CONTROL_MYSQL_URL` to a second pair of initially empty test
 databases. The suites install different Laravel queue migrations; do not point
@@ -112,16 +112,6 @@ results and personal layout choices belong to the application. Run
 `make test-health` in the Flint checkout to exercise both clients, a stopped
 worker, a missed scheduler signal and recovery on temporary SQLite.
 
-<details lang="ru">
-<summary>Как проверить, работает ли обработчик пустой очереди</summary>
-
-Отправляйте контрольное задание по расписанию и проверяйте отдельно
-сигнал планировщика. Если отчёт Health устарел, проверьте процесс,
-который запускает `health:check`, и общий кеш. Свежий отчёт с опоздавшим
-заданием — повод проверить очередь, нагрузку и обработчик.
-
-</details>
-
 ## Inspect a database queue
 
 In the starter, click a queue name to see its jobs (50 per page): database row
@@ -150,7 +140,7 @@ concurrent worker reservation returns a conflict. Active, failed, missing,
 cancelled, reserved, batched and unknown tasks cannot be removed; named queue
 databases are read-only to avoid non-atomic cross-database audit writes.
 
-Run `go test -count=1 -run TestQueueJobControl .` with the same two dedicated
+Run `go test -count=1 -run TestQueueJobControl ./e2etest` with the same two dedicated
 database URLs above for the SQLite/PostgreSQL/MySQL HTTP and audit scenarios.
 
 On the jobs page, **Eligible from** is the earliest time a listening worker can take the task, not a guaranteed start time. Delayed tasks show the estimated time remaining when the page loads. The clients display the instant in the browser's time zone and retain UTC on the time element. Custom client bundles must include the declared queue pages; rebuild with the current SDK.
@@ -209,7 +199,7 @@ func queueModule(stats outbox.Stats) flint.Module {
 }
 ```
 
-On Laravel Go v0.4.0 Flint reads the native driver's `Sizes`: ready maps to
+On Laravel Go v0.5.0 Flint reads the native driver's `Sizes`: ready maps to
 pending, active to reserved, oldest ready to the pending job's dispatch
 timestamp when available. On Outbox, ready maps to available, active to
 processing, and oldest ready to the availability timestamp. These timestamps
@@ -218,12 +208,3 @@ be dispatched long before it becomes eligible, so the table does not treat
 these timestamps as a comparable waiting age or a worker heartbeat. Unknown
 counts and backend failures show **Unavailable**, while a reported zero stays
 zero. The source callback should honor the remaining two-second shared deadline.
-
-<details lang="ru">
-<summary>Где проверить ожидающие и зарезервированные задания</summary>
-
-В `flint.QueueMonitor` укажите нужные очереди Laravel Go. Сравните счётчики ожидающих,
-отложенных и зарезервированных заданий до и после запуска воркера. По одному снимку очереди
-нельзя судить о состоянии процесса.
-
-</details>

@@ -24,7 +24,15 @@ export function usePanelRequest<T = unknown>() {
 }
 
 export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) {
-  const [engine] = useState(() => createWriteState<TConflict>(options))
+  const latestOptions = useRef(options)
+  const [engine] = useState(() => createWriteState<TConflict>({
+    get collectionUrl() { return latestOptions.current?.collectionUrl },
+    ids: () => latestOptions.current?.ids?.() ?? [],
+    get notifyOnOutcome() { return latestOptions.current?.notifyOnOutcome },
+  }))
+  useLayoutEffect(() => {
+    latestOptions.current = options
+  })
   const state = useSyncExternalStore(engine.subscribe, engine.getState)
   return {
     state,
@@ -77,7 +85,15 @@ export function useDraftGuard(active: boolean) {
 }
 
 export function useCommandEditor(initial: Values, options: CommandEditorOptions) {
-  const [editor] = useState(() => createCommandEditorState(initial, options))
+  const latestOptions = useRef(options)
+  const [editor] = useState(() => createCommandEditorState(initial, {
+    preview: request => latestOptions.current.preview(request),
+    apply: request => latestOptions.current.apply(request),
+    idempotent: options.idempotent,
+  }))
+  useLayoutEffect(() => {
+    latestOptions.current = options
+  })
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   return {
     state,

@@ -11,19 +11,31 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Action
 
-`func Action(key string, field string, task string) Tool` · [Source](../../ai/module.go#L88)
+`func Action(key string, field string, task string) Tool` · [Source](../../ai/module.go#L147)
 
 Action enables one structured text task, such as suggest-tags or summarize.
 
+### LaravelAgent
+
+`func LaravelAgent(name string, agent ai.Definition[string], buildPrompt func(Input) string) ProviderConfig` · [Source](../../ai/module.go#L65)
+
+LaravelAgent adapts a native Laravel Go AI SDK agent definition as a Flint provider. The host controls the prompt template while Flint enforces the field allowlist, authorization rechecks and human review workflow.
+
+### LaravelPrompt
+
+`func LaravelPrompt(name string, build func(Input) ai.Pending[string]) ProviderConfig` · [Source](../../ai/module.go#L94)
+
+LaravelPrompt adapts an ad-hoc native Laravel Go AI SDK prompt builder as a Flint provider. Configure the returned Pending builder (instructions, model, provider, failover, etc.) without passing request secrets outside Input.
+
 ### New
 
-`func New(c Config) flint.Module` · [Source](../../ai/module.go#L164)
+`func New(c Config) flint.Module` · [Source](../../ai/module.go#L223)
 
 New registers only panel-relative authenticated POST routes. The public MCP endpoint and its credentials are independent of this module.
 
 ### Provider
 
-`func Provider(name string, generate Model) ProviderConfig` · [Source](../../ai/module.go#L53)
+`func Provider(name string, generate Model) ProviderConfig` · [Source](../../ai/module.go#L58)
 
 Provider adds a model in fallback order, initially without data access.
 
@@ -35,7 +47,7 @@ ShareFormDrafts adds draft-only controls after the AI module's Share callback on
 
 ### Translate
 
-`func Translate(key string, field string, locales ...string) Tool` · [Source](../../ai/module.go#L93)
+`func Translate(key string, field string, locales ...string) Tool` · [Source](../../ai/module.go#L152)
 
 Translate enables a draft translation into an explicitly configured language.
 
@@ -43,16 +55,16 @@ Translate enables a draft translation into an explicitly configured language.
 
 ### Config
 
-`type Config struct` · [Source](../../ai/module.go#L118)
+`type Config struct` · [Source](../../ai/module.go#L177)
 
 Config is immutable after registration. Authorize can narrow access for each action, employee and record, including after an external model call. The empty ID checks whether the user may see the tool in the panel.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Sections`](../../ai/module.go#L119) | `map[string]Section` |
-| [`Providers`](../../ai/module.go#L120) | `[]ProviderConfig` |
-| [`Tools`](../../ai/module.go#L121) | `[]Tool` |
-| [`Authorize`](../../ai/module.go#L122) | `func(context.Context, Tool, string) error` |
+| [`Sections`](../../ai/module.go#L178) | `map[string]Section` |
+| [`Providers`](../../ai/module.go#L179) | `[]ProviderConfig` |
+| [`Tools`](../../ai/module.go#L180) | `[]Tool` |
+| [`Authorize`](../../ai/module.go#L181) | `func(context.Context, Tool, string) error` |
 
 ### FormDraft
 
@@ -68,60 +80,60 @@ FormDraft links a saved source to an editable standalone form field. A suggest-t
 
 ### Input
 
-`type Input struct` · [Source](../../ai/module.go#L33)
+`type Input struct` · [Source](../../ai/module.go#L37)
 
 Input is the complete information released to a model. It contains no request, credentials, record ID, history, previous reply or raw tool output.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Task`](../../ai/module.go#L34) | `string` |
-| [`Locale`](../../ai/module.go#L35) | `string` |
-| [`Text`](../../ai/module.go#L36) | `string` |
+| [`Task`](../../ai/module.go#L38) | `string` |
+| [`Locale`](../../ai/module.go#L39) | `string` |
+| [`Text`](../../ai/module.go#L40) | `string` |
 
 ### Model
 
-`type Model func(context.Context, Input) (string, error)` · [Source](../../ai/module.go#L40)
+`type Model func(context.Context, Input) (string, error)` · [Source](../../ai/module.go#L44)
 
 Model generates a plain-text draft. The host binds the model and credentials.
 
 ### ProviderConfig
 
-`type ProviderConfig struct` · [Source](../../ai/module.go#L45)
+`type ProviderConfig struct` · [Source](../../ai/module.go#L49)
 
 ProviderConfig declares a separate positive allowlist for every model.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Allow`](../../ai/module.go#L58) | `Allow(key string, fields ...string) ProviderConfig` Allow permits a specific provider to receive just these fields. |
-| [`When`](../../ai/module.go#L68) | `When(policy func(context.Context, Tool, string) bool) ProviderConfig` When lets the host narrow an allowlist using current administrator settings. It cannot permit additional fields. The policy runs before and after each call. |
+| [`Allow`](../../ai/module.go#L117) | `Allow(key string, fields ...string) ProviderConfig` Allow permits a specific provider to receive just these fields. |
+| [`When`](../../ai/module.go#L127) | `When(policy func(context.Context, Tool, string) bool) ProviderConfig` When lets the host narrow an allowlist using current administrator settings. It cannot permit additional fields. The policy runs before and after each call. |
 
 ### Section
 
-`type Section struct` · [Source](../../ai/module.go#L110)
+`type Section struct` · [Source](../../ai/module.go#L169)
 
 Section reads a host-owned page under its named permission and row policy. The assistant never receives write access to a section.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Permission`](../../ai/module.go#L111) | `string` |
-| [`Source`](../../ai/module.go#L112) | `flint.MCPSection` |
+| [`Permission`](../../ai/module.go#L170) | `string` |
+| [`Source`](../../ai/module.go#L171) | `mcp.Section` |
 
 ### Tool
 
-`type Tool struct` · [Source](../../ai/module.go#L78)
+`type Tool struct` · [Source](../../ai/module.go#L137)
 
 Tool is a host-selected operation, never a tool name supplied by a model.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Resource`](../../ai/module.go#L79) | `string` |
-| [`Field`](../../ai/module.go#L80) | `string` |
-| [`Task`](../../ai/module.go#L81) | `string` |
-| [`Locales`](../../ai/module.go#L82) | `[]string` |
-| [`CanApply`](../../ai/module.go#L83) | `bool` |
-| [`CanBatch`](../../ai/module.go#L84) | `bool` |
+| [`Resource`](../../ai/module.go#L138) | `string` |
+| [`Field`](../../ai/module.go#L139) | `string` |
+| [`Task`](../../ai/module.go#L140) | `string` |
+| [`Locales`](../../ai/module.go#L141) | `[]string` |
+| [`CanApply`](../../ai/module.go#L142) | `bool` |
+| [`CanBatch`](../../ai/module.go#L143) | `bool` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Review`](../../ai/module.go#L99) | `Review() Tool` Review permits an employee to apply a reviewed suggestion to the source field. Translations and tag suggestions are drafts only. |
-| [`ReviewBatch`](../../ai/module.go#L103) | `ReviewBatch() Tool` ReviewBatch also permits one staff review of up to ten explicit record IDs. Each record is authorized individually and all changes commit together. |
+| [`Review`](../../ai/module.go#L158) | `Review() Tool` Review permits an employee to apply a reviewed suggestion to the source field. Translations and tag suggestions are drafts only. |
+| [`ReviewBatch`](../../ai/module.go#L162) | `ReviewBatch() Tool` ReviewBatch also permits one staff review of up to ten explicit record IDs. Each record is authorized individually and all changes commit together. |

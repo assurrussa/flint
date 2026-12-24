@@ -225,6 +225,7 @@ func (b binding) readablePrimitive() bool {
 	f := b.field
 	if !f.Read || f.Upload != nil || f.Kind == resource.RichText ||
 		f.Kind == resource.HTML || f.Kind == resource.JSON ||
+		f.Kind == resource.KeyValue || f.Kind == resource.JSONRepeater || f.Kind == resource.Tags ||
 		f.Component != "" || f.Display != "" || f.ListText != nil ||
 		b.relation || b.projection != nil {
 		return false
@@ -301,12 +302,17 @@ func (s *store[T]) HistoryAccess(ctx context.Context, id string) (HistoryAccess,
 	if err != nil {
 		return result, err
 	}
+	rowFP, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return result, err
+	}
 	h := s.options.History
+	visibleCols, visibleFields, masked, current := h.accessFieldsFor(*row, rowFP)
 	result = HistoryAccess{
-		Scope: scope, Revision: s.historyRevision(*row), Fields: slices.Clone(h.fields),
-		Masked: slices.Clone(h.mask), Current: h.values(*row),
+		Scope: scope, Revision: s.historyRevision(*row), Fields: visibleFields,
+		Masked: masked, Current: current,
 		Groups: make(map[string][]string), GroupFields: make(map[string][]resource.Field),
-		FieldsInfo: historyFieldInfo(h.columns), GroupLabels: make(map[string]resource.Repeater),
+		FieldsInfo: historyFieldInfo(visibleCols), GroupLabels: make(map[string]resource.Repeater),
 		currentRows: make(map[string]map[string]bool),
 	}
 	if err := s.historyGroups(ctx, *row, &result); err != nil {
@@ -314,12 +320,57 @@ func (s *store[T]) HistoryAccess(ctx context.Context, id string) (HistoryAccess,
 	}
 	if h.restore && accesscheck.AllowsMutation(ctx) {
 		if err := s.canRestoreHistory(ctx, row); err == nil {
-			result.Restorable = slices.Clone(h.restorable)
+			result.Restorable = s.restorableHistoryFieldsFor(rowFP)
 		} else if !errors.Is(err, resource.ErrForbidden) && !errors.Is(err, resource.ErrNotFound) {
 			return HistoryAccess{}, err
 		}
 	}
 	return result, nil
+}
+
+func (h *HistoryOptions[T]) accessFieldsFor(
+	row T, fp resolvedFieldPolicy,
+) (cols []binding, fields, masked []string, current map[string]any) {
+	if !fp.restricted {
+		return h.columns, slices.Clone(h.fields), slices.Clone(h.mask), h.values(row)
+	}
+	cols = make([]binding, 0, len(h.columns))
+	fields = make([]string, 0, len(h.fields))
+	masked = slices.Clone(h.mask)
+	v := reflect.ValueOf(row)
+	if len(h.columns) > 0 {
+		current = make(map[string]any, len(h.columns))
+	}
+	for _, b := range h.columns {
+		if !fp.canRead(b.field) {
+			if !slices.Contains(masked, b.field.Key) {
+				masked = append(masked, b.field.Key)
+			}
+			continue
+		}
+		cols = append(cols, b)
+		fields = append(fields, b.field.Key)
+		if slices.Contains(h.mask, b.field.Key) {
+			current[b.field.Key] = "***"
+		} else {
+			current[b.field.Key] = b.historyValue(v)
+		}
+	}
+	return cols, fields, masked, current
+}
+
+func (s *store[T]) restorableHistoryFieldsFor(fp resolvedFieldPolicy) []string {
+	h := s.options.History
+	if !fp.restricted {
+		return slices.Clone(h.restorable)
+	}
+	out := make([]string, 0, len(h.restorable))
+	for _, key := range h.restorable {
+		if f, ok := s.fieldByKey(key); ok && fp.canRead(f) && fp.canUpdate(f) {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 func (s *store[T]) historyGroups(ctx context.Context, row T, result *HistoryAccess) error {
@@ -400,6 +451,17 @@ func (s *store[T]) checkHistoryRestore(ctx context.Context, row T, input resourc
 	}
 	if err := s.options.History.restorePolicy(writeAuthorityContext(ctx), row); err != nil {
 		return err
+	}
+	rowFP, err := s.effectiveFieldPolicy(ctx, &row)
+	if err != nil {
+		return err
+	}
+	if rowFP.restricted {
+		for key := range input.Values {
+			if f, ok := s.fieldByKey(key); !ok || !rowFP.canRead(f) || !rowFP.canUpdate(f) {
+				return resource.ErrForbidden
+			}
+		}
 	}
 	if s.HasExternalHistory() {
 		return s.verifyExternalRestoreVersion(ctx, row, input, restore)

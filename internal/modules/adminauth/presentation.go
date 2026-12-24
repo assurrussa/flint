@@ -32,6 +32,47 @@ type authAppearance struct {
 	FaviconURL            string
 	Locale, Mode, Palette string
 	Style                 template.CSS
+	Locales               locale.Options
+}
+
+func resolvedGuestLocales(opts locale.Options) []locale.Spec {
+	if len(opts.Supported) > 0 {
+		return opts.Supported
+	}
+	return locale.DefaultSupported()
+}
+
+func defaultGuestLocale(opts locale.Options) string {
+	if opts.Default != "" {
+		return opts.Default
+	}
+	supported := resolvedGuestLocales(opts)
+	for _, spec := range supported {
+		if strings.EqualFold(spec.Code, "en") {
+			return spec.Code
+		}
+	}
+	return supported[0].Code
+}
+
+func matchGuestLocale(raw string, opts locale.Options) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", false
+	}
+	supported := resolvedGuestLocales(opts)
+	for _, spec := range supported {
+		if strings.EqualFold(spec.Code, trimmed) {
+			return spec.Code, true
+		}
+	}
+	base := locale.Base(trimmed)
+	for _, spec := range supported {
+		if strings.EqualFold(spec.Code, base) {
+			return spec.Code, true
+		}
+	}
+	return "", false
 }
 
 // Guest preferences are plain, allowlisted presentation values shared by the
@@ -47,19 +88,23 @@ func guestPreference(r *web.Request, name string) string {
 
 // GuestLanguage resolves a public language without loading a protected profile.
 func GuestLanguage(r *web.Request) string {
-	if language := locale.Base(r.URL.Query().Get("lang")); language == "ru" || language == "en" {
+	appearance, _ := r.Context().Value(authAppearanceKey{}).(authAppearance)
+	return guestLanguageFor(r, appearance.Locales)
+}
+
+func guestLanguageFor(r *web.Request, opts locale.Options) string {
+	if language, ok := matchGuestLocale(r.URL.Query().Get("lang"), opts); ok {
 		return language
 	}
-	if language := locale.Base(guestPreference(r, authLanguageCookie)); language == "ru" || language == "en" {
+	if language, ok := matchGuestLocale(guestPreference(r, authLanguageCookie), opts); ok {
 		return language
 	}
-	first, _, _ := strings.Cut(strings.ToLower(r.Header.Get("Accept-Language")), ",")
-	primary, _, _ := strings.Cut(first, "-")
-	primary, _, _ = strings.Cut(primary, ";")
-	if strings.TrimSpace(primary) == "ru" {
-		return "ru"
+	first, _, _ := strings.Cut(r.Header.Get("Accept-Language"), ",")
+	tag, _, _ := strings.Cut(first, ";")
+	if language, ok := matchGuestLocale(tag, opts); ok {
+		return language
 	}
-	return "en"
+	return defaultGuestLocale(opts)
 }
 
 func validGuestMode(value string) bool {
@@ -76,7 +121,7 @@ func guestMode(r *web.Request) string {
 	return "system"
 }
 
-func guestPresentation(r *web.Request, projectAppearance bool) *web.Request {
+func guestPresentation(r *web.Request, projectAppearance bool, locales locale.Options) *web.Request {
 	theme := appearance.DefaultProject()
 	brand := appearance.PublicBrand{Name: "Flint"}
 	if projectAppearance {
@@ -87,10 +132,10 @@ func guestPresentation(r *web.Request, projectAppearance bool) *web.Request {
 			brand = saved
 		}
 	}
-	language, mode := GuestLanguage(r), guestMode(r)
+	language, mode := guestLanguageFor(r, locales), guestMode(r)
 	value := authAppearance{
 		PublicBrand: brand, FaviconURL: "/favicon.ico", Locale: language, Mode: mode,
-		Palette: theme.Palette, Style: appearance.AuthStyle(theme),
+		Palette: theme.Palette, Style: appearance.AuthStyle(theme), Locales: locales,
 	}
 	ctx := adminauth.WithMailPresentation(r.Context(), language, brand.Name)
 	r = r.WithContext(context.WithValue(ctx, authAppearanceKey{}, value))
@@ -98,18 +143,19 @@ func guestPresentation(r *web.Request, projectAppearance bool) *web.Request {
 	return view.Share(r, "flintTranslate", func(text string) string { return Text(language, text) })
 }
 
-func rememberGuestPreferences(r *web.Request, response *web.Response) *web.Response {
+func rememberGuestPreferences(r *web.Request, response *web.Response, locales locale.Options) *web.Response {
 	query := r.URL.Query()
 	for _, preference := range []struct{ cookie, value string }{
 		{authLanguageCookie, query.Get("lang")}, {authThemeCookie, query.Get("theme")},
 	} {
-		valid := validGuestMode(preference.value)
+		value := preference.value
+		valid := validGuestMode(value)
 		if preference.cookie == authLanguageCookie {
-			valid = preference.value == "ru" || preference.value == "en"
+			value, valid = matchGuestLocale(value, locales)
 		}
 		if valid {
 			cookie := (&http.Cookie{ //nolint:gosec // HTTPS uses Secure; local HTTP development uses the same guest preferences.
-				Name: preference.cookie, Value: preference.value, Path: "/", MaxAge: 365 * 24 * 60 * 60,
+				Name: preference.cookie, Value: value, Path: "/", MaxAge: 365 * 24 * 60 * 60,
 				HttpOnly: true, SameSite: http.SameSiteLaxMode,
 				Secure: r.IsSecure() || strings.HasPrefix(config.From(r).App.URL, "https://"),
 			}).String()
@@ -133,7 +179,7 @@ func (h *Handler) PresentAdminAuth(r *web.Request, next web.Next) *web.Response 
 		!h.invitationAuthPage(r.URL.Path) {
 		return next(r)
 	}
-	return rememberGuestPreferences(r, next(guestPresentation(r, h.hasAppearance)))
+	return rememberGuestPreferences(r, next(guestPresentation(r, h.hasAppearance, h.config.Locales)), h.config.Locales)
 }
 
 func (h *Handler) isGuestForm(r *web.Request) bool {
@@ -165,10 +211,10 @@ func GuestAuthView(r *web.Request, tablePrefix, name string, data any) *web.Resp
 		tablePrefix = panelstore.DefaultPrefix
 	}
 	r = r.WithContext(panelstore.WithPrefix(r.Context(), tablePrefix))
-	presented := guestPresentation(r, true)
+	presented := guestPresentation(r, true, locale.Options{})
 	return rememberGuestPreferences(r, web.Handler(func(*web.Request) *web.Response {
 		return web.View(name, data).WithHeader("Cache-Control", "private, no-store")
-	}).Respond(presented))
+	}).Respond(presented), locale.Options{})
 }
 
 func limitBrandUploads(r *web.Request) {

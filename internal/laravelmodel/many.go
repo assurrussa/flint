@@ -28,6 +28,7 @@ type ManyRelation[T, R any] struct {
 	scope          func(context.Context, *model.Builder[R]) *model.Builder[R]
 	label          func(R) string
 	attach, detach func(context.Context, T, R) error
+	pivotFields    []resource.Field
 }
 
 // BelongsToMany starts a form-only selector. The relation owns the join table and keys.
@@ -58,6 +59,12 @@ func (m ManyRelation[T, R]) AllowDetach(fn func(context.Context, T, R) error) Ma
 	return m
 }
 
+// PivotFields declares editable scalar attributes persisted on the belongs_to_many join table.
+func (m ManyRelation[T, R]) PivotFields(pivotFields ...resource.Field) ManyRelation[T, R] {
+	m.pivotFields = clonePivotFields(pivotFields)
+	return m
+}
+
 // Build finalizes a relation for ModelOptions.Relations. Missing grants deny that change.
 func (m ManyRelation[T, R]) Build() Relation[T] {
 	if m.field.Required && m.field.MinItems == 0 {
@@ -72,23 +79,30 @@ type manyBinding[T any] interface {
 	tagPolicy() tags.Policy
 	createdChoice(ctx context.Context, draft Draft[T], id string) (resource.Choice, error)
 	metadata() resource.Field
+	pivotSpecs() []compiledPivotField
 	validationBinding() binding
 	treeLookup() treeLookup
 	current(ctx context.Context, parent T, lock bool) ([]string, error)
-	resolve(ctx context.Context, draft *Draft[T], raw json.RawMessage, term string,
+	currentPivot(ctx context.Context, parent T, ids []string, fp resolvedFieldPolicy) (map[string]map[string]any, error)
+	resolve(ctx context.Context, draft *Draft[T], raw json.RawMessage,
+		pivotRaw map[string]map[string]json.RawMessage, fp resolvedFieldPolicy, term string,
 		preview *resource.FormPreview) (groupWriter[T], error)
 }
 
 type manyField[T, R any] struct {
-	spec   ManyRelation[T, R]
-	index  []int
-	target relatedModel[R]
-	tree   *treeBinding[R]
-	ready  func(T) bool
-	narrow func(context.Context, Draft[T], *model.Builder[R]) *model.Builder[R]
+	spec      ManyRelation[T, R]
+	index     []int
+	parentKey binding
+	join      joinTableSpec
+	pivot     []compiledPivotField
+	target    relatedModel[R]
+	tree      *treeBinding[R]
+	ready     func(T) bool
+	narrow    func(context.Context, Draft[T], *model.Builder[R]) *model.Builder[R]
 }
 
-func (m *manyField[T, R]) metadata() resource.Field { return m.spec.field }
+func (m *manyField[T, R]) metadata() resource.Field         { return m.spec.field }
+func (m *manyField[T, R]) pivotSpecs() []compiledPivotField { return m.pivot }
 
 func (m *manyField[T, R]) validationBinding() binding {
 	return binding{field: m.spec.field, index: m.index}
@@ -116,7 +130,7 @@ func (m ManyRelation[T, R]) validateField() error {
 	return nil
 }
 
-func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
+func (m ManyRelation[T, R]) bind(parentKeyColumn string) (_ manyBinding[T], err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			err = fmt.Errorf("invalid Laravel relationship %q: %v", m.name, v)
@@ -158,57 +172,114 @@ func (m ManyRelation[T, R]) bind() (_ manyBinding[T], err error) {
 			return nil, err
 		}
 	}
-	return &manyField[T, R]{spec: m, index: field.Index, target: target, tree: tree}, nil
+	pivotSpecs, pivotPublic, err := compilePivotFields(m.pivotFields)
+	if err != nil {
+		return nil, fmt.Errorf("relation %q: %w", f.Key, err)
+	}
+	m.field.PivotFields = pivotPublic
+	parentCols, err := mappedColumns(reflect.TypeFor[T]())
+	if err != nil {
+		return nil, err
+	}
+	parentKey, err := primaryKey(reflect.TypeFor[T](), parentCols, parentKeyColumn)
+	if err != nil {
+		return nil, err
+	}
+	joinSpec := resolveJoinTableSpec[T, R](opts)
+	return &manyField[T, R]{
+		spec: m, index: field.Index, parentKey: parentKey, join: joinSpec, pivot: pivotSpecs, target: target, tree: tree,
+	}, nil
 }
 
-func compileSelectors[T any](d *resource.Descriptor, declared []Relation[T], fields []binding, bulk []resource.BulkUpdate,
-) ([]relationBinding[T], []manyBinding[T], error) {
-	var single []Relation[T]
-	var virtual []relationBinding[T]
-	var result []manyBinding[T]
+type selectorBuckets[T any] struct {
+	single  []Relation[T]
+	virtual []relationBinding[T]
+	many    []manyBinding[T]
+	morphs  []morphBinding[T]
+}
+
+func compileSelectors[T any](
+	d *resource.Descriptor,
+	parentKeyColumn string,
+	declared []Relation[T],
+	fields []binding,
+	columns map[string]binding,
+	bulk []resource.BulkUpdate,
+) ([]relationBinding[T], []manyBinding[T], []morphBinding[T], error) {
+	var buckets selectorBuckets[T]
 	names := map[string]bool{}
 	for _, rel := range declared {
-		if rel.many == nil && rel.virtual == nil {
-			if names[rel.name] {
-				return nil, nil, fmt.Errorf("duplicate relationship %q", rel.name)
-			}
-			names[rel.name] = true
-			single = append(single, rel)
-			continue
+		if err := classifySelector(d, parentKeyColumn, rel, columns, names, &buckets); err != nil {
+			return nil, nil, nil, err
 		}
-		if rel.virtual != nil {
-			if names[rel.name] || slices.ContainsFunc(d.Fields, func(f resource.Field) bool { return f.Key == rel.field.Key }) {
-				return nil, nil, fmt.Errorf("duplicate relationship or field %q", rel.field.Key)
+	}
+	relations, err := compileRelations(buckets.single, fields, bulk)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, m := range buckets.morphs {
+		for _, col := range []string{m.typeCol.field.Column, m.idCol.field.Column} {
+			if col == parentKeyColumn {
+				return nil, nil, nil, fmt.Errorf("morph_to %q column %q cannot collide with the primary key", m.field.Key, col)
 			}
-			names[rel.name] = true
-			bound, err := rel.virtual()
-			if err != nil {
-				return nil, nil, err
+			for _, f := range fields {
+				if (f.field.Create || f.field.Update) && f.field.Column == col {
+					return nil, nil, nil, fmt.Errorf("morph_to %q column %q collides with writable field %q", m.field.Key, col, f.field.Key)
+				}
 			}
-			virtual = append(virtual, bound)
-			d.Fields = append(d.Fields, bound.field.field)
-			continue
 		}
-		if !d.Versioned && !d.Snapshot {
-			return nil, nil, errors.New("many-to-many forms require a revision or snapshot")
-		}
-		if names[rel.name] || slices.ContainsFunc(d.Fields, func(f resource.Field) bool { return f.Key == rel.field.Key }) {
-			return nil, nil, fmt.Errorf("duplicate relationship or field %q", rel.field.Key)
+	}
+	relations = append(relations, buckets.virtual...)
+	return relations, buckets.many, buckets.morphs, nil
+}
+
+func classifySelector[T any](
+	d *resource.Descriptor,
+	parentKeyColumn string,
+	rel Relation[T],
+	columns map[string]binding,
+	names map[string]bool,
+	buckets *selectorBuckets[T],
+) error {
+	if rel.many == nil && rel.virtual == nil && rel.morph == nil {
+		if names[rel.name] {
+			return fmt.Errorf("duplicate relationship %q", rel.name)
 		}
 		names[rel.name] = true
-		bound, err := rel.many()
+		buckets.single = append(buckets.single, rel)
+		return nil
+	}
+	if names[rel.name] || slices.ContainsFunc(d.Fields, func(f resource.Field) bool { return f.Key == rel.field.Key }) {
+		return fmt.Errorf("duplicate relationship or field %q", rel.field.Key)
+	}
+	names[rel.name] = true
+	switch {
+	case rel.morph != nil:
+		bound, err := rel.morph(columns)
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
-		result = append(result, bound)
+		buckets.morphs = append(buckets.morphs, bound)
+		d.Fields = append(d.Fields, bound.field)
+	case rel.virtual != nil:
+		bound, err := rel.virtual()
+		if err != nil {
+			return err
+		}
+		buckets.virtual = append(buckets.virtual, bound)
+		d.Fields = append(d.Fields, bound.field.field)
+	default:
+		if !d.Versioned && !d.Snapshot {
+			return errors.New("many-to-many forms require a revision or snapshot")
+		}
+		bound, err := rel.many(parentKeyColumn)
+		if err != nil {
+			return err
+		}
+		buckets.many = append(buckets.many, bound)
 		d.Fields = append(d.Fields, bound.metadata())
 	}
-	relations, err := compileRelations(single, fields, bulk)
-	if err != nil {
-		return nil, nil, err
-	}
-	relations = append(relations, virtual...)
-	return relations, result, nil
+	return nil
 }
 
 func (s *store[T]) manyByKey(key string) manyBinding[T] {
@@ -256,9 +327,23 @@ func manySearchTerm(f resource.Field, search *resource.FormSearch) (string, erro
 	return strings.TrimSpace(search.Term), nil
 }
 
-func (s *store[T]) resolveMany(ctx context.Context, draft *Draft[T], input resource.Mutation,
-	search *resource.FormSearch, preview *resource.FormPreview, writes []groupWriter[T],
+func (s *store[T]) validatePivotRelationKeys(pivotValues map[string]map[string]map[string]json.RawMessage) error {
+	for pivotRelKey := range pivotValues {
+		if s.manyByKey(pivotRelKey) == nil {
+			return codedValidation(map[string]fieldProblem{
+				formErrorKey: {code: unknownFieldCode, message: unknownFieldMessage},
+			})
+		}
+	}
+	return nil
+}
+
+func (s *store[T]) resolveManyFor(ctx context.Context, draft *Draft[T], input resource.Mutation,
+	search *resource.FormSearch, preview *resource.FormPreview, writes []groupWriter[T], fp resolvedFieldPolicy,
 ) ([]groupWriter[T], error) {
+	if err := s.validatePivotRelationKeys(input.PivotValues); err != nil {
+		return nil, err
+	}
 	op := resource.Create
 	if draft.Original != nil {
 		op = resource.Update
@@ -266,11 +351,12 @@ func (s *store[T]) resolveMany(ctx context.Context, draft *Draft[T], input resou
 	for _, m := range s.many {
 		f := m.metadata()
 		raw, supplied := input.Values[f.Key]
+		pivotRaw := input.PivotValues[f.Key]
 		if supplied && raw == nil {
 			return nil, codedValidation(map[string]fieldProblem{f.Key: invalidChoice()})
 		}
-		if !(binding{field: f}).writable(op) {
-			if raw != nil || search != nil && search.Field == f.Key {
+		if !fp.canWrite(f, op) {
+			if raw != nil || len(pivotRaw) > 0 || search != nil && search.Field == f.Key {
 				return nil, resource.ErrForbidden
 			}
 			if !draft.Saving || op != resource.Update {
@@ -292,7 +378,7 @@ func (s *store[T]) resolveMany(ctx context.Context, draft *Draft[T], input resou
 		if err != nil {
 			return nil, err
 		}
-		write, err := m.resolve(ctx, draft, raw, term, preview)
+		write, err := m.resolve(ctx, draft, raw, pivotRaw, fp, term, preview)
 		if err != nil {
 			return nil, err
 		}

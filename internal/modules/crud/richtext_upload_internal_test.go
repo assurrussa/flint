@@ -101,7 +101,11 @@ func TestAutomaticProcessingProjectsVideoOnlyFieldWithoutMultipartChoices(t *tes
 	}
 	source := attachmentProjectionResource{fields: []resource.Field{{Key: "file", Upload: upload}}}
 	handler := resourceHandler{resource: source}
-	projected := handler.formDescriptor().Fields[0].Upload
+	desc, err := handler.formDescriptorFor(t.Context(), "", resource.Create)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected := desc.Fields[0].Upload
 	if projected.MediaTypes == nil || len(projected.MediaTypes) != 0 {
 		t.Fatalf("unexpected multipart choices: %#v", projected.MediaTypes)
 	}

@@ -10,9 +10,10 @@ from pathlib import Path
 
 
 def vite_update(ui, source):
-    """Return the selected scaffold's Vite pin only if the disposable host needs it."""
+    """Use the same Vite pin as a fresh installation of this release."""
     scaffold = source / "ui/scaffold" / ui.name / "package.json"
-    version = json.loads(scaffold.read_text())["devDependencies"]["vite"]
+    pins = scaffold if scaffold.with_name("package-lock.json").is_file() else source / "ui/package.json"
+    version = json.loads(pins.read_text())["devDependencies"]["vite"]
     current = json.loads((ui / "package.json").read_text())["devDependencies"]["vite"]
     return version if current != version else None
 
@@ -20,13 +21,16 @@ def vite_update(ui, source):
 def archive(ui, source, stage):
     client = ui.name
     try:
-        sdk = (ui / "flint-sdk.tgz").read_bytes()
         selected = (source / "ui/sdk" / f"flint-{client}.tgz").read_bytes()
+        copied = ui / "flint-sdk.tgz"
+        if copied.is_file():
+            sdk = copied.read_bytes()
+            if sdk != selected:
+                raise SystemExit(f"{client} {stage}: SDK archive differs from selected Go release")
+            return sdk
     except OSError as exc:
         raise SystemExit(f"{client} {stage}: cannot read SDK archive: {exc}") from exc
-    if sdk != selected:
-        raise SystemExit(f"{client} {stage}: SDK archive differs from selected Go release")
-    return sdk
+    return selected
 
 
 def check_integrity(ui, sdk, stage):

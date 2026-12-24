@@ -7,10 +7,12 @@ def fixture_environment(*extra):
         "PATH", "HOME", "USER", "LANG", "TZ", "TMPDIR", "TMP", "TEMP", "XDG_CACHE_HOME",
         "XDG_CONFIG_HOME", "PYTHONPYCACHEPREFIX", "SYSTEMROOT", "SDKROOT", "DEVELOPER_DIR",
         "CC", "CXX", "GOARCH", "GOOS", "GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE",
+        "GOLANGCI_LINT_CACHE",
         "GOTMPDIR", "GOMAXPROCS", "GOMEMLIMIT", "GOENV", "GOFLAGS", "GOTOOLCHAIN",
         "GOPROXY", "GONOPROXY", "GOPRIVATE", "GOSUMDB", "GONOSUMDB", "GOAUTH",
         "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
         "SSL_CERT_DIR", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "SSH_AUTH_SOCK", "CI",
+        "FLINT_SDK_VERSION", "FLINT_CANDIDATE_RC",
         *extra,
     }
     env = {k: v for k, v in os.environ.items()

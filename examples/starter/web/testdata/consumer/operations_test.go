@@ -19,7 +19,8 @@ import (
 )
 
 func TestConsumerProjectAppearance(t *testing.T) {
-	panel := flint.New(flint.Config{Authorize: allowPanel},
+	t.Parallel()
+	panel := flint.New(flint.Config{ClientFS: consumerClientFS(flint.React), Authorize: allowPanel},
 		flint.ProjectAppearance(func(_ context.Context, principal flint.Principal) error {
 			if principal.Subject != "owner" {
 				return resource.ErrForbidden
@@ -28,42 +29,42 @@ func TestConsumerProjectAppearance(t *testing.T) {
 			return nil
 		}),
 	)
-	_, err := panel.ReadProjectAppearance(t.Context())
+	_, err := panel.Appearance().Read(t.Context())
 	requireError(t, err, flint.ErrPanelNotRegistered)
 
 	client := openConsumer(t, panel, nil)
 	ctx := client.Context()
-	_, err = panel.ReadProjectAppearance(ctx)
+	_, err = panel.Appearance().Read(ctx)
 	requireError(t, err, flint.ErrUnauthenticated)
-	_, err = panel.ReadProjectAppearance(asAccount(ctx, "blocked"))
+	_, err = panel.Appearance().Read(asAccount(ctx, "blocked"))
 	requireError(t, err, resource.ErrForbidden)
 
 	editor := asAccount(ctx, "editor")
-	state, err := panel.ReadProjectAppearance(editor)
+	state, err := panel.Appearance().Read(editor)
 	if err != nil {
 		t.Fatal(err)
 	}
 	state.Palette = "graphite"
-	_, err = panel.SaveProjectAppearance(editor, state)
+	_, err = panel.Appearance().Save(editor, state)
 	requireError(t, err, resource.ErrForbidden)
 
 	owner := asAccount(ctx, "owner")
-	saved, err := panel.SaveProjectAppearance(owner, state)
+	saved, err := panel.Appearance().Save(owner, state)
 	if err != nil || !saved.Changed || saved.Project.Palette != state.Palette || saved.Project.Revision == state.Revision {
 		t.Fatalf("save = %#v, %v", saved, err)
 	}
 
-	_, err = panel.SaveProjectAppearance(owner, state)
+	_, err = panel.Appearance().Save(owner, state)
 	var conflict *appearance.ConflictError
 	if !errors.As(err, &conflict) || conflict.Current.Revision != saved.Project.Revision {
 		t.Fatalf("save with stale revision = %v", err)
 	}
-	unchanged, err := panel.SaveProjectAppearance(owner, saved.Project)
+	unchanged, err := panel.Appearance().Save(owner, saved.Project)
 	if err != nil || unchanged.Changed || unchanged.Project.Revision != saved.Project.Revision {
 		t.Fatalf("unchanged save = %#v, %v", unchanged, err)
 	}
 
-	current, err := panel.ReadProjectAppearance(owner)
+	current, err := panel.Appearance().Read(owner)
 	if err != nil || current.Palette != saved.Project.Palette || current.Revision != saved.Project.Revision {
 		t.Fatalf("persisted appearance = %#v, %v", current, err)
 	}

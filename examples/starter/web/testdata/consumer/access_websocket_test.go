@@ -89,18 +89,18 @@ func newWebsocketAccessFixture(t *testing.T, maxAge time.Duration) *websocketAcc
 			{Principal: principal, RoleID: "beta"},
 		},
 	}}
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+	panel := flint.New(flint.Config{ClientFS: consumerClientFS(flint.React)}, flint.Access(flint.AccessConfig{
 		Headless: true, Source: source, Permissions: []string{consumerAlpha, consumerBeta},
 		RefreshInterval: time.Hour, MaxAge: maxAge,
 	}))
 	client := openConsumer(t, panel, nil)
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	ready, cancel := context.WithTimeout(client.Context(), 3*time.Second)
 	defer cancel()
-	if err := panel.WaitAccessReady(ready); err != nil {
+	if err := panel.Access().WaitReady(ready); err != nil {
 		t.Fatal(err)
 	}
 
@@ -159,7 +159,7 @@ func (f *websocketAccessFixture) serveWebsocket(w http.ResponseWriter, r *http.R
 	}()
 
 	ctx := flint.WithPrincipal(baseCtx, f.principal)
-	updates := f.panel.WatchAccess(baseCtx)
+	updates := f.panel.Access().Watch(baseCtx)
 	subscribed := make(map[string]bool)
 	for {
 		select {
@@ -170,7 +170,7 @@ func (f *websocketAccessFixture) serveWebsocket(w http.ResponseWriter, r *http.R
 			if command.Action != "subscribe" {
 				return
 			}
-			if err := f.panel.CheckAccess(ctx, command.Topic); err != nil {
+			if err := f.panel.Access().Check(ctx, command.Topic); err != nil {
 				_ = conn.WriteJSON(websocketAccessFrame{Type: "denied", Topic: command.Topic})
 				continue
 			}
@@ -182,7 +182,7 @@ func (f *websocketAccessFixture) serveWebsocket(w http.ResponseWriter, r *http.R
 			if !ok {
 				return
 			}
-			member, err := f.panel.AccessMembership(f.principal)
+			member, err := f.panel.Access().Membership(f.principal)
 			if err != nil {
 				continue
 			}
@@ -193,7 +193,7 @@ func (f *websocketAccessFixture) serveWebsocket(w http.ResponseWriter, r *http.R
 				return
 			}
 			for topic := range subscribed {
-				if errors.Is(f.panel.CheckAccess(ctx, topic), resource.ErrForbidden) {
+				if errors.Is(f.panel.Access().Check(ctx, topic), resource.ErrForbidden) {
 					delete(subscribed, topic)
 					if err := conn.WriteJSON(websocketAccessFrame{Type: "ended", Topic: topic}); err != nil {
 						return
@@ -201,8 +201,8 @@ func (f *websocketAccessFixture) serveWebsocket(w http.ResponseWriter, r *http.R
 				}
 			}
 		case event := <-f.events:
-			member, err := f.panel.AccessMembership(f.principal)
-			if err == nil && member && subscribed[event.Topic] && f.panel.CheckAccess(ctx, event.Topic) == nil {
+			member, err := f.panel.Access().Membership(f.principal)
+			if err == nil && member && subscribed[event.Topic] && f.panel.Access().Check(ctx, event.Topic) == nil {
 				if err := conn.WriteJSON(websocketAccessFrame{Type: "event", Topic: event.Topic, ID: event.ID}); err != nil {
 					return
 				}
@@ -256,10 +256,10 @@ func (f *websocketAccessFixture) publishAndRead(t *testing.T, topic, id string, 
 func (f *websocketAccessFixture) publishSnapshot(t *testing.T, snapshot flint.AccessSnapshot) {
 	t.Helper()
 	f.source.replace(snapshot)
-	if err := f.panel.NotifyAccessChange(t.Context(), snapshot.Generation); err != nil {
+	if err := f.panel.Access().NotifyChange(t.Context(), snapshot.Generation); err != nil {
 		t.Fatal(err)
 	}
-	f.waitFor(t, func() bool { return f.panel.AccessStatus().Generation == snapshot.Generation })
+	f.waitFor(t, func() bool { return f.panel.Access().Status().Generation == snapshot.Generation })
 }
 
 func (f *websocketAccessFixture) waitFor(t *testing.T, condition func() bool) {
@@ -278,6 +278,7 @@ func (f *websocketAccessFixture) waitFor(t *testing.T, condition func() bool) {
 }
 
 func TestConsumerWebSocketMembershipRevocation(t *testing.T) {
+	t.Parallel()
 	f := newWebsocketAccessFixture(t, 0)
 	f.subscribe(t, consumerAlpha)
 	f.publishAndRead(t, consumerAlpha, "before-revoke", true)
@@ -292,6 +293,7 @@ func TestConsumerWebSocketMembershipRevocation(t *testing.T) {
 }
 
 func TestConsumerWebSocketPermissionRevocation(t *testing.T) {
+	t.Parallel()
 	f := newWebsocketAccessFixture(t, 0)
 	f.subscribe(t, consumerAlpha)
 	f.subscribe(t, consumerBeta)
@@ -314,15 +316,26 @@ func TestConsumerWebSocketPermissionRevocation(t *testing.T) {
 }
 
 func TestConsumerWebSocketUnavailableSnapshot(t *testing.T) {
-	f := newWebsocketAccessFixture(t, 3*time.Second)
+	t.Parallel()
+	const maxAge = 3 * time.Second
+	f := newWebsocketAccessFixture(t, maxAge)
 	f.subscribe(t, consumerAlpha)
 	f.publishAndRead(t, consumerAlpha, "before-outage", true)
 	f.source.setFailed(true)
-	if err := f.panel.NotifyAccessChange(t.Context(), 0); err != nil {
+	if err := f.panel.Access().NotifyChange(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
-	f.waitFor(t, func() bool { return f.panel.AccessStatus().LastError != "" })
-	f.waitFor(t, func() bool { return !f.panel.AccessReady() })
+	f.waitFor(t, func() bool { return f.panel.Access().Status().LastError != "" })
+	// A failed refresh leaves the last snapshot usable until its observation
+	// expires. Polling for that boundary races the three-second poll deadline.
+	observed := f.panel.Access().Status().ObservedAt
+	if observed.IsZero() || observed.After(time.Now()) {
+		t.Fatalf("invalid access snapshot observation time: %v", observed)
+	}
+	time.Sleep(time.Until(observed.Add(maxAge)))
+	if f.panel.Access().Ready() {
+		t.Fatal("expired access snapshot still reports ready")
+	}
 	f.publishAndRead(t, consumerAlpha, "during-outage", false)
 	f.publishSnapshot(t, flint.AccessSnapshot{
 		Generation: 2,
@@ -336,6 +349,6 @@ func TestConsumerWebSocketUnavailableSnapshot(t *testing.T) {
 			{Principal: f.principal, RoleID: "beta"},
 		},
 	})
-	f.waitFor(t, f.panel.AccessReady)
+	f.waitFor(t, f.panel.Access().Ready)
 	f.publishAndRead(t, consumerAlpha, "after-recovery", true)
 }

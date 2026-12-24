@@ -87,7 +87,9 @@ type Cache struct {
 	pending         uint64
 	announced       atomic.Uint64
 	force           bool
+	immediate       bool
 	wake            chan struct{}
+	immediateWake   chan struct{}
 
 	watchMu  sync.Mutex
 	watchers map[chan struct{}]func() bool
@@ -107,7 +109,8 @@ func Start(ctx context.Context, source rbac.Source, opts Options) (*Cache, error
 	cache := &Cache{
 		options: opts, cancel: cancel, stopping: ctx.Done(), done: make(chan struct{}),
 		awaitingInitial: opts.Bus != nil,
-		firstAck:        make(chan struct{}, 1), wake: make(chan struct{}, 1), watchers: make(map[chan struct{}]func() bool),
+		firstAck:        make(chan struct{}, 1), wake: make(chan struct{}, 1),
+		immediateWake: make(chan struct{}, 1), watchers: make(map[chan struct{}]func() bool),
 	}
 	// The library starts its first load immediately. Gate that load until the
 	// Redis subscription is acknowledged or the startup wait has elapsed.
@@ -255,9 +258,9 @@ func (c *Cache) subscribed() {
 
 func (c *Cache) refreshNotified(ctx context.Context) {
 	c.requestsMu.Lock()
-	force := c.force
+	skipWait := c.force || c.immediate
 	c.requestsMu.Unlock()
-	if !force {
+	if !skipWait {
 		// Coalesce changes for a bounded period starting with the first signal.
 		// Randomization avoids refreshes from all subscribed instances at once.
 		wait := minRefreshDelay + rand.N(maxRefreshDelay-minRefreshDelay) // #nosec G404 -- Refresh jitter only changes scheduling.
@@ -266,6 +269,7 @@ func (c *Cache) refreshNotified(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-c.immediateWake:
 		case <-timer.C:
 		}
 	}
@@ -283,8 +287,12 @@ func (c *Cache) takeRequests() (uint64, bool) {
 	case <-c.wake:
 	default:
 	}
+	select {
+	case <-c.immediateWake:
+	default:
+	}
 	value, force := c.pending, c.force
-	c.pending, c.force = 0, false
+	c.pending, c.force, c.immediate = 0, false, false
 
 	return value, force
 }
@@ -457,6 +465,10 @@ func (c *Cache) Superseded(generation uint64) bool {
 
 // Notify schedules a local refresh if generation is newer. Zero forces a refresh.
 func (c *Cache) Notify(generation uint64) {
+	c.notify(generation, false)
+}
+
+func (c *Cache) notify(generation uint64, immediate bool) {
 	if prior, ok := c.values.Get(snapshotKey); ok && generation != 0 && generation <= prior.index.Generation() {
 		return
 	}
@@ -467,7 +479,56 @@ func (c *Cache) Notify(generation uint64) {
 	// during the load itself and if a refresh fails.
 	c.announced.Store(max(c.announced.Load(), generation))
 	c.force = c.force || generation == 0
+	c.immediate = c.immediate || immediate
 	signal(c.wake)
+	if immediate {
+		signal(c.immediateWake)
+	}
+}
+
+// WaitGeneration triggers an immediate local refresh when needed and waits
+// until the cache publishes at least generation, ctx ends, or the cache stops.
+func (c *Cache) WaitGeneration(ctx context.Context, generation uint64) error {
+	if generation == 0 {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if c.hasGeneration(generation) {
+		return nil
+	}
+
+	watchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	updates := c.Watch(watchCtx)
+	c.notify(generation, true)
+	if c.hasGeneration(generation) {
+		return nil
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-c.stopping:
+			return rbac.ErrUnavailable
+		case _, open := <-updates:
+			if !open {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				return rbac.ErrUnavailable
+			}
+			if c.hasGeneration(generation) {
+				return nil
+			}
+		}
+	}
+}
+
+func (c *Cache) hasGeneration(generation uint64) bool {
+	entry, found := c.values.Get(snapshotKey)
+	return found && entry.index.Generation() >= generation
 }
 
 // PublishChange schedules local refresh and sends the invalidation to other

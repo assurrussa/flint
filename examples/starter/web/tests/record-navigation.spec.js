@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './support.js';
+import { fulfillModified, signIn } from './support.js';
 
 test('styles dashboard actions and separates the wrapped return link', async ({ page }, info) => {
   await page.setViewportSize({ width: 1050, height: 900 });
@@ -25,7 +25,7 @@ test('styles dashboard actions and separates the wrapped return link', async ({ 
       await expect(control.locator('svg')).toHaveCount(1);
       expect(await control.locator('svg').evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(32);
     }
-    await expect(arrange).not.toHaveClass(/flint-button-secondary/);
+    await expect(arrange).toHaveClass(/flint-button-secondary/);
     await expect(appearance).toHaveClass(/flint-button-secondary/);
     await page.screenshot({ path: info.outputPath('dashboard.png'), fullPage: true, animations: 'disabled' });
     await arrange.focus();
@@ -194,7 +194,7 @@ async function visitWidgetVariant(page, configure) {
     const response = await route.fetch();
     const data = await response.json();
     configure(data.props);
-    await route.fulfill({ response, json: data });
+    await fulfillModified(route, response, { json: data });
   }, { times: 1 });
   await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }).click();
   await expect(page.locator('.flint-widget-editor')).toBeVisible();

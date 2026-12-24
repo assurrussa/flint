@@ -1,11 +1,27 @@
-import type { FormEvent, ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 
-import { toggleChecked, type ListFilter } from '../shared/list.ts'
+import { parseMultiFilter, toggleChecked, trashMode, type ListFilter } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { preventRepeatedEnter } from '../shared/navigation.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
+import { ChoicePicker } from './ChoicePicker.tsx'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
+
+function MultiFilterControl({ id, name, label, tip, choices, initial }: {
+  id: string; name: string; label: string; tip?: string
+  choices: NonNullable<ListFilter['choices']>; initial: string
+}) {
+  const [selected, setSelected] = useState<string[]>(() => parseMultiFilter(initial))
+  return (
+    <div className="flint-field" data-flint-tooltip={tip}>
+      <label htmlFor={id}>{label}</label>
+      <ChoicePicker id={id} label={label} multiple listOnly choices={choices} value={selected}
+        onChange={next => setSelected(Array.isArray(next) ? next : [])} />
+      <input type="hidden" name={name} value={selected.join(',')} />
+    </div>
+  )
+}
 
 function FilterControl({ filter, value }: { filter: ListFilter, value: string }) {
   const { language, t } = useLocale()
@@ -37,12 +53,16 @@ function FilterControl({ filter, value }: { filter: ListFilter, value: string })
       </div>
     )
   }
+  if (filter.kind === 'multiselect' && filter.choices) {
+    return <MultiFilterControl id={id} name={name} label={label} tip={tip} choices={filter.choices} initial={value} />
+  }
+  const selectedValue = filter.key === 'deleted' && filter.kind === 'select' ? trashMode(value) : value
   return (
     <div className="flint-field" data-flint-tooltip={tip}>
       <label htmlFor={id}>{label}</label>
       {filter.choices ? (
-          <select id={id} name={name} defaultValue={value}>
-            <option value="">{t('Any')}</option>
+          <select id={id} name={name} defaultValue={selectedValue}>
+            <option value="">{t(filter.key === 'deleted' ? 'Active' : 'Any')}</option>
             {filter.choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
           </select>
         ) : <input id={id} name={name} type={filter.kind === 'date' ? 'date' : 'text'} defaultValue={value}

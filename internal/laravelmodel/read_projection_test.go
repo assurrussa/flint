@@ -20,6 +20,7 @@ import (
 )
 
 func TestReadProjectionRejectsUnsupportedFieldsAndQueries(t *testing.T) {
+	t.Parallel()
 	def, opts := exportDefinition()
 	def.Fields = append(def.Fields, fields.Integer("counter", "Revision", fields.Column("revision")))
 	s, err := laravelmodel.Compile(def, opts)
@@ -99,6 +100,7 @@ func checkReadQueryLimits(t *testing.T, source laravelmodel.Compiled) {
 }
 
 func TestReadProjectionDoesNotExposeStorageOrCustomValues(t *testing.T) {
+	t.Parallel()
 	source, err := initialProductForm(
 		fields.File("name", "Photo", resource.Upload{MaxBytes: 1024, MediaTypes: []string{"image/jpeg"}}),
 		fields.Text("alias", "Private key", fields.Column("name")),
@@ -120,6 +122,7 @@ func TestReadProjectionDoesNotExposeStorageOrCustomValues(t *testing.T) {
 }
 
 func TestReadProjectionRejectsHiddenFilterAlias(t *testing.T) {
+	t.Parallel()
 	source, err := initialProductForm(
 		fields.Boolean("active", "Active", fields.HideOnIndex(), fields.ToggleFilter("size", "Active", nil)),
 		fields.Text("size", "Size"),
@@ -136,6 +139,7 @@ func TestReadProjectionRejectsHiddenFilterAlias(t *testing.T) {
 }
 
 func TestReadProjectionRejectsDraftChoiceKeys(t *testing.T) {
+	t.Parallel()
 	s, err := laravelmodel.Compile(quoteDefinition())
 	if err != nil {
 		t.Fatal(err)
@@ -198,6 +202,7 @@ func readChoicePlan(t *testing.T, filter crud.Filter[detailItem]) (context.Conte
 }
 
 func TestReadProjectionTypedFilterOnSelect(t *testing.T) {
+	t.Parallel()
 	filterByStatus := crud.Toggle("status", "Active", func(q *model.Builder[detailItem], on bool) *model.Builder[detailItem] {
 		if on {
 			return q.WhereEq("status", "on")
@@ -222,6 +227,7 @@ func TestReadProjectionTypedFilterOnSelect(t *testing.T) {
 }
 
 func TestReadProjectionKeepsDisplayLabelsSeparateFromFilterValues(t *testing.T) {
+	t.Parallel()
 	filter := crud.Scope("status", "Status", func(q *model.Builder[detailItem], value string) *model.Builder[detailItem] {
 		return q.WhereEq("status", value)
 	})
@@ -249,6 +255,7 @@ func TestReadProjectionKeepsDisplayLabelsSeparateFromFilterValues(t *testing.T) 
 }
 
 func TestReadProjectionHidesRetiredChoiceKeys(t *testing.T) {
+	t.Parallel()
 	ctx := readChoiceContext(t,
 		detailItem{ID: "A", Status: "old-code", Alias: new("old-code")},
 		detailItem{ID: "B", Alias: new("")},
@@ -300,6 +307,7 @@ func TestReadProjectionHidesRetiredChoiceKeys(t *testing.T) {
 }
 
 func TestReadProjectionSkipsPanelRelationsAndKeepsScopePreloads(t *testing.T) {
+	t.Parallel()
 	ctx := relationDB(t).Context(t.Context())
 	category := relatedCategory{Name: "Visible", Available: true}
 	if err := model.Create(ctx, &category); err != nil {

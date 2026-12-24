@@ -102,6 +102,20 @@ dialog .flint-notifications { inset-block-end: calc(5rem + env(safe-area-inset-b
 .flint-notification .flint-feedback-close:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 .flint-notification-content { grid-column: 2 / -1; font-size: .93rem; }
 .flint-notification-content p { margin: 0; }
+.flint-notification-actions { margin-block-start: .45rem; display: flex; flex-wrap: wrap; gap: .35rem; }
+.flint-notification-action {
+  appearance: none;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: var(--flint-control-radius, 6px);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 600;
+  padding: .25rem .65rem;
+}
+.flint-notification-action:hover { background: color-mix(in srgb, currentColor 20%, transparent); }
 .flint-notification-content .flint-notification-id {
   margin-block-start: .35rem;
   font: 500 .857rem/1.45 var(--flint-mono-font);

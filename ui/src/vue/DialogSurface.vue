@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
+import { feedbackWithin } from '../shared/feedback.ts'
 import { restoreFocus, type FocusTarget } from '../shared/writeState.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
@@ -24,6 +25,7 @@ const { t } = useLocale()
 const dialog = ref<HTMLDialogElement>()
 const titleId = useId()
 let trigger: HTMLElement | null = null
+let releaseFeedback: (() => void) | undefined
 
 function sync(isOpen: boolean) {
   const el = dialog.value
@@ -33,7 +35,11 @@ function sync(isOpen: boolean) {
       trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
       el.showModal()
     }
+    releaseFeedback?.()
+    releaseFeedback = feedbackWithin(el)
   } else if (el.open) {
+    releaseFeedback?.()
+    releaseFeedback = undefined
     el.close()
     restoreFocus(trigger, props.focusFallback)
     trigger = null
@@ -43,6 +49,8 @@ function sync(isOpen: boolean) {
 onMounted(() => sync(props.open))
 watch(() => props.open, sync)
 onBeforeUnmount(() => {
+  releaseFeedback?.()
+  releaseFeedback = undefined
   if (dialog.value?.open) {
     dialog.value.close()
     restoreFocus(trigger, props.focusFallback)

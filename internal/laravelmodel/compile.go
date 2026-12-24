@@ -48,10 +48,20 @@ type Options[T any] struct {
 	// no record. Return resource.ErrForbidden for an ordinary denial.
 	Authorize func(context.Context, resource.Operation, *T) error
 	// AuthorizeEdit further restricts ordinary editing and legacy updates.
-	// RecordActions still require Update and their own action policy.
+	// Actions still require Update and their own action policy.
 	AuthorizeEdit func(context.Context, T) error
-	// RecordActions are typed, explicitly authorized transitions on a saved record.
-	RecordActions []RecordAction[T]
+	// AuthorizeFields narrows static field visibility and editability once per
+	// request across lists, filters, sorting, search, forms, exports, imports,
+	// batch edits and MCP. Returning an error fails closed. The zero FieldPolicy
+	// denies every field; start from resource.NoFields() or resource.AllFields().
+	AuthorizeFields func(context.Context) (resource.FieldPolicy, error)
+	// AuthorizeRecordFields further narrows field visibility and editability for
+	// one specific record across details, edit forms, updates, independent
+	// sections, batch edits, exports, history and MCP. The effective permission
+	// is the intersection of static field flags, AuthorizeFields and this policy.
+	AuthorizeRecordFields func(context.Context, T) (resource.FieldPolicy, error)
+	// Actions are typed, explicitly authorized transitions on a saved record.
+	Actions []RecordAction[T]
 	// History declares the subset of the record that may enter the application journal.
 	History *HistoryOptions[T]
 	// Export declares the readable scalar columns and allowed formats for full-list downloads.
@@ -144,9 +154,11 @@ type store[T any] struct {
 	inlineVideos       map[string]resource.Upload
 	pagination         datagrid.Pagination
 	descriptor         resource.Descriptor
+	knownFields        map[string]bool
 	fields             []binding
 	relations          []relationBinding[T]
 	many               []manyBinding[T]
+	morphs             []morphBinding[T]
 	managers           []boundManager[T]
 	listTooltips       []listFormatter[T]
 	listText           []listFormatter[T]
@@ -159,7 +171,6 @@ type store[T any] struct {
 	bulkUpdates        []resource.BulkUpdate
 	batchEdit          []binding
 	galleries          map[string]*boundGallery
-	actions            []resource.Action[T]
 	recordActions      []boundAction[T]
 	lastWriteWins      bool
 	deletedAt          binding
@@ -234,9 +245,13 @@ func buildResourceDescriptor[T any](
 	galleries map[string]*boundGallery, galleryPositions []int, filters []filterBinding[T],
 ) resource.Descriptor {
 	descriptor := resource.Descriptor{
-		Snapshot:    def.Concurrency.Snapshot,
-		BulkRestore: def.BulkRestore, BulkTrash: def.BulkTrash, CompactActions: def.CompactActions,
-		Key: def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: versioned, SoftDelete: def.SoftDelete,
+		Snapshot:        def.Concurrency.Snapshot,
+		BulkRestore:     def.BulkRestore,
+		BulkTrash:       def.BulkTrash,
+		ForceDelete:     def.ForceDelete,
+		BulkForceDelete: def.BulkForceDelete,
+		CompactActions:  def.CompactActions,
+		Key:             def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: versioned, SoftDelete: def.SoftDelete,
 		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)+len(galleryPositions)),
 		Filters: make([]resource.Filter, 0, len(filters)), Navigation: def.Navigation,
 	}
@@ -257,7 +272,14 @@ func buildResourceDescriptor[T any](
 	}
 	if def.SoftDelete {
 		descriptor.Filters = append(descriptor.Filters, resource.Filter{
-			Key: trashKey, Kind: resource.Toggle, Label: "Deleted only", Labels: map[string]string{"ru": "Только удалённые"},
+			Key:    trashKey,
+			Kind:   resource.Select,
+			Label:  "Deleted",
+			Labels: map[string]string{"ru": "Удалённые"},
+			Choices: []resource.Choice{
+				{Value: string(resource.TrashedWith), Label: "With deleted"},
+				{Value: string(resource.TrashedOnly), Label: "Deleted only"},
+			},
 		})
 	}
 	return descriptor
@@ -317,11 +339,10 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err := validateCursorSortFields(paging, fields); err != nil {
 		return nil, err
 	}
-	bulkUpdates, err := compileBulkUpdates(def.BulkUpdates, fields, revision.typ != nil, options.Update != nil)
-	if err != nil {
+	if err := validateFieldSummaries(fields); err != nil {
 		return nil, err
 	}
-	actions, err := compileActions(def.Actions, revision.typ != nil, options.Update != nil)
+	bulkUpdates, err := compileBulkUpdates(def.BulkUpdates, fields, revision.typ != nil, options.Update != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -339,8 +360,11 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	}
 	descriptor := buildResourceDescriptor(def, revision.typ != nil, fields, galleries, galleryPositions, filters)
 
-	relations, many, err := compileSelectors(&descriptor, options.Relations, fields, bulkUpdates)
+	relations, many, morphs, err := compileSelectors(&descriptor, key.field.Column, options.Relations, fields, columns, bulkUpdates)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkMorphRevisionCollisions(morphs, revision.field.Column); err != nil {
 		return nil, err
 	}
 	if err := compileFormPresentation(&descriptor, def.Presentation, def.OverflowActions, options.Repeaters); err != nil {
@@ -361,12 +385,20 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		return nil, err
 	}
 
+	knownFields := make(map[string]bool, len(descriptor.Fields))
+	for _, field := range descriptor.Fields {
+		knownFields[field.Key] = true
+		for _, pf := range field.PivotFields {
+			knownFields[field.Key+"."+pf.Key] = true
+		}
+	}
+
 	return &store[T]{
 		slugs:         slugs,
-		initialValues: initial, many: many, galleries: galleries,
-		pagination: paging, descriptor: descriptor, fields: fields, relations: relations,
+		initialValues: initial, many: many, morphs: morphs, galleries: galleries,
+		pagination: paging, descriptor: descriptor, knownFields: knownFields, fields: fields, relations: relations,
 		listTooltips: listTooltips, listText: listText, listLinks: listLinks,
-		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates, actions: actions,
+		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,
 		projectedRelations: projectedRelationNames(fields),
 		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
@@ -514,11 +546,8 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 			return binding{}, fmt.Errorf("column %q belongs to record identity or revision", declared.Column)
 		}
 	}
-	if declared.Filter && !declared.Read {
-		return binding{}, errors.New("filtering requires read access")
-	}
-	if declared.Sortable && !declared.Read {
-		return binding{}, errors.New("sorting requires read access")
+	if err := validateFieldAccessFlags(declared); err != nil {
+		return binding{}, err
 	}
 	if declared.Label == "" {
 		declared.Label = declared.Key
@@ -570,11 +599,38 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	return column, nil
 }
 
+func checkMorphRevisionCollisions[T any](morphs []morphBinding[T], revCol string) error {
+	if revCol == "" {
+		return nil
+	}
+	for _, m := range morphs {
+		if m.typeCol.field.Column == revCol || m.idCol.field.Column == revCol {
+			return fmt.Errorf("morph_to %q cannot collide with revision column %q", m.field.Key, revCol)
+		}
+	}
+	return nil
+}
+
+func validateFieldAccessFlags(declared resource.Field) error {
+	if declared.Filter && !declared.Read {
+		return errors.New("filtering requires read access")
+	}
+	if declared.Sortable && !declared.Read {
+		return errors.New("sorting requires read access")
+	}
+	if declared.ColSpan != 0 && declared.ColSpan != -1 && (declared.ColSpan < 1 || declared.ColSpan > 3) {
+		return fmt.Errorf("ColSpan must be 1, 2, 3, or -1 (full), got %d", declared.ColSpan)
+	}
+	return nil
+}
+
 func validTextLimit(f resource.Field) bool {
 	if f.MaxLength == 0 {
 		return !f.Counter && !f.StrictLimit
 	}
-	return f.MaxLength > 0 && (f.Kind == resource.Text || f.Kind == resource.Textarea) && f.Upload == nil && f.Component == ""
+	return f.MaxLength > 0 &&
+		(f.Kind == resource.Text || f.Kind == resource.Textarea || f.Kind == resource.Markdown || f.Kind == resource.Code) &&
+		f.Upload == nil && f.Component == ""
 }
 
 func normalizeUpload(field *resource.Field, typ reflect.Type) error {
@@ -656,7 +712,8 @@ func validateFieldDisplay(field resource.Field) error {
 
 func compatibleKind(kind string, goKind reflect.Kind) error {
 	switch kind {
-	case resource.Text, resource.Textarea, resource.HTML, resource.Select, resource.RichText:
+	case resource.Text, resource.Textarea, resource.HTML, resource.Select, resource.RichText,
+		resource.Color, resource.Markdown, resource.Code:
 		if goKind == reflect.String {
 			return nil
 		}
@@ -686,9 +743,46 @@ func (s *store[T]) Definition() resource.Descriptor {
 		descriptor.Fields[i].Slug = cloneSlug(descriptor.Fields[i].Slug)
 		descriptor.Fields[i].LiveRules = slices.Clone(descriptor.Fields[i].LiveRules)
 		descriptor.Fields[i].Labels = maps.Clone(descriptor.Fields[i].Labels)
+		descriptor.Fields[i].Summaries = slices.Clone(descriptor.Fields[i].Summaries)
 		descriptor.Fields[i].Badges = resource.CloneBadges(descriptor.Fields[i].Badges)
 		descriptor.Fields[i].Tree = resource.CloneTree(descriptor.Fields[i].Tree)
 		descriptor.Fields[i].Gallery = resource.CloneGalleryUpload(descriptor.Fields[i].Gallery)
+		if af := descriptor.Fields[i].ActionFile; af != nil {
+			cloned := *af
+			cloned.MediaTypes = slices.Clone(af.MediaTypes)
+			descriptor.Fields[i].ActionFile = &cloned
+		}
+		if len(descriptor.Fields[i].MorphTargets) > 0 {
+			targets := slices.Clone(descriptor.Fields[i].MorphTargets)
+			for j := range targets {
+				targets[j].Labels = maps.Clone(targets[j].Labels)
+			}
+			descriptor.Fields[i].MorphTargets = targets
+		}
+		if kv := descriptor.Fields[i].KeyValue; kv != nil {
+			cloned := *kv
+			descriptor.Fields[i].KeyValue = &cloned
+		}
+		if codeCfg := descriptor.Fields[i].Code; codeCfg != nil {
+			cloned := *codeCfg
+			descriptor.Fields[i].Code = &cloned
+		}
+		if rep := descriptor.Fields[i].JSONRepeater; rep != nil {
+			descriptor.Fields[i].JSONRepeater = cloneJSONRepeaterConfig(rep)
+		}
+		if tagsCfg := descriptor.Fields[i].Tags; tagsCfg != nil {
+			cloned := *tagsCfg
+			cloned.Suggestions = slices.Clone(tagsCfg.Suggestions)
+			descriptor.Fields[i].Tags = &cloned
+		}
+		if len(descriptor.Fields[i].PivotFields) > 0 {
+			descriptor.Fields[i].PivotFields = clonePivotFields(descriptor.Fields[i].PivotFields)
+		}
+		if qc := descriptor.Fields[i].QuickCreate; qc != nil {
+			cloned := *qc
+			cloned.Fields = slices.Clone(qc.Fields)
+			descriptor.Fields[i].QuickCreate = &cloned
+		}
 		if input := descriptor.Fields[i].TranslationInput; input != nil {
 			cloned := *input
 			descriptor.Fields[i].TranslationInput = &cloned
@@ -712,6 +806,33 @@ func (s *store[T]) Definition() resource.Descriptor {
 	}
 
 	return descriptor
+}
+
+func cloneJSONRepeaterConfig(rep *resource.JSONRepeaterConfig) *resource.JSONRepeaterConfig {
+	cloned := *rep
+	cloned.Fields = make([]resource.Field, len(rep.Fields))
+	var choices map[string][]resource.Choice
+	if len(rep.Choices) > 0 {
+		choices = make(map[string][]resource.Choice, len(rep.Choices))
+		for k, list := range rep.Choices {
+			choices[k] = slices.Clone(list)
+		}
+	}
+	for j, sf := range rep.Fields {
+		sf.Labels = maps.Clone(sf.Labels)
+		sf.Options = slices.Clone(sf.Options)
+		if len(sf.Options) > 0 {
+			if choices == nil {
+				choices = make(map[string][]resource.Choice)
+			}
+			if _, exists := choices[sf.Key]; !exists {
+				choices[sf.Key] = slices.Clone(sf.Options)
+			}
+		}
+		cloned.Fields[j] = sf
+	}
+	cloned.Choices = choices
+	return &cloned
 }
 
 func (s *store[T]) Pagination() datagrid.Pagination {

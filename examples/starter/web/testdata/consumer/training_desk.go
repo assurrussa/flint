@@ -31,7 +31,7 @@ func trainingDeskPage() flint.Module {
 }
 
 func loadTrainingDesk(r *web.Request) (any, error) {
-	page, err := flint.From(r).ListRecords(r, "training-sessions", resource.Query{Page: 1})
+	page, err := flint.From(r).Records().List(r, "training-sessions", resource.Query{Page: 1})
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func loadTrainingDesk(r *web.Request) (any, error) {
 // Preview the committed session. Each section has its own snapshot, while
 // publication must match the entire record the user saw at confirmation.
 func previewPublication(r *web.Request) *web.Response {
-	row, err := flint.From(r).ReadRecordForUpdate(r, "training-sessions", r.PathValue("id"))
+	row, err := flint.From(r).Records().ReadForUpdate(r, "training-sessions", r.PathValue("id"))
 	if err != nil {
 		return publicationError(err)
 	}
@@ -83,7 +83,7 @@ func publishSession(r *web.Request) *web.Response {
 	if err := r.JSONInto(&input); err != nil {
 		return web.Fail(err)
 	}
-	_, err := flint.From(r).UpdateRecord(r, "training-sessions", r.PathValue("id"), resource.UpdateCommand{
+	_, err := flint.From(r).Records().Update(r, "training-sessions", r.PathValue("id"), resource.UpdateCommand{
 		Snapshot: input.Version, Values: map[string]any{"published": true},
 	})
 	if err != nil {

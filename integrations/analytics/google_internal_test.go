@@ -87,6 +87,9 @@ func intercept(t *testing.T, origin string) *loopback {
 
 func googleServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/token" && r.FormValue("assertion") != "" {

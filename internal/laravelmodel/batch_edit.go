@@ -116,11 +116,41 @@ func (s *store[T]) HasBatchEdit() bool {
 
 // BatchEditColumns returns the public metadata for every batch-editable scalar column.
 func (s *store[T]) BatchEditColumns() []resource.BatchEditColumn {
+	return s.batchEditColumnsFor(resolvedFieldPolicy{})
+}
+
+// BatchEditColumnsFor returns batch-editable columns permitted by dynamic field policies.
+func (s *store[T]) BatchEditColumnsFor(ctx context.Context) ([]resource.BatchEditColumn, error) {
 	if len(s.batchEdit) == 0 {
+		return nil, nil
+	}
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.batchEditColumnsFor(fp), nil
+}
+
+func (s *store[T]) batchEditFieldsFor(fp resolvedFieldPolicy) []binding {
+	if len(s.batchEdit) == 0 || !fp.restricted {
+		return s.batchEdit
+	}
+	out := make([]binding, 0, len(s.batchEdit))
+	for _, b := range s.batchEdit {
+		if fp.canRead(b.field) && fp.canUpdate(b.field) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func (s *store[T]) batchEditColumnsFor(fp resolvedFieldPolicy) []resource.BatchEditColumn {
+	fields := s.batchEditFieldsFor(fp)
+	if len(fields) == 0 {
 		return nil
 	}
-	cols := make([]resource.BatchEditColumn, 0, len(s.batchEdit))
-	for _, b := range s.batchEdit {
+	cols := make([]resource.BatchEditColumn, 0, len(fields))
+	for _, b := range fields {
 		f := b.field
 		cols = append(cols, resource.BatchEditColumn{
 			Key:      f.Key,
@@ -144,6 +174,14 @@ func (s *store[T]) DescribeBatchEdit(ctx context.Context, refs []resource.Revisi
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return nil, err
 	}
+	schemaFP, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cols := s.batchEditColumnsFor(schemaFP)
+	if len(cols) == 0 {
+		return nil, nil //nolint:nilnil // No batch edit columns permitted.
+	}
 	rows, err := s.actionRows(ctx, refs)
 	if err != nil {
 		return nil, err
@@ -160,18 +198,29 @@ func (s *store[T]) DescribeBatchEdit(ctx context.Context, refs []resource.Revisi
 			}
 			continue
 		}
+		rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
+		if err != nil {
+			if failure := displayPolicyError(err); failure != nil {
+				return nil, failure
+			}
+			continue
+		}
+		vals := s.batchEditValuesFor(row, rowFP)
+		if len(vals) == 0 {
+			continue
+		}
 		rev, _ := s.version(row)
 		editable[ref.ID] = resource.BatchEditRow{
 			ID:       ref.ID,
 			Revision: strconv.FormatInt(rev, 10),
-			Values:   s.batchEditValues(row),
+			Values:   vals,
 		}
 	}
 	if len(editable) == 0 {
 		return nil, nil //nolint:nilnil // Hide batch editor when no visible row can be edited.
 	}
 	return &resource.BatchEditDescriptor{
-		Columns: s.BatchEditColumns(),
+		Columns: cols,
 		Rows:    editable,
 	}, nil
 }
@@ -183,10 +232,14 @@ func (s *store[T]) authorizeBatchEditRow(ctx context.Context, row *T) error {
 	return s.authorize(ctx, resource.Update, row)
 }
 
-func (s *store[T]) batchEditValues(row T) map[string]any {
+func (s *store[T]) batchEditValuesFor(row T, fp resolvedFieldPolicy) map[string]any {
+	fields := s.batchEditFieldsFor(fp)
+	if len(fields) == 0 {
+		return nil
+	}
 	modelVal := reflect.ValueOf(row)
-	out := make(map[string]any, len(s.batchEdit))
-	for _, b := range s.batchEdit {
+	out := make(map[string]any, len(fields))
+	for _, b := range fields {
 		val, err := modelVal.FieldByIndexErr(b.index)
 		if err != nil {
 			out[b.field.Key] = nil
@@ -197,15 +250,21 @@ func (s *store[T]) batchEditValues(row T) map[string]any {
 	return out
 }
 
-func (s *store[T]) validateBatchEditInput(records []resource.BatchEditRecordInput) ([]resource.RevisionedID, error) {
+func (s *store[T]) validateBatchEditInputFor(
+	records []resource.BatchEditRecordInput, fp resolvedFieldPolicy,
+) ([]resource.RevisionedID, error) {
 	if !s.HasBatchEdit() {
 		return nil, resource.ErrNotFound
 	}
 	if len(records) == 0 || len(records) > datagrid.MaxPageSize {
 		return nil, resource.ErrInvalidQuery
 	}
-	allowed := make(map[string]bool, len(s.batchEdit))
-	for _, b := range s.batchEdit {
+	fields := s.batchEditFieldsFor(fp)
+	if len(fields) == 0 {
+		return nil, resource.ErrForbidden
+	}
+	allowed := make(map[string]bool, len(fields))
+	for _, b := range fields {
 		allowed[b.field.Key] = true
 	}
 	refs := make([]resource.RevisionedID, 0, len(records))
@@ -227,12 +286,21 @@ func (s *store[T]) validateBatchEditInput(records []resource.BatchEditRecordInpu
 	return refs, nil
 }
 
-func (s *store[T]) decodeBatchEditValues(supplied map[string]json.RawMessage) (map[string]any, error) {
+func (s *store[T]) decodeBatchEditValuesFor(
+	supplied map[string]json.RawMessage, fp resolvedFieldPolicy,
+) (map[string]any, error) {
 	validated := make(map[string]any, len(supplied))
 	problems := make(map[string]fieldProblem)
 	for _, field := range s.batchEdit {
 		raw, provided := supplied[field.field.Key]
 		if !provided {
+			continue
+		}
+		if !fp.canRead(field.field) {
+			return nil, resource.ErrForbidden
+		}
+		if !fp.canUpdate(field.field) {
+			problems[field.field.Key] = fieldProblem{code: fieldReadOnlyCode, message: fieldReadOnlyMessage}
 			continue
 		}
 		value, problem := field.decode(raw, true, resource.Update)
@@ -259,12 +327,12 @@ type evaluatedBatchRow[T any] struct {
 }
 
 func (s *store[T]) evaluateBatchRows(
-	ctx context.Context, records []resource.BatchEditRecordInput, loaded map[string]T,
+	ctx context.Context, records []resource.BatchEditRecordInput, loaded map[string]T, schemaFP resolvedFieldPolicy,
 ) ([]evaluatedBatchRow[T], int, error) {
 	if err := s.verifyBatchRowsAuthorized(ctx, records, loaded); err != nil {
 		return nil, 0, err
 	}
-	if err := s.checkBatchRowRevisions(records, loaded); err != nil {
+	if err := s.checkBatchRowRevisionsFor(ctx, records, loaded, schemaFP); err != nil {
 		return nil, 0, err
 	}
 
@@ -274,7 +342,7 @@ func (s *store[T]) evaluateBatchRows(
 		valCollector   batchValidationCollector
 	)
 	for _, rec := range records {
-		item, changed, err := s.evaluateSingleBatchRow(ctx, rec, loaded[rec.ID])
+		item, changed, err := s.evaluateSingleBatchRow(ctx, rec, loaded[rec.ID], schemaFP)
 		if err != nil {
 			if valCollector.record(rec.ID, err) {
 				continue
@@ -308,17 +376,23 @@ func (s *store[T]) verifyBatchRowsAuthorized(
 	return nil
 }
 
-func (s *store[T]) checkBatchRowRevisions(records []resource.BatchEditRecordInput, loaded map[string]T) error {
+func (s *store[T]) checkBatchRowRevisionsFor(
+	ctx context.Context, records []resource.BatchEditRecordInput, loaded map[string]T, schemaFP resolvedFieldPolicy,
+) error {
 	var conflicts []resource.BatchEditConflict
 	for _, rec := range records {
 		row := loaded[rec.ID]
 		currentRev, _ := s.version(row)
 		revText := strconv.FormatInt(currentRev, 10)
 		if revText != rec.Revision {
+			rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
+			if err != nil {
+				return err
+			}
 			conflicts = append(conflicts, resource.BatchEditConflict{
 				ID:       rec.ID,
 				Revision: revText,
-				Values:   s.batchEditValues(row),
+				Values:   s.batchEditValuesFor(row, rowFP),
 			})
 		}
 	}
@@ -329,13 +403,17 @@ func (s *store[T]) checkBatchRowRevisions(records []resource.BatchEditRecordInpu
 }
 
 func (s *store[T]) evaluateSingleBatchRow(
-	ctx context.Context, rec resource.BatchEditRecordInput, row T,
+	ctx context.Context, rec resource.BatchEditRecordInput, row T, schemaFP resolvedFieldPolicy,
 ) (evaluatedBatchRow[T], bool, error) {
-	decoded, err := s.decodeBatchEditValues(rec.Values)
+	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
 	if err != nil {
 		return evaluatedBatchRow[T]{}, false, err
 	}
-	candidate, err := s.evaluateUpdateCandidate(ctx, row, decoded, candidateOptions[T]{
+	decoded, err := s.decodeBatchEditValuesFor(rec.Values, rowFP)
+	if err != nil {
+		return evaluatedBatchRow[T]{}, false, err
+	}
+	candidate, err := s.evaluateUpdateCandidate(withResolvedFieldPolicy(ctx, rowFP), row, decoded, candidateOptions[T]{
 		Fields:           s.batchEdit,
 		CloneChanges:     true,
 		DiscardUnchanged: true,
@@ -438,21 +516,25 @@ func (s *store[T]) diffBatchEditRow(
 func (s *store[T]) PreviewBatchEdit(
 	ctx context.Context, records []resource.BatchEditRecordInput,
 ) (resource.BatchEditPreview, error) {
-	refs, err := s.validateBatchEditInput(records)
-	if err != nil {
-		return resource.BatchEditPreview{}, err
-	}
 	if !accesscheck.AllowsMutation(ctx) {
 		return resource.BatchEditPreview{}, resource.ErrForbidden
 	}
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return resource.BatchEditPreview{}, err
 	}
+	schemaFP, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return resource.BatchEditPreview{}, err
+	}
+	refs, err := s.validateBatchEditInputFor(records, schemaFP)
+	if err != nil {
+		return resource.BatchEditPreview{}, err
+	}
 	loaded, err := s.actionRows(ctx, refs)
 	if err != nil {
 		return resource.BatchEditPreview{}, err
 	}
-	evaluated, unchangedCount, err := s.evaluateBatchRows(ctx, records, loaded)
+	evaluated, unchangedCount, err := s.evaluateBatchRows(ctx, records, loaded, schemaFP)
 	if err != nil {
 		return resource.BatchEditPreview{}, err
 	}

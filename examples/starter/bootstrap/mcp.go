@@ -12,6 +12,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/posts"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -36,8 +37,8 @@ func authorPost(ctx context.Context, id string) (posts.Post, error) {
 }
 
 // MCPPosts demonstrates a host page without registering its data as a CRUD model.
-func MCPPosts() flint.MCPSection {
-	return flint.MCPSection{
+func MCPPosts() mcp.Section {
+	return mcp.Section{
 		Title: postsTitle,
 		Authorize: func(ctx context.Context, op resource.Operation) error {
 			if mcpAuthor(ctx) == "" {
@@ -51,39 +52,39 @@ func MCPPosts() flint.MCPSection {
 			}
 			return nil
 		},
-		List: func(ctx context.Context, q resource.Query) (flint.MCPPage, error) {
+		List: func(ctx context.Context, q resource.Query) (mcp.Page, error) {
 			query := model.Query[posts.Post]().WhereEq("author", mcpAuthor(ctx)).WhereNull("deleted_at")
 			if title := q.Filters[postTitleKey]; title != "" {
 				query = query.WhereLike(postTitleKey, "%"+title+"%", false)
 			}
 			rows, err := query.OrderBy("id").Offset((q.Page - 1) * q.PageSize).Limit(q.PageSize + 1).Get(ctx)
 			if err != nil {
-				return flint.MCPPage{}, err
+				return mcp.Page{}, err
 			}
-			out := flint.MCPPage{HasNext: len(rows) > q.PageSize}
+			out := mcp.Page{HasNext: len(rows) > q.PageSize}
 			for _, row := range rows[:min(q.PageSize, len(rows))] {
 				out.Items = append(out.Items, map[string]any{"id": strconv.FormatInt(row.ID, 10), postTitleKey: row.Title})
 			}
 			return out, nil
 		},
-		Read: func(ctx context.Context, id string) (flint.MCPSectionRecord, error) {
+		Read: func(ctx context.Context, id string) (mcp.SectionRecord, error) {
 			row, err := authorPost(ctx, id)
 			if err != nil {
-				return flint.MCPSectionRecord{}, err
+				return mcp.SectionRecord{}, err
 			}
-			return flint.MCPSectionRecord{
+			return mcp.SectionRecord{
 				ID: id, Revision: strconv.FormatInt(row.Revision, 10),
 				Values: map[string]any{"id": id, postTitleKey: row.Title},
 			}, nil
 		},
-		Validate: func(_ context.Context, _ flint.MCPSectionRecord, values map[string]any) error {
+		Validate: func(_ context.Context, _ mcp.SectionRecord, values map[string]any) error {
 			title, _ := values[postTitleKey].(string)
 			if !posts.ValidTitle(title) {
 				return resource.ErrInvalidQuery
 			}
 			return nil
 		},
-		Apply: func(ctx context.Context, row flint.MCPSectionRecord, values map[string]any) error {
+		Apply: func(ctx context.Context, row mcp.SectionRecord, values map[string]any) error {
 			id, _ := strconv.ParseInt(row.ID, 10, 64)
 			rev, _ := strconv.ParseInt(row.Revision, 10, 64)
 			title, _ := values[postTitleKey].(string)
@@ -94,8 +95,8 @@ func MCPPosts() flint.MCPSection {
 
 // MCPPostTrash is a separate grant. It cannot rename, restore or permanently
 // delete a post. Its state stays readable after approval for idempotent replay.
-func MCPPostTrash() flint.MCPSection {
-	return flint.MCPSection{
+func MCPPostTrash() mcp.Section {
+	return mcp.Section{
 		Title: "Move my post to trash",
 		Authorize: func(ctx context.Context, _ resource.Operation) error {
 			if err := MCPPosts().Authorize(ctx, resource.List); err != nil {
@@ -103,34 +104,34 @@ func MCPPostTrash() flint.MCPSection {
 			}
 			return flint.CheckPermission(ctx, deletePost)
 		},
-		Read: func(ctx context.Context, id string) (flint.MCPSectionRecord, error) {
+		Read: func(ctx context.Context, id string) (mcp.SectionRecord, error) {
 			n, err := strconv.ParseInt(id, 10, 64)
 			if err != nil || n < 1 || strconv.FormatInt(n, 10) != id {
-				return flint.MCPSectionRecord{}, resource.ErrNotFound
+				return mcp.SectionRecord{}, resource.ErrNotFound
 			}
 			row, err := model.Query[posts.Post]().WhereEq("author", mcpAuthor(ctx)).Find(ctx, n)
 			if db.IsNotFound(err) {
-				return flint.MCPSectionRecord{}, resource.ErrNotFound
+				return mcp.SectionRecord{}, resource.ErrNotFound
 			}
 			if err != nil {
-				return flint.MCPSectionRecord{}, err
+				return mcp.SectionRecord{}, err
 			}
 			state := postStateActive
 			if row.DeletedAt != nil {
 				state = postStateTrash
 			}
-			return flint.MCPSectionRecord{
+			return mcp.SectionRecord{
 				ID: id, Revision: strconv.FormatInt(row.Revision, 10),
 				Values: map[string]any{"id": id, "state": state},
 			}, nil
 		},
-		Validate: func(_ context.Context, row flint.MCPSectionRecord, values map[string]any) error {
+		Validate: func(_ context.Context, row mcp.SectionRecord, values map[string]any) error {
 			if row.Values["state"] != postStateActive || values["state"] != postStateTrash {
 				return resource.ErrInvalidQuery
 			}
 			return nil
 		},
-		Apply: func(ctx context.Context, row flint.MCPSectionRecord, _ map[string]any) error {
+		Apply: func(ctx context.Context, row mcp.SectionRecord, _ map[string]any) error {
 			id, _ := strconv.ParseInt(row.ID, 10, 64)
 			rev, _ := strconv.ParseInt(row.Revision, 10, 64)
 			return posts.Delete(ctx, posts.Target{Author: mcpAuthor(ctx), ID: id, Revision: rev})
@@ -140,8 +141,8 @@ func MCPPostTrash() flint.MCPSection {
 
 // MCPOrderCancellation exposes exactly one named transition. The browser
 // action performs its usual access, revision, availability and input checks.
-func MCPOrderCancellation() flint.MCPSection {
-	return flint.MCPSection{
+func MCPOrderCancellation() mcp.Section {
+	return mcp.Section{
 		Title: "Cancel order",
 		Authorize: func(ctx context.Context, _ resource.Operation) error {
 			for _, key := range []string{
@@ -154,27 +155,27 @@ func MCPOrderCancellation() flint.MCPSection {
 			}
 			return nil
 		},
-		Read: func(ctx context.Context, id string) (flint.MCPSectionRecord, error) {
+		Read: func(ctx context.Context, id string) (mcp.SectionRecord, error) {
 			n, err := strconv.ParseInt(id, 10, 64)
 			if err != nil || n < 1 || strconv.FormatInt(n, 10) != id {
-				return flint.MCPSectionRecord{}, resource.ErrNotFound
+				return mcp.SectionRecord{}, resource.ErrNotFound
 			}
-			if _, err = flint.From(ctx).ReadRecord(ctx, demoOrdersKey, id); err != nil {
-				return flint.MCPSectionRecord{}, err
+			if _, err = flint.From(ctx).Records().Read(ctx, demoOrdersKey, id); err != nil {
+				return mcp.SectionRecord{}, err
 			}
 			row, err := model.Query[models.DemoOrder]().WhereNull("deleted_at").Find(ctx, n)
 			if err != nil {
-				return flint.MCPSectionRecord{}, err
+				return mcp.SectionRecord{}, err
 			}
 			if err = authorizeOrderAction(ctx, row); err != nil {
-				return flint.MCPSectionRecord{}, err
+				return mcp.SectionRecord{}, err
 			}
-			return flint.MCPSectionRecord{
+			return mcp.SectionRecord{
 				ID: id, Revision: strconv.FormatInt(row.Revision, 10),
 				Values: map[string]any{"id": id, "status": row.Status, "reason": "", "comment": ""},
 			}, nil
 		},
-		Validate: func(ctx context.Context, row flint.MCPSectionRecord, values map[string]any) error {
+		Validate: func(ctx context.Context, row mcp.SectionRecord, values map[string]any) error {
 			status, _ := row.Values["status"].(string)
 			order := models.DemoOrder{Status: status}
 			reason, _ := values["reason"].(string)
@@ -187,8 +188,8 @@ func MCPOrderCancellation() flint.MCPSection {
 			_, err := cancelDemoOrder(ctx, order, cancelOrderInput{Reason: reason, Comment: comment})
 			return err
 		},
-		Apply: func(ctx context.Context, row flint.MCPSectionRecord, values map[string]any) error {
-			_, err := flint.From(ctx).ExecuteRecordAction(ctx, demoOrdersKey, row.ID, "cancel",
+		Apply: func(ctx context.Context, row mcp.SectionRecord, values map[string]any) error {
+			_, err := flint.From(ctx).Records().RunAction(ctx, demoOrdersKey, row.ID, "cancel",
 				resource.ActionCommand{Revision: row.Revision, Values: values, Confirmed: true})
 			return err
 		},

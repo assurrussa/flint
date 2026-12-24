@@ -39,35 +39,37 @@ type ClientMetadata struct {
 // DoctorSnapshot captures panel wiring collected during registration for flint:doctor.
 type DoctorSnapshot struct {
 	ClientMetadata
-	models             map[string]laravelmodel.Compiled
-	capabilityErrors   []string
-	ssoReady           map[string]func(context.Context) error
-	tables             map[string][]string
-	histories          []auditTarget
-	imports            []importTarget
-	Client             string
-	Contract           int
-	BundleVersion      string
-	VerifiedAssets     int
-	CustomClient       bool
-	BasePath           string
-	TablePrefix        string
-	IndependentAuth    bool
-	AppEnv             string
-	ViteConfigured     bool
-	ViteHotFile        string
-	Modules            []string
-	RouteCount         int
-	NavigationCount    int
-	MigrationNames     []string
-	ManifestPages      []string
-	ManifestSlots      []string
-	ManifestComponents []string
-	RequiredPages      map[string]string
-	RequiredSlots      map[string]string
-	RequiredSettings   map[string]string
-	RequiredWidgets    map[string]string
-	Resources          []DoctorResource
+	models                map[string]laravelmodel.Compiled
+	capabilityErrors      []string
+	ssoReady              map[string]func(context.Context) error
+	tables                map[string][]string
+	histories             []auditTarget
+	imports               []importTarget
+	Client                string
+	BundleError           string
+	Contract              int
+	BundleVersion         string
+	VerifiedAssets        int
+	CustomClient          bool
+	BasePath              string
+	TablePrefix           string
+	IndependentAuth       bool
+	RequiresServerRuntime bool
+	AppEnv                string
+	ViteConfigured        bool
+	ViteHotFile           string
+	Modules               []string
+	RouteCount            int
+	NavigationCount       int
+	MigrationNames        []string
+	ManifestPages         []string
+	ManifestSlots         []string
+	ManifestComponents    []string
+	RequiredPages         map[string]string
+	RequiredSlots         map[string]string
+	RequiredSettings      map[string]string
+	RequiredWidgets       map[string]string
+	Resources             []DoctorResource
 }
 
 // DoctorCheck is a single diagnostic check result.
@@ -126,9 +128,10 @@ const (
 	statusWarn = "warn"
 	statusFail = "fail"
 
-	checkConfigVite   = "config.vite"
-	checkDBConnection = "database.connection"
-	checkDBMigrations = "database.migrations"
+	checkClientBundleID = "client.bundle"
+	checkConfigVite     = "config.vite"
+	checkDBConnection   = "database.connection"
+	checkDBMigrations   = "database.migrations"
 )
 
 // DoctorCommand returns the flint:doctor Artisan diagnostic command.
@@ -179,13 +182,21 @@ func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error 
 }
 
 func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix indexPrefix) DoctorReport {
-	checks := make([]DoctorCheck, 0, 6)
+	checks := make([]DoctorCheck, 0, 7)
 	checks = append(checks,
 		checkClientBundle(s),
 		checkManifestParity(s),
 		checkConfigAndVite(s),
 		checkRegistryInventory(s),
 	)
+	if s.RequiresServerRuntime {
+		checks = append(checks, DoctorCheck{
+			ID:     "runtime.lifecycle",
+			Status: statusOK,
+			Message: "Background runtime required (Access/IndependentAuth/module runtime): " +
+				"start HTTP servers via panel.Run(options) or panel.RunServerRuntime",
+		})
+	}
 	if strict {
 		checks = append(checks, strictStorage(ctx, s)...)
 	} else {
@@ -246,9 +257,16 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix i
 }
 
 func checkClientBundle(s DoctorSnapshot) DoctorCheck {
+	if s.BundleError != "" {
+		return DoctorCheck{
+			ID:      checkClientBundleID,
+			Status:  statusFail,
+			Message: s.BundleError,
+		}
+	}
 	if s.Client != ClientReact && s.Client != ClientVue {
 		return DoctorCheck{
-			ID:      "client.bundle",
+			ID:      checkClientBundleID,
 			Status:  statusFail,
 			Message: fmt.Sprintf("Unsupported client %q", s.Client),
 		}
@@ -275,7 +293,7 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 		details = append(details, "Capabilities "+strings.Join(s.Capabilities, ", "))
 	}
 	return DoctorCheck{
-		ID:      "client.bundle",
+		ID:      checkClientBundleID,
 		Status:  statusOK,
 		Details: details,
 		Message: fmt.Sprintf(
@@ -285,7 +303,16 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 	}
 }
 
+const clientManifestCheckID = "client.manifest"
+
 func checkManifestParity(s DoctorSnapshot) DoctorCheck {
+	if s.BundleError != "" {
+		return DoctorCheck{
+			ID:      clientManifestCheckID,
+			Status:  statusWarn,
+			Message: "Skipped manifest parity check because the client bundle could not be loaded.",
+		}
+	}
 	missing := slices.Clone(s.capabilityErrors)
 	for _, page := range slices.Sorted(maps.Keys(s.RequiredPages)) {
 		if !slices.Contains(s.ManifestPages, page) {
@@ -316,14 +343,14 @@ func checkManifestParity(s DoctorSnapshot) DoctorCheck {
 	}
 	if len(missing) > 0 {
 		return DoctorCheck{
-			ID:      "client.manifest",
+			ID:      clientManifestCheckID,
 			Status:  statusFail,
 			Message: fmt.Sprintf("Client manifest is missing %d required UI component(s) or capabilities", len(missing)),
 			Details: missing,
 		}
 	}
 	return DoctorCheck{
-		ID:      "client.manifest",
+		ID:      clientManifestCheckID,
 		Status:  statusOK,
 		Message: "All required UI components and capabilities are present in the manifest",
 	}

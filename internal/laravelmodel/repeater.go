@@ -216,7 +216,7 @@ func (g RepeaterSpec[T, R]) bindGroup(parent *store[T], controls map[string]bind
 	if err = m.validate(); err != nil {
 		return nil, err
 	}
-	if m.ParentField() != "" {
+	if len(m.ParentFields()) > 0 {
 		return nil, errors.New("the parent key is managed by the repeater")
 	}
 	result := &groupBinding[T, R]{spec: g, parent: parent, child: child, association: f.Index, foreign: m.foreign}
@@ -267,6 +267,6 @@ func (g *groupBinding[T, R]) metadata() resource.Repeater {
 	return resource.Repeater{
 		Key: spec.key, Label: spec.label, Labels: maps.Clone(spec.labels),
 		Min: spec.min, Max: spec.max, Reorderable: spec.position != "",
-		Fields: fields, Rules: rules, InitialValues: g.child.createValues(), Reactive: reactive,
+		Fields: fields, Rules: rules, InitialValues: g.child.createValuesFor(resolvedFieldPolicy{}), Reactive: reactive,
 	}
 }

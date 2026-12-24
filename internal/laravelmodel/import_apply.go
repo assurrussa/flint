@@ -63,10 +63,15 @@ func (o *ImportOptions[T]) initializeMatch(row *T, line *importLine) {
 
 // Include each resolved key and decoded scalar before discarding the preview's
 // off-screen values. The source bytes and effective mapping are bound separately.
-func (o *ImportOptions[T]) lineDigest(line *importLine) [32]byte {
+func (s *store[T]) lineDigestFor(line *importLine, fp resolvedFieldPolicy) [32]byte {
+	o := s.options.Import
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%d:%s:%d:%s:%d:", line.Number, line.Status, len(line.id), line.id, line.revision)
 	_, _ = h.Write(line.stored[:])
+	if fp.restricted {
+		d := fp.digest(s.descriptor.Fields)
+		_, _ = fmt.Fprintf(h, "fp:%d:%s", len(d), d)
+	}
 	for _, key := range o.planFields {
 		field := o.columns[key]
 		column := field.field.Column
@@ -166,9 +171,13 @@ func (s *store[T]) parseImport(
 	if !slices.Contains(o.formats, in.Format) || in.Confirmation == "" {
 		return importing.Confirmation{}, nil, importing.ErrInvalid
 	}
+	_, allowed, err := s.importSchemaFor(ctx)
+	if err != nil {
+		return importing.Confirmation{}, nil, err
+	}
 	var lines []*importLine
 	reading := o.observer.Read()
-	mapping, err := importing.Read(ctx, in.Request, o.inputFields(), o.maxRows, o.maxBytes, func(row importing.Row) error {
+	mapping, err := importing.Read(ctx, in.Request, o.inputFieldsFor(allowed), o.maxRows, o.maxBytes, func(row importing.Row) error {
 		lines = append(lines, &importLine{Row: row})
 		return nil
 	})
@@ -259,7 +268,11 @@ type importReceipt struct {
 func (s *store[T]) commitImport(
 	ctx context.Context, confirmation importing.Confirmation, lines []*importLine,
 ) (importing.Report, error) {
-	if err := s.checkImportPlan(ctx, lines, confirmation); err != nil {
+	schemaFP, allowed, err := s.importSchemaFor(ctx)
+	if err != nil {
+		return importing.Report{}, err
+	}
+	if err := s.checkImportPlanFor(ctx, lines, confirmation, allowed, schemaFP); err != nil {
 		return importing.Report{}, err
 	}
 	// Waiting for catalogue and relation locks can exhaust the original preview window.
@@ -267,13 +280,13 @@ func (s *store[T]) commitImport(
 		return importing.Report{}, importing.ErrStale
 	}
 	writing := s.options.Import.observer.Write()
-	receipt, err := s.writeImport(ctx, lines, confirmation)
+	receipt, err := s.writeImportFor(ctx, lines, confirmation, schemaFP)
 	writing.Finish(0)
 	if err != nil {
 		return importing.Report{}, err
 	}
 	// A transactional writer can change a previously resolved lookup itself.
-	if err := s.options.Import.lockImportRelations(ctx, lines); err != nil {
+	if err := s.options.Import.lockImportRelationsFor(ctx, lines, allowed); err != nil {
 		return importing.Report{}, err
 	}
 	if err := s.verifyImportWrites(ctx, lines, receipt); err != nil {
@@ -292,11 +305,13 @@ func (s *store[T]) commitImport(
 	return receipt.Report, ctx.Err()
 }
 
-func (s *store[T]) checkImportPlan(ctx context.Context, lines []*importLine, confirmation importing.Confirmation) error {
+func (s *store[T]) checkImportPlanFor(
+	ctx context.Context, lines []*importLine, confirmation importing.Confirmation, allowed []string, schemaFP resolvedFieldPolicy,
+) error {
 	o := s.options.Import
 	seen := o.newSeen()
 	for batch := range slices.Chunk(lines, importBatchSize) {
-		if _, err := s.measureImportBatch(ctx, batch, seen); err != nil {
+		if _, err := s.measureImportBatchFor(ctx, batch, seen, allowed, schemaFP); err != nil {
 			return err
 		}
 	}
@@ -312,7 +327,7 @@ func (s *store[T]) checkImportPlan(ctx context.Context, lines []*importLine, con
 		slices.ContainsFunc(lines, func(l *importLine) bool { return len(l.problems) > 0 }) {
 		return importing.ErrStale
 	}
-	if err := o.lockImportRelations(ctx, lines); err != nil {
+	if err := o.lockImportRelationsFor(ctx, lines, allowed); err != nil {
 		return err
 	}
 	ordered := slices.Clone(lines)
@@ -321,7 +336,7 @@ func (s *store[T]) checkImportPlan(ctx context.Context, lines []*importLine, con
 		if line.id == "" {
 			continue
 		}
-		if err := s.checkLockedImport(ctx, line); err != nil {
+		if err := s.checkLockedImportFor(ctx, line, schemaFP); err != nil {
 			return o.importWriteError(line, err)
 		}
 	}
@@ -336,12 +351,16 @@ func (s *store[T]) replayImport(ctx context.Context, lines []*importLine, data [
 	if len(lines) != len(receipt.IDs) || len(lines) != len(receipt.Report.Rows) {
 		return importing.Report{}, importing.ErrStale
 	}
+	_, allowed, err := s.importSchemaFor(ctx)
+	if err != nil {
+		return importing.Report{}, err
+	}
 	for batch := range slices.Chunk(lines, importBatchSize) {
-		if err := s.options.Import.decodeBatch(ctx, batch); err != nil {
+		if err := s.options.Import.decodeBatchFor(ctx, batch, allowed); err != nil {
 			return importing.Report{}, err
 		}
 	}
-	err := s.visitImportRows(ctx, receipt.IDs, func(i int, row *T) error {
+	err = s.visitImportRows(ctx, receipt.IDs, func(i int, row *T) error {
 		if len(lines[i].problems) != 0 {
 			return resource.ErrForbidden
 		}

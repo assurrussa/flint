@@ -4,6 +4,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -30,6 +31,7 @@ import (
 	"github.com/assurrussa/flint/examples/starter/database/migrations"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/handlers/sessions"
+	starterlang "github.com/assurrussa/flint/examples/starter/lang"
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
 	"github.com/assurrussa/flint/examples/starter/resources"
@@ -38,6 +40,10 @@ import (
 	"github.com/assurrussa/flint/resource/fields"
 	"github.com/assurrussa/flint/telemetry"
 )
+
+// DefaultClientFS optionally supplies embedded client assets (for example
+// github.com/assurrussa/flint-assets/{react,vue}) when FLINT_CLIENT_DIR is unset.
+var DefaultClientFS func(flint.Client) fs.FS
 
 const (
 	databaseDriver        = "database"
@@ -89,6 +95,17 @@ func BuildWithModules(env *config.Env, compose func([]flint.Module) []flint.Modu
 	return build(env, DemoVideo{}, compose)
 }
 
+func configureClient(env *config.Env, panel *flint.Config) {
+	if name := env.String("FLINT_CLIENT", ""); name != "" {
+		panel.Client = flint.Client(name)
+	}
+	if directory := env.String("FLINT_CLIENT_DIR", ""); directory != "" {
+		panel.ClientFS = os.DirFS(directory)
+	} else if DefaultClientFS != nil {
+		panel.ClientFS = DefaultClientFS(panel.Client)
+	}
+}
+
 func build(
 	raw *config.Env, video DemoVideo, compose func([]flint.Module) []flint.Module, queueSnapshots ...flint.QueueSnapshotSource,
 ) (laravel.Options, *flint.Panel) {
@@ -118,12 +135,7 @@ func build(
 		accessCfg = categoryLiveAccess()
 		accessCfg.Headless = true
 	}
-	if name := env.String("FLINT_CLIENT", ""); name != "" {
-		panel.Client = flint.Client(name)
-	}
-	if directory := env.String("FLINT_CLIENT_DIR", ""); directory != "" {
-		panel.ClientFS = os.DirFS(directory)
-	}
+	configureClient(env, &panel)
 
 	profileMigrations := configureProfileEditor(env, independent, &independentCfg)
 	surfaces := demoResources(env, independent, accessCfg != nil)
@@ -173,10 +185,11 @@ func build(
 			middleware(m, appPanel, demoMessages)
 			configureTrustedProxies(m, env.String("TRUSTED_PROXIES", ""))
 		},
-		Views:      resources.Views(),
-		Migrations: append(slices.Clone(migrations.All), auditMigrations...),
-		Seeders:    seeders.All,
-		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
+		Views:        resources.Views(),
+		Translations: starterlang.Files,
+		Migrations:   append(slices.Clone(migrations.All), auditMigrations...),
+		Seeders:      seeders.All,
+		Drivers:      []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
 		Register: func(registrar *laravel.Registrar) error {
 			if err := errors.Join(adminErr, backgroundErr, monitorErr, inspectorErr); err != nil {
 				return err
@@ -311,8 +324,11 @@ func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAv
 		modules = append(modules, flint.NotificationCenter())
 	}
 	if env.Bool("FLINT_WORKSPACE", true) {
-		modules = append(modules, demoWorkspace(env, independent, surfaces)...)
-		modules = append(modules, demoGallery())
+		withGallery := env.Bool("FLINT_DEMO_GALLERY", env.String("FLINT_CLIENT_DIR", "") == "")
+		modules = append(modules, demoWorkspace(env, independent, surfaces, withGallery)...)
+		if withGallery {
+			modules = append(modules, demoGallery())
+		}
 	}
 	return modules
 }
@@ -492,12 +508,13 @@ func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) fli
 			},
 		},
 		Concurrency: flint.Concurrency{RevisionColumn: starterRevisionColumn},
-	}, flint.ModelOptions[models.Category]{
+
 		Scope:      policies.CategoryScope,
 		Authorize:  policies.Category,
 		Filters:    []crud.Option[models.Category]{crud.WithFilters(crud.Exact[models.Category]("name"))},
 		AfterWrite: categoryAudit(failAudit, pilot),
-	})
+	},
+	)
 }
 
 func archiveResource() flint.Registration {
@@ -507,7 +524,7 @@ func archiveResource() flint.Registration {
 		Fields: []flint.Field{
 			fields.Text("name", "Name", fields.Column("display_name")),
 		},
-	}, flint.ModelOptions[models.Category]{
+
 		Scope: func(ctx context.Context, query *model.Builder[models.Category]) *model.Builder[models.Category] {
 			return policies.CategoryScope(ctx, query).OrWhere("team_id", "=", 0)
 		},
@@ -523,7 +540,8 @@ func archiveResource() flint.Registration {
 				return query.WhereEq("revision", revision)
 			})),
 		},
-	})
+	},
+	)
 }
 
 func categoryAudit(failAudit bool, pilot *categoryLivePilot) func(context.Context, resource.Operation, models.Category) error {

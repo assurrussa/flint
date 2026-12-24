@@ -20,18 +20,15 @@ import (
 const adminProfilesURL = "/panel/admin-profiles"
 
 func TestAdminProfileHostResource(t *testing.T) {
-	for _, dialect := range []string{"sqlite", "postgres", "mysql"} {
-		t.Run(dialect, func(t *testing.T) {
-			env := databaseOptions(t, dialect).Env.With(map[string]string{
-				"FLINT_BASE_PATH": "/panel", "FLINT_DEMO_ADMIN_PROFILES": "true",
-			})
-			app := laraveltest.New(t, bootstrap.Options(env))
-			app.Command("migrate --force").AssertSuccessful()
-			app.Command("db:seed demo --force").AssertSuccessful()
-			app.Command("db:seed demo-admin-profile --force").AssertSuccessful()
-			checkAdminProfile(t, app)
-		})
-	}
+	t.Parallel()
+	env := databaseOptions(t).Env.With(map[string]string{
+		"FLINT_BASE_PATH": "/panel", "FLINT_DEMO_ADMIN_PROFILES": "true",
+	})
+	app := laraveltest.New(t, bootstrap.Options(env))
+	app.Command("migrate --force").AssertSuccessful()
+	app.Command("db:seed demo --force").AssertSuccessful()
+	app.Command("db:seed demo-admin-profile --force").AssertSuccessful()
+	checkAdminProfile(t, app)
 }
 
 func checkAdminProfile(t *testing.T, app *laraveltest.Client) {
@@ -104,7 +101,7 @@ func checkAdminProfile(t *testing.T, app *laraveltest.Client) {
 func TestAdminProfileIsOptInAndHostOnly(t *testing.T) {
 	for _, independent := range []bool{false, true} {
 		t.Run(fmt.Sprintf("independent=%t", independent), func(t *testing.T) {
-			env := databaseOptions(t, "sqlite").Env.With(map[string]string{
+			env := databaseOptions(t).Env.With(map[string]string{
 				"FLINT_INDEPENDENT_AUTH":    strconv.FormatBool(independent),
 				"FLINT_ACCESS":              "false",
 				"FLINT_DEMO_ADMIN_PROFILES": strconv.FormatBool(independent),

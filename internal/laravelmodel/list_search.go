@@ -30,20 +30,33 @@ func compileListSearch[T any](fields []binding) (filterBinding[T], error) {
 		return filterBinding[T]{}, nil
 	}
 	return filterBinding[T]{
-		trimSearch: true,
+		trimSearch:   true,
+		searchFields: searchable,
 		descriptor: resource.Filter{
 			Key: resource.Search, Label: "Search", Kind: resource.Search, Labels: map[string]string{"ru": "Поиск"},
 		},
-		prepare: func(raw string, projections map[string]managerProjection[T]) (crud.Predicate[T], error) {
+		prepare: func(raw string, projections map[string]managerProjection[T], fp resolvedFieldPolicy) (crud.Predicate[T], error) {
 			term := strings.TrimSpace(raw)
 			if !utf8.ValidString(term) || strings.ContainsRune(term, 0) {
 				return nil, resource.ErrInvalidQuery
+			}
+			active := searchable
+			if fp.restricted {
+				active = make([]binding, 0, len(searchable))
+				for _, field := range searchable {
+					if fp.canRead(field.field) {
+						active = append(active, field)
+					}
+				}
+				if len(active) == 0 {
+					return nil, resource.ErrInvalidQuery
+				}
 			}
 			return func(query *model.Builder[T]) *model.Builder[T] {
 				if term == "" {
 					return query
 				}
-				for i, field := range searchable {
+				for i, field := range active {
 					query = searchField(query, field, "%"+term+"%", i != 0, projections)
 				}
 				return query

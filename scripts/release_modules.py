@@ -3,14 +3,34 @@ import re
 import subprocess
 
 CORE = 'github.com/assurrussa/flint'
-UPLOADS, MCP, MEDIA, ANALYTICS = (f'{CORE}/integrations/{name}'
-                                  for name in ('gouploads', 'mcp', 'mediaresizer', 'analytics'))
-MODULES = {CORE: 'FLINT_RELEASE', UPLOADS: 'FLINT_GOUPLOADS_VERSION',
-           MCP: 'FLINT_MCP_VERSION', MEDIA: 'FLINT_MEDIARESIZER_VERSION', ANALYTICS: 'FLINT_ANALYTICS_VERSION'}
+UPLOADS, MCP, MEDIA, ANALYTICS, AUTHHUB, NOTIFYHUB, OIDC, LOCKS = (
+    f'{CORE}/integrations/{name}'
+    for name in ('gouploads', 'mcp', 'mediaresizer', 'analytics', 'authhub', 'notifyhub', 'oidc', 'locks')
+)
+MODULES = {
+    CORE: 'FLINT_RELEASE',
+    UPLOADS: 'FLINT_GOUPLOADS_VERSION',
+    MCP: 'FLINT_MCP_VERSION',
+    MEDIA: 'FLINT_MEDIARESIZER_VERSION',
+    ANALYTICS: 'FLINT_ANALYTICS_VERSION',
+    AUTHHUB: 'FLINT_AUTHHUB_VERSION',
+    NOTIFYHUB: 'FLINT_NOTIFYHUB_VERSION',
+    OIDC: 'FLINT_OIDC_VERSION',
+    LOCKS: 'FLINT_LOCKS_VERSION',
+}
 ADAPTERS = tuple(path for path in MODULES if path != CORE)
 ADAPTER_DIRS = tuple(path.removeprefix(CORE + '/') for path in ADAPTERS)
-DEPENDENCIES = {UPLOADS: {CORE}, MCP: {CORE}, MEDIA: {CORE, UPLOADS}, ANALYTICS: {CORE},
-                CORE + '/examples/starter': set(MODULES)}
+DEPENDENCIES = {
+    UPLOADS: {CORE},
+    MCP: {CORE},
+    MEDIA: {CORE, UPLOADS},
+    ANALYTICS: {CORE},
+    AUTHHUB: {CORE},
+    NOTIFYHUB: {CORE},
+    OIDC: {CORE},
+    LOCKS: set(),
+    CORE + '/examples/starter': set(MODULES),
+}
 
 
 def _requirements(manifest):

@@ -10,6 +10,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/ai"
 	"github.com/assurrussa/flint/examples/starter/posts"
+	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -35,7 +36,7 @@ func localModelAllowed(ctx context.Context, tool ai.Tool, id string) bool {
 	if id == "" {
 		return flint.Can(ctx, permission)
 	}
-	return flint.From(ctx).CheckAccess(ctx, permission) == nil
+	return flint.From(ctx).Access().Check(ctx, permission) == nil
 }
 
 // demoAssistant exercises the same draft and review paths without sending
@@ -96,18 +97,18 @@ func demoAssistant(products, personal bool) flint.Module {
 }
 
 // Keep the body out of the title-only MCP projection, even if both modules are active.
-func postDraftSource() flint.MCPSection {
-	return flint.MCPSection{
+func postDraftSource() mcp.Section {
+	return mcp.Section{
 		Title: postsTitle,
 		Authorize: func(ctx context.Context, _ resource.Operation) error {
 			return MCPPosts().Authorize(ctx, resource.Update)
 		},
-		Read: func(ctx context.Context, id string) (flint.MCPSectionRecord, error) {
+		Read: func(ctx context.Context, id string) (mcp.SectionRecord, error) {
 			row, err := authorPost(ctx, id)
 			if err != nil {
-				return flint.MCPSectionRecord{}, err
+				return mcp.SectionRecord{}, err
 			}
-			return flint.MCPSectionRecord{
+			return mcp.SectionRecord{
 				ID: id, Revision: strconv.FormatInt(row.Revision, 10), Values: map[string]any{postBody: row.Body},
 			}, nil
 		},

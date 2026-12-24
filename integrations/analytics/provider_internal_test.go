@@ -55,6 +55,9 @@ type provider struct {
 
 func fakeGoogle(t *testing.T) *provider {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	p := &provider{}
 	first := googleServer(t)
 	t.Cleanup(first.Close)

@@ -321,6 +321,9 @@ func TestRemoteCancellation(t *testing.T) {
 }
 
 func TestRemoteSlowBody(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	e := testEndpoint(t, new(remoteProbe))
 	done := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -370,6 +373,9 @@ func TestRemoteSlowBody(t *testing.T) {
 }
 
 func TestRemoteNetworkDeadlines(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	e := testEndpoint(t, new(remoteProbe))
 	// Network middleware must expose the underlying ResponseWriter.
 	req := remoteRequest(t, readMessage)
@@ -474,6 +480,9 @@ func TestRemoteParallelClients(t *testing.T) {
 
 func connectRemote(t *testing.T, e *endpoint) *mcp.ClientSession {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A local reverse proxy preserves the configured public host.
 		r.Host = "panel.example.com"

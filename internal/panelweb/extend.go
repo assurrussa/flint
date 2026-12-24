@@ -25,8 +25,7 @@ type ResourceExtension[T any] struct {
 	RelationManagers []laravelmodel.RelationManager[T]
 	Repeaters        []laravelmodel.Group[T]
 	Reactive         []laravelmodel.Reaction[T]
-	Actions          []resource.Action[T]
-	RecordActions    []laravelmodel.RecordAction[T]
+	Actions          []laravelmodel.RecordAction[T]
 	BulkUpdates      []resource.BulkUpdate
 	BatchEdit        []string
 
@@ -39,10 +38,14 @@ type ResourceExtension[T any] struct {
 	// NarrowScope runs in its own AND group after the base Scope and can only restrict rows.
 	NarrowScope func(context.Context, *model.Builder[T]) *model.Builder[T]
 	// AuthorizeAdd runs after the base Authorize; an operation is permitted only when both return nil.
-	AuthorizeAdd   func(context.Context, resource.Operation, *T) error
-	ValidateCreate func(context.Context, T) (validation.Errors, error)
-	ValidateUpdate func(context.Context, T) (validation.Errors, error)
-	AfterWrite     func(context.Context, resource.Operation, T) error
+	AuthorizeAdd func(context.Context, resource.Operation, *T) error
+	// NarrowFields runs after the base AuthorizeFields and intersects both policies.
+	NarrowFields func(context.Context) (resource.FieldPolicy, error)
+	// NarrowRecordFields runs after the base AuthorizeRecordFields and intersects both policies.
+	NarrowRecordFields func(context.Context, T) (resource.FieldPolicy, error)
+	ValidateCreate     func(context.Context, T) (validation.Errors, error)
+	ValidateUpdate     func(context.Context, T) (validation.Errors, error)
+	AfterWrite         func(context.Context, resource.Operation, T) error
 }
 
 type resourceDraft[T any] struct {
@@ -74,7 +77,6 @@ func cloneResourceDraft[T any](definition resource.Definition[T], options larave
 	} else {
 		definition.Presentation = resource.Presentation{}
 	}
-	definition.Actions = cloneActions(definition.Actions)
 	definition.BulkUpdates = cloneBulkUpdates(definition.BulkUpdates)
 	definition.BatchEdit = slices.Clone(definition.BatchEdit)
 	definition.Fields = cloneFields(definition.Fields)
@@ -85,7 +87,7 @@ func cloneResourceDraft[T any](definition resource.Definition[T], options larave
 	options.Relations = slices.Clone(options.Relations)
 	options.RelationManagers = slices.Clone(options.RelationManagers)
 	options.Reactive = slices.Clone(options.Reactive)
-	options.RecordActions = slices.Clone(options.RecordActions)
+	options.Actions = slices.Clone(options.Actions)
 	options.Repeaters = slices.Clone(options.Repeaters)
 
 	return resourceDraft[T]{definition: definition, options: options}
@@ -108,14 +110,6 @@ func cloneFields(fields []resource.Field) []resource.Field {
 	return cloned
 }
 
-func cloneActions[T any](actions []resource.Action[T]) []resource.Action[T] {
-	cloned := slices.Clone(actions)
-	for i := range cloned {
-		cloned[i].Labels = maps.Clone(cloned[i].Labels)
-	}
-	return cloned
-}
-
 func cloneBulkUpdates(updates []resource.BulkUpdate) []resource.BulkUpdate {
 	cloned := slices.Clone(updates)
 	for i := range cloned {
@@ -127,7 +121,6 @@ func cloneBulkUpdates(updates []resource.BulkUpdate) []resource.BulkUpdate {
 
 func applyResourceExtension[T any](draft *resourceDraft[T], ext ResourceExtension[T]) error {
 	draft.definition.Fields = append(draft.definition.Fields, cloneFields(ext.Fields)...)
-	draft.definition.Actions = append(draft.definition.Actions, cloneActions(ext.Actions)...)
 	draft.definition.BulkUpdates = append(draft.definition.BulkUpdates, cloneBulkUpdates(ext.BulkUpdates)...)
 	draft.definition.BatchEdit = append(draft.definition.BatchEdit, ext.BatchEdit...)
 
@@ -136,7 +129,7 @@ func applyResourceExtension[T any](draft *resourceDraft[T], ext ResourceExtensio
 	draft.options.RelationManagers = append(draft.options.RelationManagers, ext.RelationManagers...)
 	draft.options.Repeaters = append(draft.options.Repeaters, ext.Repeaters...)
 	draft.options.Reactive = append(draft.options.Reactive, ext.Reactive...)
-	draft.options.RecordActions = append(draft.options.RecordActions, ext.RecordActions...)
+	draft.options.Actions = append(draft.options.Actions, ext.Actions...)
 
 	err := applyPresentationExtension(
 		&draft.definition.Presentation, ext.AddTabs, ext.AddSections, ext.AppendFields,
@@ -169,6 +162,7 @@ func chainResourceHooks[T any](opts *laravelmodel.Options[T], ext ResourceExtens
 			return add(ctx, op, record)
 		}
 	}
+	chainFieldPolicies(opts, ext)
 	opts.ValidateCreate = chainResourceValidator(opts.ValidateCreate, ext.ValidateCreate)
 	opts.ValidateUpdate = chainResourceValidator(opts.ValidateUpdate, ext.ValidateUpdate)
 	if ext.AfterWrite != nil {
@@ -181,6 +175,45 @@ func chainResourceHooks[T any](opts *laravelmodel.Options[T], ext ResourceExtens
 				}
 			}
 			return after(ctx, op, record)
+		}
+	}
+}
+
+func chainFieldPolicies[T any](opts *laravelmodel.Options[T], ext ResourceExtension[T]) {
+	if ext.NarrowFields != nil {
+		prev := opts.AuthorizeFields
+		narrow := ext.NarrowFields
+		opts.AuthorizeFields = func(ctx context.Context) (resource.FieldPolicy, error) {
+			next, err := narrow(ctx)
+			if err != nil {
+				return resource.NoFields(), err
+			}
+			if prev == nil {
+				return next, nil
+			}
+			base, err := prev(ctx)
+			if err != nil {
+				return resource.NoFields(), err
+			}
+			return base.Intersect(next), nil
+		}
+	}
+	if ext.NarrowRecordFields != nil {
+		prev := opts.AuthorizeRecordFields
+		narrow := ext.NarrowRecordFields
+		opts.AuthorizeRecordFields = func(ctx context.Context, record T) (resource.FieldPolicy, error) {
+			next, err := narrow(ctx, record)
+			if err != nil {
+				return resource.NoFields(), err
+			}
+			if prev == nil {
+				return next, nil
+			}
+			base, err := prev(ctx, record)
+			if err != nil {
+				return resource.NoFields(), err
+			}
+			return base.Intersect(next), nil
 		}
 	}
 }

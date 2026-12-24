@@ -22,12 +22,12 @@ on the [Laravel Go model](../examples/starter/models/demo_catalog.go).
 In the starter, `DemoProduct.SellerID` holds the key and `Seller` is a
 `*DemoSeller` with the tag `model:"belongs_to,foreign_key=seller_id"`.
 
-Add the selector to the product's `flint.ModelOptions`. This is the
+Add the selector to the product's `flint.Resource[models.DemoProduct]`. This is the
 [starter declaration](../examples/starter/bootstrap/catalog.go) with the
 label translations and list visibility options omitted.
 
 ```go
-options.Relations = []flint.Relation[models.DemoProduct]{
+res.Relations = []flint.Relation[models.DemoProduct]{
     flint.BelongsTo[models.DemoProduct]("seller", "Seller account", "seller",
         availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
         fields.Editable(), fields.Required(), fields.SearchChoicesBy("name")),
@@ -45,17 +45,6 @@ context. Try selecting a seller, saving and reopening the product. Then submit
 an ID outside the permitted scope. The server must reject it.
 Use [`flint.Related`](relation-manager.md) for a tab that manages links
 on an existing record independently of a form submission.
-
-<details lang="ru">
-<summary>Как выбрать связанного продавца в форме товара</summary>
-
-Опишите связь `Seller` в модели Laravel Go. В `ModelOptions.Relations`
-укажите `flint.BelongsTo` с ключом `seller` и передайте функцию выборки
-доступных продавцов. Добавьте `fields.Editable()` и
-`fields.SearchChoicesBy("name")`. При сохранении товара Flint проверяет
-выбранный `seller_id` ещё раз в транзакции.
-
-</details>
 
 ### Search and validate choices
 
@@ -201,8 +190,8 @@ connection. It uses a snapshot because the existing session table has no
 revision column.
 
 ```go
-definition.Concurrency = flint.Concurrency{Snapshot: true}
-options.Connection = businessDB
+res.Concurrency = flint.Concurrency{Snapshot: true}
+res.Connection = businessDB
 ```
 
 Choose one concurrency mode. The snapshot is an opaque token calculated
@@ -211,7 +200,7 @@ fields and sorted IDs of the declared collections. Use the same stable
 application key on every replica. No snapshot column or panel migration
 is required. The [connection rules](resource-forms.md#use-a-separate-database-for-ordinary-forms)
 also apply to searches, previews, validation and writes. Set
-`ModelOptions.Connection` explicitly to use a different database.
+`flint.Resource[T].Connection` explicitly to use a different database.
 A scope alone cannot redirect a snapshot or many-to-many form, even
 when the application supplies its own writer.
 
@@ -287,3 +276,69 @@ at startup. Other resources continue to work with the previous client.
 
 Run `make test-browser-relations` for the Starter and `make test-consumer`
 for the packaged SDKs and the training application.
+
+## Editable pivot fields on BelongsToMany
+
+When a join table carries extra attributes (such as `role` or `expires_at` on a
+project membership), declare them directly on `flint.BelongsToMany` with
+`PivotFields(...)` (or on a relation manager via `flint.Related.PivotFields(...)`):
+
+```go
+members := flint.BelongsToMany[Project](
+    "members", "Members", "members", availableUsers,
+    func(u User) string { return u.Name },
+    fields.Editable(), fields.SearchChoicesBy("name"),
+).AllowAttach(canLinkMember).AllowDetach(canLinkMember).PivotFields(
+    fields.Select("role", "Project role", memberRoles, fields.Editable(), fields.Required()),
+    fields.Date("expires_at", "Access until", fields.Editable(), fields.Nullable()),
+).Build()
+```
+
+Pivot fields respect `AuthorizeFields` and `AuthorizeRecordFields` using
+composite keys (`members.role`, `members.expires_at`), participate in signed
+concurrency snapshots, advance numeric revisions on pivot-only edits, and record
+diffs in audit history.
+
+## QuickCreate modal on BelongsTo
+
+Allow staff to create a missing related record without leaving an unsaved parent
+form by chaining `WithQuickCreate(targetResourceKey, fieldKeys...)` on
+`flint.BelongsTo` (or `fields.QuickCreate(...)` on options):
+
+```go
+seller := flint.BelongsTo[Product](
+    "seller", "Seller", "seller", availableSellers,
+    func(s Seller) string { return s.Name },
+    fields.Editable(), fields.Required(),
+).WithQuickCreate("sellers", "name", "email")
+```
+
+The server checks `resource.Create` on the target resource and hides the
+`+ Create` button automatically when the actor lacks permission or when
+read-only `RolePreview` is active. Submitting the modal runs the target
+resource's normal `AuthorizeFields`, `ValidateCreate` and database transaction,
+then selects the newly created record in the parent form without losing unsaved
+edits.
+
+## Polymorphic selector (`flint.MorphToSelect`)
+
+When a model carries a polymorphic pair such as `CommentableType` / `CommentableID`
+tagged `model:"morph_to,..."`, expose an editable composite type + record picker
+with `flint.MorphToSelect[T]` and `flint.MorphOption[R]`:
+
+```go
+commentable := flint.MorphToSelect[Comment](
+    "commentable", "Target", "commentable",
+    []flint.MorphTarget{
+        flint.MorphOption[Post]("post", "Post", visiblePosts, func(p Post) string { return p.Title }),
+        flint.MorphOption[Video]("video", "Video", visibleVideos, func(v Video) string { return v.Title }),
+    },
+    fields.Editable(), fields.Required(),
+)
+```
+
+Every `MorphOption` scope must add an explicit predicate (for example tenant
+filtering or `q.Where("id", ">", 0)`). On reads Flint formats the target with
+a type badge; on create/update it verifies inside the resource transaction on
+the same `Connection` that `(morph_type, morph_id)` belongs to the declared
+`targets` allowlist and passes the target model's `scope`.

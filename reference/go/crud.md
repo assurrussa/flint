@@ -35,21 +35,27 @@ DecimalRange filters a numeric.Decimal column by an inclusive "min..max" range.
 
 ### Exact
 
-`func Exact[T any](key string) Filter[T]` · [Source](../../crud/filters.go#L36)
+`func Exact[T any](key string) Filter[T]` · [Source](../../crud/filters.go#L37)
 
 Exact filters a readable resource field by its public key.
 
 ### ExcludeFilters
 
-`func ExcludeFilters[T any](keys ...string) Option[T]` · [Source](../../crud/filters.go#L185)
+`func ExcludeFilters[T any](keys ...string) Option[T]` · [Source](../../crud/filters.go#L249)
 
 ExcludeFilters removes inherited exact or named filters by public key.
 
 ### FilterOptions
 
-`func FilterOptions[T any](options []Option[T]) ([]Filter[T], []string)` · [Source](../../crud/filters.go#L191)
+`func FilterOptions[T any](options []Option[T]) ([]Filter[T], []string)` · [Source](../../crud/filters.go#L255)
 
 FilterOptions collects all resource additions and exclusions. Exclusions apply only to inherited filters, regardless of option order.
+
+### In
+
+`func In[T any](key string, label string, choices []resource.Choice, where func(*model.Builder[T], []string) *model.Builder[T]) Filter[T]` · [Source](../../crud/filters.go#L87)
+
+In declares a multi-value filter backed by fixed choices and rendered as a multi-select ChoicePicker. Selected values are transmitted as a comma-separated list, validated against choices, deduplicated, and passed to where.
 
 ### IntRange
 
@@ -69,9 +75,15 @@ ModelScope adapts a native Laravel scope to ModelOptions.Scope. Flint groups the
 
 NumberRange filters a floating-point column by an inclusive "min..max" range, rejecting NaN and Inf.
 
+### ParseMultiValues
+
+`func ParseMultiValues(raw string, allowed map[string]struct{}) ([]string, error)` · [Source](../../crud/filters.go#L121)
+
+ParseMultiValues splits a comma-separated multi-select filter parameter, validates against allowed (when non-nil), and returns unique values.
+
 ### Scope
 
-`func Scope[T any, V Value](key string, label string, where func(*model.Builder[T], V) *model.Builder[T]) Filter[T]` · [Source](../../crud/filters.go#L42)
+`func Scope[T any, V Value](key string, label string, where func(*model.Builder[T], V) *model.Builder[T]) Filter[T]` · [Source](../../crud/filters.go#L43)
 
 Scope filters a resource by a named, typed predicate. The callback must add conditions to the supplied builder and return it. The callback is trusted host code.
 
@@ -89,19 +101,19 @@ ScopeValue binds a parameterized Laravel model scope to a list filter. The facto
 
 ### Search
 
-`func Search[T any](where func(*model.Builder[T], string) *model.Builder[T]) Filter[T]` · [Source](../../crud/filters.go#L68)
+`func Search[T any](where func(*model.Builder[T], string) *model.Builder[T]) Filter[T]` · [Source](../../crud/filters.go#L69)
 
 Search declares a custom list search using the application’s typed scope. Use it instead of field-based Searchable when authorization or matching needs extra relationship predicates.
 
 ### Toggle
 
-`func Toggle[T any](key string, label string, where func(*model.Builder[T], bool) *model.Builder[T]) Filter[T]` · [Source](../../crud/filters.go#L76)
+`func Toggle[T any](key string, label string, where func(*model.Builder[T], bool) *model.Builder[T]) Filter[T]` · [Source](../../crud/filters.go#L77)
 
 Toggle declares a boolean scope rendered as a checkbox. A checked box sends true and clearing it omits the parameter. Explicit false still reaches where.
 
 ### WithFilters
 
-`func WithFilters[T any](filters ...Filter[T]) Option[T]` · [Source](../../crud/filters.go#L180)
+`func WithFilters[T any](filters ...Filter[T]) Option[T]` · [Source](../../crud/filters.go#L244)
 
 WithFilters adds filters to this resource, after applying exclusions.
 
@@ -120,19 +132,19 @@ Argument holds a filter value for a resource query. Construct one with Key.Set.
 
 ### Filter
 
-`type Filter[T any] struct` · [Source](../../crud/filters.go#L28)
+`type Filter[T any] struct` · [Source](../../crud/filters.go#L29)
 
 Filter describes an exact field binding or an application-defined predicate.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Descriptor`](../../crud/filters.go#L151) | `Descriptor() resource.Filter` Descriptor returns metadata for the list controls. |
-| [`IsExact`](../../crud/filters.go#L159) | `IsExact() bool` IsExact reports whether this filter is bound to a readable resource field. |
-| [`IsScope`](../../crud/filters.go#L162) | `IsScope() bool` IsScope reports whether this filter declares a predicate. |
+| [`Descriptor`](../../crud/filters.go#L215) | `Descriptor() resource.Filter` Descriptor returns metadata for the list controls. |
+| [`IsExact`](../../crud/filters.go#L223) | `IsExact() bool` IsExact reports whether this filter is bound to a readable resource field. |
+| [`IsScope`](../../crud/filters.go#L226) | `IsScope() bool` IsScope reports whether this filter declares a predicate. |
 | [`IsScopeToggle`](../../crud/scopes.go#L61) | `IsScopeToggle() bool` IsScopeToggle reports whether explicit false disables a native scope. |
-| [`Prepare`](../../crud/filters.go#L165) | `Prepare(raw string) (Predicate[T], error)` Prepare validates input and binds it to a named predicate without running it. |
-| [`WithLabels`](../../crud/filters.go#L144) | `WithLabels(labels map[string]string) Filter[T]` WithLabels adds localized labels for a named filter. |
-| [`WithTooltip`](../../crud/filters.go#L138) | `WithTooltip(text string) Filter[T]` WithTooltip supplies plain text help for this filter. |
+| [`Prepare`](../../crud/filters.go#L229) | `Prepare(raw string) (Predicate[T], error)` Prepare validates input and binds it to a named predicate without running it. |
+| [`WithLabels`](../../crud/filters.go#L208) | `WithLabels(labels map[string]string) Filter[T]` WithLabels adds localized labels for a named filter. |
+| [`WithTooltip`](../../crud/filters.go#L202) | `WithTooltip(text string) Filter[T]` WithTooltip supplies plain text help for this filter. |
 
 ### Key
 
@@ -146,18 +158,18 @@ Key names a public filter and fixes the type accepted by its Set method.
 
 ### Option
 
-`type Option[T any] struct` · [Source](../../crud/filters.go#L174)
+`type Option[T any] struct` · [Source](../../crud/filters.go#L238)
 
 Option changes the inherited filters for one resource registration.
 
 ### Predicate
 
-`type Predicate[T any] func(*model.Builder[T]) *model.Builder[T]` · [Source](../../crud/filters.go#L25)
+`type Predicate[T any] func(*model.Builder[T]) *model.Builder[T]` · [Source](../../crud/filters.go#L26)
 
 Predicate adds conditions to a query supplied by Flint. Inside a filter it receives an isolated condition group, not an authorized query.
 
 ### Value
 
-`type Value interface` · [Source](../../crud/filters.go#L19)
+`type Value interface` · [Source](../../crud/filters.go#L20)
 
 Value is a supported filter value. Integers are passed as signed decimal values.

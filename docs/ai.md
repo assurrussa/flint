@@ -5,9 +5,10 @@ from a saved record. The host chooses the model, the fields each provider
 may receive and the tasks staff can run. Omit `ai.New` to leave the
 assistant and both routes out of the panel. No MCP key or server is required.
 
-The Laravel Go version pinned in [go.mod](../go.mod), v0.4.0, has no
-built-in AI SDK. Flint accepts a Go function. Your application owns any
-external client, its credentials and its data retention policy.
+On Laravel Go `v0.5.0`, Flint integrates directly with the native Laravel Go AI
+SDK via `ai.LaravelAgent` and `ai.LaravelPrompt`, and also accepts any custom Go
+function via `ai.Provider`. Your application still owns provider credentials,
+prompt templates, field allowlists and data retention policies.
 
 ## Try the Starter
 
@@ -65,7 +66,7 @@ To preview a translation, enter the post ID from the edit URL in
 choose a language. This example adds a sample language prefix.
 
 The [Starter source](../examples/starter/bootstrap/assistant.go) registers
-an `ai.Section` with its own read permission and a host-owned `MCPSection`.
+an `ai.Section` with its own read permission and a host-owned `mcp.Section`.
 The read callback checks the author and returns the saved body and revision.
 Flint checks the permission, record and revision again before showing a
 draft. The external [MCP](mcp.md) section still exposes only IDs and titles.
@@ -168,7 +169,7 @@ confirmation to `/ai/confirm`. The server checks the submitted change and
 current permissions again. Confirmation does not call the provider. A stale
 version returns HTTP 409. Reopen the record before generating another draft.
 
-The [panel integration test](../ai_integration_test.go) covers a denied
+The [panel integration test](../e2etest/ai_integration_test.go) covers a denied
 record, permission revocation before confirmation and a repeated confirmation.
 
 ### Review multiple records
@@ -185,4 +186,4 @@ IDs, versions and proposed values. It applies all changes in a single
 transaction using the same access, version and audit checks as a reviewed
 single record. A stale version or denied record prevents the whole write.
 The provider never receives the confirmation or another record's result.
-See the [batch integration test](../ai_batch_integration_test.go).
+See the [batch integration test](../e2etest/ai_batch_integration_test.go).

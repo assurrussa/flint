@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,12 +10,16 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from release_modules import CORE
+from release_policy import BASELINE, PINS, SERIES, matrix_source, supported
 from upgrade_client import (archive_proof, check_integrity, check_package, check_unchanged, installed_package,
                             snapshot, sources, vite_update)
 from upgrade_database import SQLite
 from upgrade_matrix import optional_state, original_posts, prepare_fields, products, translations
 from upgrade_mcp import checkpoint
+from upgrade_sdk import build_sdk, rc_sdk_versions
 
 
 class UpgradeChecks(unittest.TestCase):
@@ -22,6 +27,102 @@ class UpgradeChecks(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.host = Path(scratch.name)
+        # Exercise the first-release contract independently of future live pins.
+        for override in (patch.dict(SERIES, {CORE: "v1.0.0"}), patch.dict(PINS, sdk="1.0.0", upgradeFrom=[])):
+            override.start()
+            self.addCleanup(override.stop)
+
+    def test_rc_source_is_explicit_and_outside_stable_guarantees(self):
+        source = "v1.0.0-rc.3"
+        with patch.dict(PINS, upgradeFrom=[]):
+            self.assertEqual(matrix_source("", "HEAD"), BASELINE)
+            self.assertRaises(ValueError, supported, [source], "v1.0.0")
+            for tag in (source, "refs/tags/" + source):
+                for target in ("HEAD", "v1.0.0-rc.4", "refs/tags/v1.0.0"):
+                    self.assertEqual(matrix_source(tag, target), "refs/tags/" + source)
+            for tag in ("v1.0.0", "v1.0.0-rc.1", "v1.0.0-rc.2", "v1.0.0-rc.03", "v1.1.0-rc.4"):
+                self.assertRaises(ValueError, matrix_source, tag, "HEAD")
+            for target in (source, "refs/tags/v1.0.0-rc.2", "v1.0.0-rc.04", "v1.1.0"):
+                self.assertRaises(ValueError, matrix_source, source, target)
+
+    def test_rc_upgrade_checks_target_lineage_and_version(self):
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=self.host, text=True).strip()
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                   GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.test",
+                   GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.test")
+        source = "v1.0.0-rc.3"
+        with patch.dict(os.environ, env, clear=True):
+            git("init", "-q")
+            tree = git("write-tree")
+            before = git("commit-tree", tree, "-m", "source")
+            after = git("commit-tree", tree, "-p", before, "-m", "target")
+            git("tag", source, before)
+
+            def versions(target="", commit=after, **settings):
+                return rc_sdk_versions(source, target, before, commit, settings, self.host)
+
+            self.assertEqual(versions(), ("1.0.0-rc.3", "1.0.0"))
+            self.assertEqual(versions(FLINT_CANDIDATE_RC="4"), ("1.0.0-rc.3", "1.0.0-rc.4"))
+            self.assertRaisesRegex(ValueError, "newer RC", versions, commit=before)
+            self.assertRaisesRegex(ValueError, "ancestor", versions, commit=git("commit-tree", tree, "-m", "other"))
+            self.assertRaisesRegex(ValueError, "newer RC", versions, FLINT_SDK_VERSION="1.0.0-rc.2")
+            self.assertRaisesRegex(ValueError, "disagree", versions, FLINT_CANDIDATE_RC="4", FLINT_SDK_VERSION="1.0.0")
+            git("tag", "v1.0.0-rc.4", after)
+            self.assertEqual(versions(), ("1.0.0-rc.3", "1.0.0-rc.4"))
+            self.assertRaisesRegex(ValueError, "does not match", versions, FLINT_SDK_VERSION="1.0.0")
+            git("tag", "v1.0.0", after)
+            self.assertEqual(versions(), ("1.0.0-rc.3", "1.0.0"))
+            self.assertEqual(versions("v1.0.0-rc.4"), ("1.0.0-rc.3", "1.0.0-rc.4"))
+
+    def test_versioned_sdk_builds_are_isolated_and_checked(self):
+        seen = []
+
+        def npm(args, *, check, env, cwd=None):
+            version = env["FLINT_SDK_VERSION"]
+            if args[1] == "ci":
+                self.assertEqual(cwd, self.host / version / "ui")
+                self.assertNotIn("--prefix", args)
+                self.assertFalse((cwd / "node_modules").exists())
+                seen.append(("ci", version, env.get("FLINT_CANDIDATE_RC")))
+                return
+            seen.append((args[-1], version, env.get("FLINT_CANDIDATE_RC")))
+            if args[-1] == "build":
+                for client in ("react", "vue"):
+                    path = args[2] / "dist" / client / "flint-manifest.json"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(json.dumps({"client": client, "sdkVersion": version}))
+            elif args[-1] == "pack-sdk":
+                for client in ("react", "vue", "react-components", "vue-components"):
+                    path = args[2] / "sdk" / f"flint-{client}.tgz"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    metadata = args[2] / "package.json"
+                    metadata.write_text(json.dumps({"name": f"@assurrussa/flint-{client}", "version": version}))
+                    with tarfile.open(path, "w:gz") as archive:
+                        archive.add(metadata, "package/package.json")
+
+        with patch.dict(os.environ, FLINT_CANDIDATE_RC="4", FLINT_SDK_VERSION="1.0.0-rc.4"), \
+                patch("upgrade_sdk.subprocess.run", side_effect=npm):
+            for version, candidate in (("1.0.0-rc.3", "3"), ("1.0.0-rc.4", "4"), ("1.0.0", None)):
+                source = self.host / version
+                (source / "ui").mkdir(parents=True)
+                build_sdk(source, version)
+                self.assertEqual(seen[-3:], [(cmd, version, candidate) for cmd in ("ci", "build", "pack-sdk")])
+            self.assertEqual(os.environ["FLINT_CANDIDATE_RC"], "4")
+            with patch("upgrade_sdk.subprocess.run"):
+                self.assertRaisesRegex(ValueError, "expected upgrade SDK", build_sdk, source, "1.0.0-rc.3")
+                components = "ui/sdk/flint-vue-components.tgz"
+                shutil.copyfile(self.host / "1.0.0-rc.3" / components, source / components)
+                self.assertRaisesRegex(ValueError, "flint-vue-components", build_sdk, source, "1.0.0")
+
+    def test_upgrade_cannot_replace_shared_node_modules(self):
+        (self.host / "ui").mkdir()
+        (self.host / "ui/node_modules").symlink_to(Path.cwd() / "ui/node_modules")
+        with patch("upgrade_sdk.subprocess.run") as run:
+            self.assertRaisesRegex(ValueError, "shared upgrade dependencies", build_sdk, self.host, "1.0.0")
+            run.assert_not_called()
 
     def test_vite_update_uses_the_selected_client_without_editing_host_files(self):
         for client, version in (("react", "8.3.8"), ("vue", "8.4.0")):
@@ -31,6 +132,7 @@ class UpgradeChecks(unittest.TestCase):
             scaffold.mkdir(parents=True)
             target = json.dumps({"devDependencies": {"vite": version}})
             (scaffold / "package.json").write_text(target)
+            (scaffold / "package-lock.json").write_text("{}")
             manifest = ui / "package.json"
             old = json.dumps({"devDependencies": {"vite": "8.3.3"}, "private": True})
             manifest.write_text(old)
@@ -38,6 +140,32 @@ class UpgradeChecks(unittest.TestCase):
             self.assertEqual(manifest.read_text(), old)
             manifest.write_text(target)
             self.assertIsNone(vite_update(ui, self.host))
+
+    def test_unlocked_scaffold_keeps_the_exact_release_pin(self):
+        ui = self.host / "flint-ui/react"
+        scaffold = self.host / "ui/scaffold/react"
+        ui.mkdir(parents=True)
+        scaffold.mkdir(parents=True)
+        (scaffold / "package.json").write_text(json.dumps({"devDependencies": {"vite": "^8.0.0"}}))
+        pin = json.dumps({"devDependencies": {"vite": "8.3.8"}})
+        (self.host / "ui/package.json").write_text(pin)
+        manifest = ui / "package.json"
+        manifest.write_text(pin)
+        self.assertIsNone(vite_update(ui, self.host))
+        manifest.write_text(json.dumps({"devDependencies": {"vite": "8.3.3"}}))
+        self.assertEqual(vite_update(ui, self.host), "8.3.8")
+
+    @staticmethod
+    def lock_for_archive(client):
+        name = f"@assurrussa/flint-{client}"
+        archive = Path(f"ui/sdk/flint-{client}.tgz")
+        contents = archive.read_bytes()
+        expected = archive_proof(contents, name)
+        with tarfile.open(archive, "r:gz") as source:
+            entry = json.load(source.extractfile("package/package.json"))
+        entry["resolved"] = "file:flint-sdk.tgz"
+        entry["integrity"] = expected["integrity"]
+        return {"packages": {"node_modules/" + name: entry}}
 
     def test_corrupt_archive_and_integrity(self):
         for client in ("react", "vue"):
@@ -47,7 +175,7 @@ class UpgradeChecks(unittest.TestCase):
             lock = ui / "package-lock.json"
             original = Path(f"ui/sdk/flint-{client}.tgz")
             shutil.copyfile(original, archive)
-            shutil.copyfile(f"ui/scaffold/{client}/package-lock.json", lock)
+            lock.write_text(json.dumps(self.lock_for_archive(client)))
             cmd = [sys.executable, "-B", "scripts/upgrade_client.py", ui, ".", "preflight"]
             subprocess.run(cmd, check=True)
             archive.write_bytes(b"damaged archive")
@@ -93,7 +221,7 @@ class UpgradeChecks(unittest.TestCase):
             ui = self.host / "flint-ui" / client
             ui.mkdir(parents=True)
             sdk = Path(f"ui/sdk/flint-{client}.tgz").read_bytes()
-            data = json.loads(Path(f"ui/scaffold/{client}/package-lock.json").read_text())
+            data = self.lock_for_archive(client)
             path = f"node_modules/@assurrussa/flint-{client}"
             entry = data["packages"][path]
             changes = {

@@ -13,6 +13,9 @@ import (
 )
 
 func TestStrictDoctorUsesPrimaryAndRedactsErrors(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	const secret = "secret-writer-url"
 	conn, err := db.Open(db.Config{
 		URL:       "sqlite://" + filepath.Join(t.TempDir(), secret+".sqlite"),
@@ -58,6 +61,9 @@ func TestStrictDoctorMissingWriter(t *testing.T) {
 }
 
 func TestStrictDoctorRequiresExecutionStorageOnlyWithOperations(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full suite")
+	}
 	conn, err := db.Open(db.Config{URL: "sqlite:" + filepath.Join(t.TempDir(), "business.sqlite")}, sqlite.Driver)
 	if err != nil {
 		t.Fatal(err)

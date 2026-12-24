@@ -131,7 +131,23 @@ func (m *manyField[T, R]) choices(ctx context.Context, draft Draft[T]) (*model.B
 	return apply(q), nil
 }
 
-func (m *manyField[T, R]) resolve(ctx context.Context, draft *Draft[T], raw json.RawMessage, term string,
+func (m *manyField[T, R]) currentPivot(
+	ctx context.Context, parent T, ids []string, fp resolvedFieldPolicy,
+) (map[string]map[string]any, error) {
+	if len(m.pivot) == 0 || len(ids) == 0 {
+		return map[string]map[string]any{}, nil
+	}
+	parentID, ok := relationID(reflect.ValueOf(parent).FieldByIndex(m.parentKey.index))
+	if !ok {
+		return map[string]map[string]any{}, nil
+	}
+	return readPivotRows(ctx, m.join, parentID, ids, m.pivot, func(pf resource.Field) bool {
+		return pivotFieldAllowed(fp, m.spec.field.Key, pf, resource.List)
+	})
+}
+
+func (m *manyField[T, R]) resolve(ctx context.Context, draft *Draft[T], raw json.RawMessage,
+	pivotRaw map[string]map[string]json.RawMessage, fp resolvedFieldPolicy, term string,
 	preview *resource.FormPreview,
 ) (groupWriter[T], error) {
 	var existing []string
@@ -154,7 +170,7 @@ func (m *manyField[T, R]) resolve(ctx context.Context, draft *Draft[T], raw json
 		// the candidate with the empty selection that will be persisted.
 		reflect.ValueOf(&draft.Current).Elem().FieldByIndex(m.index).Set(reflect.ValueOf([]R{}))
 		if len(existing) > 0 {
-			return m.stage(ctx, draft, existing, ids, nil)
+			return m.stage(ctx, draft, existing, ids, nil, nil, nil)
 		}
 		return nil, nil //nolint:nilnil // An inactive empty selection needs no writer.
 	}
@@ -185,10 +201,100 @@ func (m *manyField[T, R]) resolve(ctx context.Context, draft *Draft[T], raw json
 		}
 	}
 	reflect.ValueOf(&draft.Current).Elem().FieldByIndex(m.index).Set(reflect.ValueOf(selected))
-	if slices.Equal(existing, ids) {
-		return nil, nil //nolint:nilnil // No pivot changes need a writer.
+
+	attachPivot, updatePivot, err := m.stagePivot(ctx, draft, existing, ids, pivotRaw, fp)
+	if err != nil {
+		return nil, err
 	}
-	return m.stage(ctx, draft, existing, ids, selected)
+	if slices.Equal(existing, ids) && len(updatePivot) == 0 {
+		return nil, nil //nolint:nilnil // No membership or pivot changes need a writer.
+	}
+	return m.stage(ctx, draft, existing, ids, selected, attachPivot, updatePivot)
+}
+
+func (m *manyField[T, R]) stagePivot(
+	ctx context.Context, draft *Draft[T], existing, ids []string,
+	pivotRaw map[string]map[string]json.RawMessage, fp resolvedFieldPolicy,
+) (attachPivot, updatePivot map[string]db.Values, err error) {
+	if len(m.pivot) == 0 {
+		if len(pivotRaw) > 0 {
+			return nil, nil, resource.ErrInvalidQuery
+		}
+		return nil, nil, nil
+	}
+	for id := range pivotRaw {
+		if _, selected := slices.BinarySearch(ids, id); !selected {
+			return nil, nil, codedValidation(map[string]fieldProblem{m.spec.field.Key: invalidChoice()})
+		}
+	}
+	var current map[string]map[string]any
+	if draft.Original != nil && len(existing) > 0 {
+		current, err = m.currentPivot(ctx, *draft.Original, existing, resolvedFieldPolicy{})
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	op := resource.Create
+	if draft.Original != nil {
+		op = resource.Update
+	}
+	allowWrite := func(pf resource.Field) bool {
+		return pivotFieldAllowed(fp, m.spec.field.Key, pf, op)
+	}
+	attachPivot = make(map[string]db.Values)
+	updatePivot = make(map[string]db.Values)
+	for _, id := range ids {
+		if err := m.stagePivotItem(id, existing, pivotRaw[id], current[id], op, allowWrite, attachPivot, updatePivot); err != nil {
+			return nil, nil, err
+		}
+	}
+	return attachPivot, updatePivot, nil
+}
+
+func (m *manyField[T, R]) stagePivotItem(
+	id string, existing []string, rawRow map[string]json.RawMessage, curRow map[string]any,
+	op resource.Operation, allowWrite func(resource.Field) bool,
+	attachPivot, updatePivot map[string]db.Values,
+) error {
+	_, isExisting := slices.BinarySearch(existing, id)
+	if !isExisting {
+		vals, _, err := decodePivotInput(m.pivot, rawRow, op, true, allowWrite, m.spec.field.Key+"."+id)
+		if err != nil {
+			return err
+		}
+		if len(vals) > 0 {
+			attachPivot[id] = vals
+		}
+		return nil
+	}
+	if len(rawRow) == 0 {
+		return nil
+	}
+	vals, pubVals, err := decodePivotInput(m.pivot, rawRow, op, false, allowWrite, m.spec.field.Key+"."+id)
+	if err != nil {
+		return err
+	}
+	if changed := diffPivotRow(m.pivot, curRow, vals, pubVals); len(changed) > 0 {
+		updatePivot[id] = changed
+	}
+	return nil
+}
+
+func diffPivotRow(specs []compiledPivotField, curRow map[string]any, vals db.Values, pubVals map[string]any) db.Values {
+	if len(vals) == 0 {
+		return nil
+	}
+	changed := make(db.Values)
+	for _, spec := range specs {
+		newPub, supplied := pubVals[spec.field.Key]
+		if !supplied {
+			continue
+		}
+		if curRow == nil || !reflect.DeepEqual(curRow[spec.field.Key], newPub) {
+			changed[spec.column] = vals[spec.column]
+		}
+	}
+	return changed
 }
 
 func (m *manyField[T, R]) preview(ctx context.Context, query *model.Builder[R], term string, selected []R,
@@ -219,7 +325,10 @@ func (m *manyField[T, R]) preview(ctx context.Context, query *model.Builder[R], 
 	return nil
 }
 
-func (m *manyField[T, R]) stage(ctx context.Context, draft *Draft[T], existing, ids []string, rows []R) (groupWriter[T], error) {
+func (m *manyField[T, R]) stage(
+	ctx context.Context, draft *Draft[T], existing, ids []string, rows []R,
+	attachPivot, updatePivot map[string]db.Values,
+) (groupWriter[T], error) {
 	removed := make([]string, 0, len(existing))
 	for _, id := range existing {
 		if _, keep := slices.BinarySearch(ids, id); !keep {
@@ -231,19 +340,39 @@ func (m *manyField[T, R]) stage(ctx context.Context, draft *Draft[T], existing, 
 		return nil, err
 	}
 	attach := make([]R, 0, len(rows))
+	var updates []struct {
+		row    R
+		values db.Values
+	}
 	for _, row := range rows {
-		if _, found := slices.BinarySearch(existing, m.target.choice(row).Value); found {
+		rowID := m.target.choice(row).Value
+		if _, found := slices.BinarySearch(existing, rowID); found {
+			vals, changed := updatePivot[rowID]
+			if !changed {
+				continue
+			}
+			if err := m.authorizeAttachPair(ctx, draft.Current, row); err != nil {
+				return nil, err
+			}
+			updates = append(updates, struct {
+				row    R
+				values db.Values
+			}{row: row, values: vals})
 			continue
 		}
-		if m.spec.attach == nil {
-			return nil, resource.ErrForbidden
-		}
-		if err := m.spec.attach(writeAuthorityContext(ctx), draft.Current, row); err != nil {
+		if err := m.authorizeAttachPair(ctx, draft.Current, row); err != nil {
 			return nil, err
 		}
 		attach = append(attach, row)
 	}
-	return m.writer(ids, attach, detach), nil
+	return m.writer(ids, attach, detach, attachPivot, updates), nil
+}
+
+func (m *manyField[T, R]) authorizeAttachPair(ctx context.Context, parent T, row R) error {
+	if m.spec.attach == nil {
+		return resource.ErrForbidden
+	}
+	return m.spec.attach(writeAuthorityContext(ctx), parent, row)
 }
 
 func (m *manyField[T, R]) removals(ctx context.Context, draft *Draft[T], removed []string) ([]R, error) {
@@ -273,19 +402,22 @@ func (m *manyField[T, R]) removals(ctx context.Context, draft *Draft[T], removed
 	return detach, nil
 }
 
-func (m *manyField[T, R]) writer(ids []string, attach, detach []R) groupWriter[T] {
+func (m *manyField[T, R]) writer(
+	ids []string, attach, detach []R, attachPivot map[string]db.Values,
+	updates []struct {
+		row    R
+		values db.Values
+	},
+) groupWriter[T] {
 	return func(ctx context.Context, parent T) error {
-		if len(detach) > 0 {
-			n, err := model.DetachFrom(ctx, &parent, m.spec.name, detach...)
-			if err != nil {
-				return err
-			}
-			if n != int64(len(detach)) {
-				return resource.ErrForbidden
-			}
+		if err := m.detachManyRows(ctx, &parent, detach); err != nil {
+			return err
 		}
-		if len(attach) > 0 {
-			if err := model.AttachTo(ctx, &parent, m.spec.name, attach...); err != nil {
+		if err := m.attachManyRows(ctx, &parent, attach, attachPivot); err != nil {
+			return err
+		}
+		for i := range updates {
+			if err := model.UpdateJoinRow(ctx, &parent, &updates[i].row, updates[i].values, m.spec.name); err != nil {
 				return err
 			}
 		}
@@ -298,4 +430,33 @@ func (m *manyField[T, R]) writer(ids []string, attach, detach []R) groupWriter[T
 		}
 		return nil
 	}
+}
+
+func (m *manyField[T, R]) detachManyRows(ctx context.Context, parent *T, detach []R) error {
+	if len(detach) == 0 {
+		return nil
+	}
+	n, err := model.DetachFrom(ctx, parent, m.spec.name, detach...)
+	if err != nil {
+		return err
+	}
+	if n != int64(len(detach)) {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
+func (m *manyField[T, R]) attachManyRows(ctx context.Context, parent *T, attach []R, attachPivot map[string]db.Values) error {
+	if len(attach) == 0 {
+		return nil
+	}
+	if len(attachPivot) == 0 {
+		return model.AttachTo(ctx, parent, m.spec.name, attach...)
+	}
+	links := make(map[*R]db.Values, len(attach))
+	for i := range attach {
+		rowID := m.target.choice(attach[i]).Value
+		links[&attach[i]] = attachPivot[rowID]
+	}
+	return model.AttachWith(ctx, parent, links, m.spec.name)
 }

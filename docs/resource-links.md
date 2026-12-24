@@ -26,4 +26,4 @@ Each method returns a new value. Filtering, sorting or changing the page size re
 - Omit a link on `resource.ErrForbidden` or `resource.ErrNotFound`. For a `fields.LinkUsing` callback return an empty URL to retain the field's text.
 - Report `resource.ErrInvalidQuery` and unexpected failures to the host. Never substitute an unfiltered link. Repeated filter keys, unknown fields, mismatched types and invalid page parameters fail validation.
 - The request checks access to each target once, then validates each link separately. Building a URL neither loads rows nor runs the model scope factory. The destination checks access again and applies the viewer's own row restrictions when opened.
-- Put permanent restrictions in the server's authorization policy and `ModelOptions.Scope`. A user can edit or remove any filter in a URL.
+- Put permanent restrictions in the server's authorization policy and `flint.Resource[T].Scope`. A user can edit or remove any filter in a URL.

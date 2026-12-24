@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -78,6 +79,69 @@ func Toggle[T any](key, label string, where func(*model.Builder[T], bool) *model
 	filter.descriptor.Kind = resource.Toggle
 
 	return filter
+}
+
+// In declares a multi-value filter backed by fixed choices and rendered as a
+// multi-select ChoicePicker. Selected values are transmitted as a comma-separated
+// list, validated against choices, deduplicated, and passed to where.
+func In[T any](
+	key, label string,
+	choices []resource.Choice,
+	where func(*model.Builder[T], []string) *model.Builder[T],
+) Filter[T] {
+	allowed := make(map[string]struct{}, len(choices))
+	for _, choice := range choices {
+		allowed[choice.Value] = struct{}{}
+	}
+	filter := Filter[T]{
+		descriptor: resource.Filter{
+			Key:     key,
+			Label:   label,
+			Kind:    resource.MultiSelect,
+			Choices: slices.Clone(choices),
+		},
+	}
+	if where == nil || len(choices) == 0 {
+		return filter
+	}
+	filter.prepare = func(raw string) (Predicate[T], error) {
+		values, err := ParseMultiValues(raw, allowed)
+		if err != nil {
+			return nil, err
+		}
+		return func(query *model.Builder[T]) *model.Builder[T] {
+			return where(query, values)
+		}, nil
+	}
+	return filter
+}
+
+// ParseMultiValues splits a comma-separated multi-select filter parameter,
+// validates against allowed (when non-nil), and returns unique values.
+func ParseMultiValues(raw string, allowed map[string]struct{}) ([]string, error) {
+	parts := strings.Split(raw, ",")
+	values := make([]string, 0, len(parts))
+	seen := make(map[string]struct{}, len(parts))
+	for _, part := range parts {
+		item := strings.TrimSpace(part)
+		if item == "" {
+			continue
+		}
+		if allowed != nil {
+			if _, ok := allowed[item]; !ok {
+				return nil, resource.ErrInvalidQuery
+			}
+		}
+		if _, dup := seen[item]; dup {
+			continue
+		}
+		seen[item] = struct{}{}
+		values = append(values, item)
+	}
+	if len(values) == 0 {
+		return nil, resource.ErrInvalidQuery
+	}
+	return values, nil
 }
 
 func filterKind[V Value](value V) string {

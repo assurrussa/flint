@@ -12,7 +12,7 @@ import (
 
 func scalarControl(field binding) bool {
 	return !field.relation && field.field.Component == "" && field.field.Upload == nil &&
-		slices.Contains([]string{resource.Text, resource.Boolean, resource.Integer, resource.Select}, field.field.Kind)
+		slices.Contains([]string{resource.Text, resource.Boolean, resource.Integer, resource.Select, resource.Color}, field.field.Kind)
 }
 
 func validateFormFeatures(d resource.Descriptor, fields []binding) error {
@@ -90,9 +90,13 @@ func walkCondition(test *resource.When, path map[*resource.When]bool, visit func
 		return errors.New("missing or cyclic field condition")
 	}
 	if test.All == nil && test.Any == nil {
+		if !validWhenOperator(test.Operator) {
+			return fmt.Errorf("unknown field condition operator %q", test.Operator)
+		}
 		return visit(test.Field)
 	}
-	if test.Field != "" || test.Equals != "" || test.All != nil && test.Any != nil || len(test.All)+len(test.Any) == 0 {
+	if test.Field != "" || test.Equals != "" || test.Operator != "" || len(test.Values) > 0 ||
+		test.All != nil && test.Any != nil || len(test.All)+len(test.Any) == 0 {
 		return errors.New("field condition requires a single nonempty All or Any group")
 	}
 	path[test] = true
@@ -103,6 +107,15 @@ func walkCondition(test *resource.When, path map[*resource.When]bool, visit func
 		}
 	}
 	return nil
+}
+
+func validWhenOperator(op string) bool {
+	switch op {
+	case "", "eq", "neq", "in", "not_in", "empty", "not_empty":
+		return true
+	default:
+		return false
+	}
 }
 
 func matchesWhen(test *resource.When, values map[string]any) bool {
@@ -116,7 +129,27 @@ func matchesWhen(test *resource.When, values map[string]any) bool {
 		return slices.ContainsFunc(test.Any, func(child *resource.When) bool { return matchesWhen(child, values) })
 	}
 	value := reflect.Indirect(reflect.ValueOf(values[test.Field]))
-	return value.IsValid() && fmt.Sprint(value.Interface()) == test.Equals
+	present := value.IsValid()
+	str := ""
+	if present {
+		str = fmt.Sprint(value.Interface())
+	}
+	switch test.Operator {
+	case "", "eq":
+		return present && str == test.Equals
+	case "neq":
+		return !present || str != test.Equals
+	case "in":
+		return present && slices.Contains(test.Values, str)
+	case "not_in":
+		return !present || !slices.Contains(test.Values, str)
+	case "empty":
+		return !present || strings.TrimSpace(str) == ""
+	case "not_empty":
+		return present && strings.TrimSpace(str) != ""
+	default:
+		return false
+	}
 }
 
 func fieldEnabled(rule resource.FieldRules, values map[string]any) bool {
@@ -160,7 +193,7 @@ func (s *store[T]) checkFieldRules(op resource.Operation, row T, changes map[str
 		_, supplied := changes[f.field.Column]
 		if !fieldEnabled(rule, values) {
 			if supplied {
-				problems[key] = fieldProblem{code: "field_readonly", message: "This field cannot be written."}
+				problems[key] = fieldProblem{code: fieldReadOnlyCode, message: fieldReadOnlyMessage}
 			}
 			continue
 		}
@@ -188,6 +221,9 @@ func filledFormField(field binding, value reflect.Value) bool {
 	case resource.MultiSelect:
 		keys, _ := field.publicChoiceValue(value).([]string)
 		return len(keys) != 0
+	case resource.KeyValue, resource.Tags, resource.JSONRepeater:
+		vField := value.FieldByName("V")
+		return vField.IsValid() && vField.Len() > 0
 	default:
 		return value.Kind() != reflect.String || strings.TrimSpace(value.String()) != ""
 	}
@@ -195,7 +231,7 @@ func filledFormField(field binding, value reflect.Value) bool {
 
 // Only collect unformatted values after row authorization and before list
 // formatters replace them with labels. Choices are fixed by the host.
-func (s *store[T]) inlineValues(record *resource.Record) {
+func (s *store[T]) inlineValuesFor(record *resource.Record, fp resolvedFieldPolicy) {
 	p := s.descriptor.Presentation
 	if !record.CanUpdate || p == nil || len(p.Inline) == 0 {
 		return
@@ -203,7 +239,8 @@ func (s *store[T]) inlineValues(record *resource.Record) {
 	record.InlineValues = make(map[string]any)
 	for _, field := range s.fields {
 		key := field.field.Key
-		if slices.Contains(p.Inline, key) && fieldEnabled(p.Rules[key], record.Values) {
+		if slices.Contains(p.Inline, key) && fp.canRead(field.field) && fp.canUpdate(field.field) &&
+			fieldEnabled(p.Rules[key], record.Values) {
 			record.InlineValues[key] = field.initialFormValue(record.Values[key])
 			if field.choices != nil {
 				if record.Choices == nil {

@@ -31,7 +31,7 @@ async function savedProduct(page) {
   await lamp.getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(field(page, 'Product')).toHaveValue('Signal Lamp');
   await page.getByLabel('Product photo', { exact: true }).setInputFiles(photo);
-  await button(page, 'Save').click();
+  await button(page, 'Save all changes').click();
   await expect(page).toHaveURL(new RegExp(products + '$'));
   await page.reload();
   await button(page, 'Customize view').click();

@@ -127,6 +127,13 @@ func (s *store[T]) detailAttachment(ctx context.Context, row T, file binding, di
 		}
 		return DetailAttachment{}, err
 	}
+	fp, err := s.effectiveFieldPolicy(ctx, &row)
+	if err != nil {
+		return DetailAttachment{}, err
+	}
+	if !fp.canRead(file.field) {
+		return DetailAttachment{}, resource.ErrNotFound
+	}
 	key, err := fileObjectKey(row, file)
 	if err != nil {
 		return DetailAttachment{}, err
@@ -138,7 +145,7 @@ func (s *store[T]) detailAttachment(ctx context.Context, row T, file binding, di
 	}
 	label := "#" + id
 	for _, field := range s.fields {
-		if field.field.Key == file.field.Upload.FilenameField && field.field.Read {
+		if field.field.Key == file.field.Upload.FilenameField && fp.canRead(field.field) {
 			if name, ok := field.publicValue(value.FieldByIndex(field.index)).(string); ok {
 				// Fall back to the opaque record ID, not to the storage path.
 				label = richTextMediaLabel(resource.RichTextImage{Label: name, Key: label})

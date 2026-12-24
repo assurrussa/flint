@@ -238,14 +238,14 @@ func TestModulePermissionsRCUAndWidgetPermissionAndRolePreviewIsolation(t *testi
 		}),
 		Packages: []laravel.Package{panel},
 	})
-	if err := panel.StartAccess(client.Context()); err != nil {
+	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatalf("StartAccess failed: %v", err)
 	}
-	t.Cleanup(panel.StopAccess)
+	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 
 	// Permissions declared by module and widget are auto-registered in the panel catalog.
-	perms := panel.AccessPermissions()
+	perms := panel.Access().Permissions()
 	if !slices.Contains(perms, "billing.view") || !slices.Contains(perms, "billing.refund") {
 		t.Fatalf("AccessPermissions = %#v, want billing.view and billing.refund", perms)
 	}

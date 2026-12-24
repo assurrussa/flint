@@ -1,3 +1,5 @@
+//go:build !flintfast
+
 package crud_test
 
 import (
@@ -48,7 +50,7 @@ func TestTreeChoicesHTTPRoutesAndFormProps(t *testing.T) {
 				Title:       "Categories",
 				Concurrency: flint.Concurrency{RevisionColumn: "revision"},
 				Fields:      []flint.Field{fields.Text("name", "Name", fields.Editable(), fields.Required())},
-			}, flint.ModelOptions[httpTreeCategory]{
+
 				Scope:     scope,
 				Authorize: func(context.Context, resource.Operation, *httpTreeCategory) error { return nil },
 				Relations: []flint.Relation[httpTreeCategory]{
@@ -57,7 +59,8 @@ func TestTreeChoicesHTTPRoutesAndFormProps(t *testing.T) {
 						fields.Editable(), fields.Tree("parent_id", fields.TreeSearchColumn("name")),
 					),
 				},
-			}),
+			},
+			),
 		},
 	})
 

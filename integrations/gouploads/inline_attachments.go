@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -161,7 +162,7 @@ func (u *Uploads) CompleteRichTextOriginal(ctx context.Context, file host.File) 
 	if err != nil {
 		return err
 	}
-	_, err = v.panel.CompleteRichTextUpload(flint.WithPrincipal(ctx, actor), slot, strconv.FormatInt(file.ID, 10))
+	_, err = ext.Media(v.panel).CompleteRichTextUpload(flint.WithPrincipal(ctx, actor), slot, strconv.FormatInt(file.ID, 10))
 	if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) || errors.Is(err, flint.ErrUnauthenticated) {
 		return nil
 	}

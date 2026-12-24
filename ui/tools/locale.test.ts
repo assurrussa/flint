@@ -3,7 +3,7 @@ import test from 'node:test'
 import type { Router } from '@inertiajs/core'
 
 import {
-  currentLocale, feedbackMessage, hostLabel, localized, localizedError, localizedTitle, normalizeLocaleTag, recordCount, registerMessages, translate,
+  currentLocale, ensureLocale, feedbackMessage, hostLabel, localized, localizedError, localizedTitle, normalizeLocaleTag, recordCount, registerMessages, translate,
 } from '../src/shared/locale.ts'
 import { richTextFormattingLabels } from '../src/shared/richTextFormattingLabels.ts'
 
@@ -93,18 +93,21 @@ test('failed catalog refresh preserves the previous locale and reports a confirm
   assert.equal(currentLocale.getState().error, '')
 })
 
-test('coded validation errors change language without replacing host messages', () => {
+test('coded validation errors change language without replacing host messages', async () => {
+  await ensureLocale('ru')
   assert.equal(localizedError('en', 'Name is required.', 'field_required'), 'Name is required.')
   assert.equal(localizedError('ru', 'Name is required.', 'field_required'), 'Это поле обязательно.')
   assert.equal(localizedError('ru', 'This account is managed by the host.'), 'This account is managed by the host.')
 })
 
-test('queue action and pagination labels are translated in Russian', () => {
+test('queue action and pagination labels are translated in Russian', async () => {
+  await ensureLocale('ru')
   assert.equal(translate('ru', 'Remove'), 'Удалить')
   assert.equal(translate('ru', 'Next page'), 'Следующая страница')
 })
 
-test('a built-in label cannot silently rename a host heading or shortcut', () => {
+test('a built-in label cannot silently rename a host heading or shortcut', async () => {
+  await ensureLocale('ru')
   const title = 'History'
   assert.equal(translate('ru-RU', title), 'История')
   assert.equal(localizedTitle('ru-RU', { title }), title)

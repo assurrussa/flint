@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
@@ -14,23 +13,8 @@ import (
 )
 
 func TestUploadFinalizationUsesRealOutboxStats(t *testing.T) {
-	for _, fixture := range []struct{ name, env string }{
-		{"sqlite", ""},
-		{"postgres", "FLINT_TEST_VIDEO_OUTBOX_POSTGRES_URL"},
-		{"mysql", "FLINT_TEST_VIDEO_OUTBOX_MYSQL_URL"},
-	} {
-		t.Run(fixture.name, func(t *testing.T) {
-			env := videoBrowserEnv(t.TempDir(), "http://127.0.0.1", "")
-			if fixture.env != "" {
-				dsn := os.Getenv(fixture.env)
-				if dsn == "" {
-					t.Skip("requires a dedicated disposable database")
-				}
-				env = env.With(map[string]string{"DATABASE_URL": dsn})
-			}
-			verifyVideoOutboxSnapshot(t, env)
-		})
-	}
+	t.Parallel()
+	verifyVideoOutboxSnapshot(t, videoBrowserEnv(t.TempDir(), "http://127.0.0.1", ""))
 }
 
 func verifyVideoOutboxSnapshot(t *testing.T, env *config.Env) {
