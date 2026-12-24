@@ -27,7 +27,10 @@ const (
 // Module adds a read-only, scoped event list. It neither installs the
 // journal's migrations nor grants access to record snapshots.
 func Module(resolve func(context.Context) *Service) panelweb.Module {
-	canView := func(r *web.Request) error { _, _, err := resolve(r).selectSource(r, ""); return err }
+	canView := func(r *web.Request) error {
+		_, _, err := resolve(r).selectSource(r, "")
+		return err
+	}
 	return panelweb.Module{
 		ID: auditModuleID, Permissions: []string{AuditView}, Pages: []string{auditPage},
 		Navigation: []panelweb.Navigation{{
@@ -40,6 +43,11 @@ func Module(resolve func(context.Context) *Service) panelweb.Module {
 			Handler: func(r *web.Request) *web.Response { return resolve(r).page(r) },
 		}},
 	}
+}
+
+// ServiceSlot holds audit log sources attached before panel compilation.
+type ServiceSlot struct {
+	Sources []Source
 }
 
 func auditQuery(q url.Values) (AuditFilter, map[string]string, error) {

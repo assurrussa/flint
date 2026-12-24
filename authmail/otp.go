@@ -8,7 +8,6 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 	"github.com/assurrussa/flint/otp"
@@ -19,7 +18,7 @@ type OTPConfig struct {
 	TablePrefix string
 	Brand       string
 	Templates   fs.FS
-	Sender      flint.AuthMailSender
+	Sender      Sender
 }
 
 // OTPOutbox is a Laravel Go package and an outbox for otp.Service. Register

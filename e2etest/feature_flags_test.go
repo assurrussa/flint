@@ -107,7 +107,7 @@ func TestFeatureFlagsGateRoutesNavigationWidgetsAndRecordActions(t *testing.T) {
 				Handler: func(*web.Request) *web.Response { return web.JSON(map[string]bool{"ghost": true}) },
 			}.WithNavigation(flint.Navigation{ID: "example.ghost", Title: "Ghost"}),
 		},
-		Widgets: []flint.DashboardWidget{
+		Widgets: []dashboard.Widget{
 			dashboard.Metric("global-kpi", "Global KPI").Span(4).Feature("global_reports").
 				Value(func(*web.Request) (string, error) { return "100", nil }),
 			dashboard.Metric("beta-kpi", "Beta KPI").Span(4).Feature("scoped_beta").

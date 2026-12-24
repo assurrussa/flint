@@ -15,6 +15,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/testdata/docs/guides"
+	"github.com/assurrussa/flint/access"
 )
 
 type staffUser string
@@ -25,7 +26,7 @@ func (staffUser) AuthRememberToken() string { return "" }
 
 func admitAll(_ context.Context, principal flint.Principal) error {
 	if principal.Subject == "" {
-		return flint.ErrAccessDenied
+		return access.ErrDenied
 	}
 	return nil
 }

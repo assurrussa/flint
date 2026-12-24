@@ -66,7 +66,7 @@ Config supplies the host's optional scope binding.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Scope`](../../internal/modules/mcp/module.go#L34) | `flint.OperationScope` |
+| [`Scope`](../../internal/modules/mcp/module.go#L34) | `operations.Scope` |
 | [`DefaultGrantDays`](../../internal/modules/mcp/module.go#L36) | `int` New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default). |
 | [`MaxGrantDays`](../../internal/modules/mcp/module.go#L36) | `int` New personal keys and remote grants default to 30 days, capped at MaxGrantDays (90 by default). |
 

@@ -91,8 +91,8 @@ func TestResourceLink(t *testing.T) {
 	cfg := panelConfig()
 	cfg.BasePath = "/office"
 	panel := flint.New(cfg, lookup, flint.CRUD(
-		flint.Model(def.WithOptions(options)),
-		flint.Model(cursorDef.WithOptions(reviewResourceOptions())),
+		flint.Model(withOptions(def, options)),
+		flint.Model(withOptions(cursorDef, reviewResourceOptions())),
 	))
 	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	client.GetJSON("/office/lookup").AssertOK()

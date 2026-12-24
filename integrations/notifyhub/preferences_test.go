@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/integrations/notifyhub"
 	"github.com/assurrussa/flint/resource"
 )
@@ -51,16 +52,16 @@ func TestTelegramProbeWithFlintPreferences(t *testing.T) {
 			}
 			return nil
 		},
-	}, flint.NotificationPreferences(flint.NotificationPreferencesConfig{
-		Kinds: []flint.NotificationKind{
+	}, inbox.Preferences(inbox.PreferencesConfig{
+		Kinds: []inbox.Kind{
 			{ID: "report", Title: "Report", Channels: []string{"mail", "telegram"}, Default: "mail"},
 		},
-		VerifiedContacts: func(_ context.Context, p flint.Principal) (map[string]flint.NotificationContact, error) {
-			out := map[string]flint.NotificationContact{
+		VerifiedContacts: func(_ context.Context, p flint.Principal) (map[string]inbox.Contact, error) {
+			out := map[string]inbox.Contact{
 				"mail": {Name: "mail", Value: mail.Addr(p.Subject + "@example.test")},
 			}
 			if chat := chats[p.Subject]; chat != "" {
-				out["telegram"] = flint.NotificationContact{Name: notifyhub.Name, Value: notifyhub.Route{TelegramChatID: chat}}
+				out["telegram"] = inbox.Contact{Name: notifyhub.Name, Value: notifyhub.Route{TelegramChatID: chat}}
 			}
 			return out, nil
 		},

@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	flintmcp "github.com/assurrussa/flint/integrations/mcp"
 )
 
@@ -88,7 +89,7 @@ func (p *mcpProvider) loadAccounts(raw string) bool {
 func (p *mcpProvider) resolve(_ context.Context, actor flint.Principal) (string, error) {
 	sub := p.accounts[actor.Subject]
 	if actor.Namespace != "flint-admin" || sub == "" {
-		return "", flint.ErrAccessDenied
+		return "", access.ErrDenied
 	}
 	return sub, nil
 }

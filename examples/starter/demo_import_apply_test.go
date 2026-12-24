@@ -20,9 +20,9 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/examples/starter/bootstrap"
 	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/operations"
 )
 
 const applyProductsPath = "/admin/demo-products/import/apply"
@@ -110,7 +110,7 @@ func checkProductReport(t *testing.T, response starterResponse) {
 			Number int    `json:"number"`
 			Status string `json:"status"`
 		} `json:"rows"`
-		Errors []flint.ImportProblem `json:"errors"`
+		Errors []operations.ImportProblem `json:"errors"`
 	}
 	decoder := json.NewDecoder(strings.NewReader(response.body))
 	decoder.DisallowUnknownFields()
@@ -180,8 +180,8 @@ func checkStaleProductApply(t *testing.T, app *laraveltest.Client, browser start
 		response := apply(browser)
 		response.wantStatus(t, http.StatusConflict)
 		var rejection struct {
-			Code   string             `json:"code"`
-			Report flint.ImportReport `json:"report"`
+			Code   string                  `json:"code"`
+			Report operations.ImportReport `json:"report"`
 		}
 		if err := json.Unmarshal([]byte(response.body), &rejection); err != nil || rejection.Code != "import_stale" ||
 			rejection.Report.Total == 0 || rejection.Report.Created != 0 || rejection.Report.Updated != 0 ||

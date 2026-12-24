@@ -62,11 +62,11 @@ func WorkspacePanel(cfg flint.Config, modules ...flint.Module) *flint.Panel {
 
 ```go
 fields.Decimal("total", "Сумма", fields.Sortable(),
-    fields.Summarize(flint.SummarySum, flint.SummaryAvg))
+    fields.Summarize(resource.SummarySum, resource.SummaryAvg))
 ```
 
-Поддерживаются агрегаты `flint.SummarySum`, `flint.SummaryAvg`,
-`flint.SummaryMin`, `flint.SummaryMax` и `flint.SummaryCount`:
+Поддерживаются агрегаты `resource.SummarySum`, `resource.SummaryAvg`,
+`resource.SummaryMin`, `resource.SummaryMax` и `resource.SummaryCount`:
 
 - Все объявленные агрегаты вычисляются одним SQL-запросом по текущему
   авторизованному `Scope` и применённым фильтрам (работают `int64`, `float64`
@@ -104,5 +104,5 @@ res := flint.Resource[Product]{
   `flint.OpForceDelete` (`resource.ForceDelete`). Активную запись нельзя
   удалить безвозвратно в обход корзины.
 
-Подробные детали раскладки колонок и фильтров — в [DataGrid (EN)](../datagrid.md)
-и [Workspace (EN)](../workspace.md).
+Подробные детали раскладки колонок и фильтров — в [DataGrid (EN)](../datagrid-advanced.md)
+и [Workspace (EN)](../datagrid-advanced.md).

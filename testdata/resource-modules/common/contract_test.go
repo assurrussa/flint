@@ -15,6 +15,7 @@ import (
 	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/testdata/resource-modules/models"
+	"github.com/assurrussa/flint/access"
 )
 
 type staff string
@@ -30,26 +31,26 @@ func configFor(client flint.Client) flint.Config {
 			if principal.Namespace == "laravel" && (principal.Subject == "reader" || principal.Subject == "editor") {
 				return nil
 			}
-			return flint.ErrAccessDenied
+			return access.ErrDenied
 		},
 	}
 }
 
-func options[T any](scope func(*model.Builder[T]) *model.Builder[T]) flint.ModelOptions[T] {
-	return flint.ModelOptions[T]{
-		Scope: crud.ModelScope(scope),
-		Authorize: flint.AuthorizeModel(flint.ModelPolicy[staff, T]{
-			List: func() auth.Ability[staff] {
+func options[T any](scope func(*model.Builder[T]) *model.Builder[T]) func(*flint.Resource[T]) {
+	return func(res *flint.Resource[T]) {
+		res.Scope = crud.ModelScope(scope)
+		res.Authorize = flint.AuthorizeModel(flint.ModelPolicy[staff, T]{
+			ViewAny: func() auth.Ability[staff] {
 				return func(context.Context, *staff) error { return nil }
 			},
-			Update: func(T) auth.Ability[staff] {
+			Update: func(*T) auth.Ability[staff] {
 				return func(_ context.Context, u *staff) error { return auth.Allow(*u == "editor") }
 			},
-		}),
+		})
 	}
 }
 
-func shopOptions() flint.ModelOptions[models.Product] {
+func shopOptions() func(*flint.Resource[models.Product]) {
 	return options(func(q *model.Builder[models.Product]) *model.Builder[models.Product] {
 		return q.WhereEq("team", 1)
 	})

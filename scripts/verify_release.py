@@ -30,7 +30,7 @@ FILES = ('report.json', 'rehearsal.json', 'real-media.json')
 def version_for(env):
     rc = env.get('FLINT_CANDIDATE_RC')
     require(not (rc and env.get('FLINT_RC_REPORT')), 'Cannot combine local RC selection with stable promotion')
-    fallback = PINS['sdk'] if env.get('FLINT_RC_REPORT') else gate.expected_sdk_version('local', None, rc or '3')
+    fallback = PINS['sdk'] if env.get('FLINT_RC_REPORT') else gate.expected_sdk_version('local', None, rc or '4')
     selected = env.get('VERSION') or env.get('FLINT_SDK_VERSION') or fallback
     require(matches(CORE, 'v' + selected) and (not rc or selected == fallback)
             and (not env.get('FLINT_SDK_VERSION') or env['FLINT_SDK_VERSION'] == selected),

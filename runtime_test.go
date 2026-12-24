@@ -19,11 +19,13 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/resource"
 )
 
 func TestServerRuntimeIsExplicitAndStopsAccess(t *testing.T) {
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true}))
+	panel := flint.New(flint.Config{}, flintaccess.Module(flintaccess.Config{Headless: true}))
 	options := laravel.Options{Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver}}
 	client := laraveltest.New(t, options, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "runtime.sqlite"),
@@ -66,7 +68,7 @@ func TestServerRuntimeWithoutFeaturesUsesHost(t *testing.T) {
 }
 
 func TestAccessWithoutServerRuntimeLogsActionableGuidance(t *testing.T) {
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true}))
+	panel := flint.New(flint.Config{}, flintaccess.Module(flintaccess.Config{Headless: true}))
 	options := laravel.Options{Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver}}
 	client := laraveltest.New(t, options, laraveltest.Env(map[string]string{
 		"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "missing_runtime.sqlite"),
@@ -90,7 +92,7 @@ func TestAccessWithoutServerRuntimeLogsActionableGuidance(t *testing.T) {
 func TestServerRuntimeWithIndependentAuthRunsMailCleanup(t *testing.T) {
 	t.Parallel()
 
-	panel := flint.New(flint.Config{BasePath: "/staff"}, flint.IndependentAuth(), flint.Access(flint.AccessConfig{Headless: true}))
+	panel := flint.New(flint.Config{BasePath: "/staff"}, adminauth.Module(), flintaccess.Module(flintaccess.Config{Headless: true}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "indrt_"))
 	client.Command("migrate --force").AssertSuccessful()
 
@@ -117,7 +119,7 @@ func TestServerRuntimeWithIndependentAuthRunsMailCleanup(t *testing.T) {
 	if _, rtErr := hostPanel.Auth().ReadRealtimeSession(client.Context(), "ref"); !errors.Is(rtErr, resource.ErrForbidden) {
 		t.Fatalf("host panel ReadRealtimeSession = %v, want ErrForbidden", rtErr)
 	}
-	unregistered := flint.New(flint.Config{}, flint.IndependentAuth())
+	unregistered := flint.New(flint.Config{}, adminauth.Module())
 	if _, rtErr := unregistered.Auth().ReadRealtimeSession(client.Context(), "ref"); !errors.Is(rtErr, flint.ErrPanelNotRegistered) {
 		t.Fatalf("unregistered ReadRealtimeSession = %v, want ErrPanelNotRegistered", rtErr)
 	}

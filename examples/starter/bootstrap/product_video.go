@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/config"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -41,23 +42,23 @@ func demoResources(env *config.Env, independent, access bool) demoResourceAvaila
 
 // The realtime adapter proves channel ownership independently of role grants.
 // Keep ordinary panel admission in force; the empty signal is not file access.
-func configureUploadLiveAccess(cfg *flint.AccessConfig) {
+func configureUploadLiveAccess(cfg *flintaccess.Config) {
 	cfg.Permissions = append(cfg.Permissions, UploadLivePermission)
-	var policies flint.AccessPolicies
+	var policies flintaccess.Policies
 	if cfg.Policies != nil {
 		policies = *cfg.Policies
 	}
 	policies.ByPermission = maps.Clone(policies.ByPermission)
 	if policies.ByPermission == nil {
-		policies.ByPermission = make(map[string]flint.BusinessAccessPolicy)
+		policies.ByPermission = make(map[string]flintaccess.BusinessPolicy)
 	}
 	policies.ByPermission[UploadLivePermission] = func(
-		_ context.Context, r flint.AccessRequest, _ flint.SnapshotView,
-	) (flint.AccessDecision, error) {
+		_ context.Context, r flintaccess.Request, _ flintaccess.SnapshotView,
+	) (flintaccess.Decision, error) {
 		if r.Socket == nil {
-			return flint.AccessDecision{}, resource.ErrForbidden
+			return flintaccess.Decision{}, resource.ErrForbidden
 		}
-		return flint.AccessDecision{Mode: flint.AccessAll, ObservedAt: time.Now()}, nil
+		return flintaccess.Decision{Mode: flintaccess.All, ObservedAt: time.Now()}, nil
 	}
 	cfg.Policies = &policies
 }

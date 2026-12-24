@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 )
@@ -17,8 +18,8 @@ import (
 func TestEmailVerificationBeforeMandatoryEnrollment(t *testing.T) {
 	t.Parallel()
 	box := make(accountRecoveryMailbox, 8)
-	app := policyBrowser(t, flint.AdminSecurityConfig{
-		MFA: flint.MFARequired, EmailVerification: flint.EmailVerificationRequired, Mail: box,
+	app := policyBrowser(t, flintadminauth.SecurityConfig{
+		MFA: flintadminauth.MFARequired, EmailVerification: flintadminauth.EmailVerificationRequired, Mail: box,
 	})
 	ctx := panelstore.WithPrefix(app.Context(), policyPrefix)
 	client := app.Client.WithoutRedirects()
@@ -43,16 +44,16 @@ func TestEmailVerificationBeforeMandatoryEnrollment(t *testing.T) {
 
 func TestEmailPolicyRejectsPendingEnrollment(t *testing.T) {
 	t.Parallel()
-	security := flint.AdminSecurityConfig{MFA: flint.MFARequired}
-	p := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{Security: security}))
+	security := flintadminauth.SecurityConfig{MFA: flintadminauth.MFARequired}
+	p := flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{Security: security}))
 	options := appearanceAppOptions(t, p, policyPrefix)
 	client := startPolicyBrowser(t, options, false).Client.WithoutRedirects()
 	login := policyLogin(t, client, recoveryLogin, false).AssertRedirect(realtimeFactorEndpoint)
 	pending := flintWireCookie(t, login)
 	confirm := prepareEnrollmentTOTP(t, client, pending)
 
-	security.EmailVerification, security.Mail = flint.EmailVerificationRequired, make(accountRecoveryMailbox, 1)
-	p = flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{Security: security}))
+	security.EmailVerification, security.Mail = flintadminauth.EmailVerificationRequired, make(accountRecoveryMailbox, 1)
+	p = flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{Security: security}))
 	options.Packages = []laravel.Package{p}
 	app := laraveltest.New(t, options, laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"}))
 	client = app.Client.WithoutRedirects()

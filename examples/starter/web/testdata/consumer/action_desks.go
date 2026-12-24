@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -179,7 +180,7 @@ func (desk actionDesk) load(r *web.Request) (any, error) {
 func (desk actionDesk) refresh(r *web.Request) *web.Response {
 	data, err := desk.load(r)
 	switch {
-	case errors.Is(err, flint.ErrAccessUnavailable):
+	case errors.Is(err, access.ErrUnavailable):
 		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, resource.ErrForbidden):
 		return web.Abort(http.StatusForbidden)

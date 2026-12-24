@@ -87,7 +87,7 @@ func (s *store[T]) SaveSection(ctx context.Context, id, key string, input Sectio
 // Validate against the stored links and children without replacing either
 // collection or recalculating prices for an unrelated scalar change.
 func (s *store[T]) validateSectionCandidate(ctx context.Context, row T, changes map[string]any) error {
-	opts := candidateOptions[T]{SkipUnchanged: true}
+	opts := candidateOptions[T]{SkipUnchanged: true, IsPatch: true}
 	if len(s.many) != 0 || len(s.groups) != 0 {
 		opts.Prepare = func(ctx context.Context, prospective *T) error {
 			return s.prepareSectionCandidate(ctx, &row, prospective)

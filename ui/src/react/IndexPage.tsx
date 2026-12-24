@@ -264,6 +264,8 @@ export function IndexPage(props: ListProps) {
                   if (kind === 'edit' && row.editUrl) return <a key={kind} className="flint-list-action" href={row.editUrl + formSuffix}
                     data-flint-form-trigger={row.id} onClick={event => openResourceForm(event.nativeEvent, router, props, language, row)}
                     aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)}>{content}</a>
+                  if (kind === 'view' && row.viewUrl) return <Link key={kind} className="flint-list-action" href={row.viewUrl + formSuffix}
+                    aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)}>{content}</Link>
                   return <button key={kind} className={'flint-list-action' + (kind === 'delete' || kind === 'forceDelete' ? ' flint-list-action-danger' : '')}
                     type="button" aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)} disabled={kind !== 'view' && blocked}
                     onClick={event => {

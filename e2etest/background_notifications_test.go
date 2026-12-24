@@ -17,12 +17,14 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintinbox "github.com/assurrussa/flint/inbox"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 )
 
 type noticeFixture struct {
 	historyFixture
-	built     []flint.OperationNotice
+	built     []operations.Notice
 	delivered []string
 	canExport bool
 	verified  bool
@@ -38,33 +40,33 @@ func (f *noticeFixture) Send(_ context.Context, msg *mail.Email) error {
 	return nil
 }
 
-func (f *noticeFixture) contacts(ctx context.Context, p flint.Principal) (map[string]flint.NotificationContact, error) {
+func (f *noticeFixture) contacts(ctx context.Context, p flint.Principal) (map[string]flintinbox.Contact, error) {
 	if p.Namespace != "staff" || p.Subject != "staff" {
 		return nil, resource.ErrForbidden
 	}
-	out := map[string]flint.NotificationContact{
+	out := map[string]flintinbox.Contact{
 		"telegram": {Name: "fixture-tg", Value: "verified-chat"},
 	}
 	if f.verified {
-		out["mail"] = flint.NotificationContact{Name: "mail", Value: mail.Addr("staff@example.test")}
+		out["mail"] = flintinbox.Contact{Name: "mail", Value: mail.Addr("staff@example.test")}
 	}
 	if f.inbox {
 		contact, err := f.panel.Inbox().Contact(ctx)
 		if err != nil {
 			return nil, err
 		}
-		out[flint.NotificationInbox] = contact
+		out[flintinbox.Inbox] = contact
 	}
 	return out, nil
 }
 
-func (f *noticeFixture) build(ctx context.Context, notice flint.OperationNotice) (notification.Messages, error) {
+func (f *noticeFixture) build(ctx context.Context, notice operations.Notice) (notification.Messages, error) {
 	f.built = append(f.built, notice)
-	if notice.Channel == flint.NotificationMail {
+	if notice.Channel == flintinbox.Mail {
 		return notification.Messages{Mail: mail.Message{Subject: notice.Event, Text: notice.URL}}, nil
 	}
-	if notice.Channel == flint.NotificationInbox {
-		return flint.InboxMessage{
+	if notice.Channel == flintinbox.Inbox {
+		return flintinbox.Message{
 			IdempotencyKey: notice.IdempotencyKey, Kind: notice.Event, Title: "Export ready",
 			Destination: "flint.operations", Reference: notice.Operation.ID,
 		}.Messages(ctx, nil)
@@ -95,34 +97,34 @@ func newNoticeApp(t *testing.T, inbox bool) *noticeFixture {
 		},
 		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}
-	prefsCfg := flint.NotificationPreferencesConfig{
+	prefsCfg := flintinbox.PreferencesConfig{
 		Headless: true, VerifiedContacts: f.contacts,
-		Kinds: []flint.NotificationKind{
+		Kinds: []flintinbox.Kind{
 			{ID: "export.ready", Title: "Ready", Channels: []string{"mail", "telegram"}, Default: "mail"},
 			{ID: "export.failed", Title: "Failed", Channels: []string{"mail"}, Default: "mail"},
 		},
 	}
 	modules := []flint.Module{
-		flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
-		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Notify: f.build}),
+		flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, opts))),
+		operations.Module(operations.Config{Connection: "database", Notify: f.build}),
 	}
 	if inbox {
 		ready := &prefsCfg.Kinds[0]
-		ready.Channels = append(ready.Channels, flint.NotificationInbox)
-		modules = append(modules, flint.NotificationCenter(flint.NotificationCenterOptions{
+		ready.Channels = append(ready.Channels, flintinbox.Inbox)
+		modules = append(modules, flintinbox.Module(flintinbox.Options{
 			ResolveReference: func(r *web.Request, destination, id string) string {
 				if destination != "flint.operations" || !f.canExport {
 					return ""
 				}
 				op, err := f.panel.Operations().Read(r.Context(), id)
-				if err != nil || op.Status != flint.OperationReady {
+				if err != nil || op.Status != operations.Ready {
 					return ""
 				}
 				return flint.PanelURL(r, "/operations") + "#" + op.ID
 			},
 		}))
 	}
-	modules = append(modules, flint.NotificationPreferences(prefsCfg))
+	modules = append(modules, flintinbox.Preferences(prefsCfg))
 	f.panel = flint.New(cfg, modules...)
 	app := appearanceAppOptions(t, f.panel, "notice_")
 	app.Env = app.Env.With(map[string]string{
@@ -146,8 +148,8 @@ func newNoticeApp(t *testing.T, inbox bool) *noticeFixture {
 
 func (f *noticeFixture) submit(t *testing.T, key, id string) string {
 	t.Helper()
-	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
-		IdempotencyKey: key, Request: flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{id}},
+	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, operations.QueueExportRequest{
+		IdempotencyKey: key, Request: operations.ExportRequest{Format: excel.CSV, RecordIDs: []string{id}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -168,13 +170,13 @@ func (f *noticeFixture) retry(t *testing.T) {
 func TestOperationNoticeInbox(t *testing.T) {
 	t.Parallel()
 	f := newNoticeApp(t, true)
-	if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flint.NotificationInbox); err != nil {
+	if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flintinbox.Inbox); err != nil {
 		t.Fatal(err)
 	}
 	const feed = "/manage/notifications/items"
 	id := f.submit(t, "inbox-first", "1")
 	page := f.client.GetJSON(feed).AssertOK().JSON[inboxPageResult]()
-	if len(f.built) != 1 || f.built[0].Channel != flint.NotificationInbox || len(f.delivered) != 0 ||
+	if len(f.built) != 1 || f.built[0].Channel != flintinbox.Inbox || len(f.delivered) != 0 ||
 		len(page.Items) != 1 || page.Unread != 1 || page.Items[0].URL != "/manage/operations#"+id ||
 		page.Items[0].Title != "Export ready" || page.Items[0].ReadAt != "" {
 		t.Fatalf("built %+v, external deliveries %v, inbox %+v", f.built, f.delivered, page)
@@ -208,11 +210,11 @@ func TestOperationNoticeUsesLatestChannelOnRetry(t *testing.T) {
 	if len(f.built) != 1 || f.built[0].Channel != "mail" || len(f.delivered) != 0 {
 		t.Fatalf("unexpected first attempt %+v, delivered %v", f.built, f.delivered)
 	}
-	job := flint.OperationNoticeJob{ID: id}
+	job := operations.NoticeJob{ID: id}
 	if err := job.Handle(f.client.Context()); err != nil || len(f.built) != 1 {
 		t.Fatalf("duplicate job bypassed backoff: %v, %+v", err, f.built)
 	}
-	if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flint.NotificationTelegram); err != nil {
+	if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flintinbox.Telegram); err != nil {
 		t.Fatal(err)
 	}
 	f.retry(t)
@@ -244,7 +246,7 @@ func TestOperationNoticeRevokedBeforeRetry(t *testing.T) {
 			case "access":
 				f.canExport = false
 			case "off":
-				if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flint.NotificationOff); err != nil {
+				if err := f.panel.Inbox().SetPreference(f.actor(), "export.ready", flintinbox.Off); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -281,7 +283,7 @@ func TestOperationNoticeRecoversAbandonedDelivery(t *testing.T) {
 		t.Fatalf("abandoned claim: %d, %v", n, err)
 	}
 	f.fail = false
-	job := flint.OperationNoticeJob{ID: id}
+	job := operations.NoticeJob{ID: id}
 	if err := job.Handle(f.client.Context()); err != nil || len(f.delivered) != 0 {
 		t.Fatalf("live lease bypassed: %v, %v", f.delivered, err)
 	}
@@ -300,8 +302,8 @@ func TestOperationWorkersRejectStaleRegistration(t *testing.T) {
 	f.fail = true
 	noticeID := f.submit(t, "pending-notice", "1")
 	f.client.Travel(3 * time.Minute)
-	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
-		IdempotencyKey: "pending-export", Request: flint.ExportRequest{Format: excel.CSV},
+	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, operations.QueueExportRequest{
+		IdempotencyKey: "pending-export", Request: operations.ExportRequest{Format: excel.CSV},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -318,8 +320,8 @@ func TestOperationWorkersRejectStaleRegistration(t *testing.T) {
 		name string
 		run  func(context.Context) error
 	}{
-		{"export", flint.BackgroundJob{ID: op.ID}.Handle},
-		{"notice", flint.OperationNoticeJob{ID: noticeID}.Handle},
+		{"export", operations.BackgroundJob{ID: op.ID}.Handle},
+		{"notice", operations.NoticeJob{ID: noticeID}.Handle},
 		{"maintenance", func(context.Context) error { return f.client.Tick("flint.operations") }},
 	} {
 		if err := tc.run(ctx); !errors.Is(err, flint.ErrPanelNotRegistered) {
@@ -347,8 +349,8 @@ func TestOperationWorkersRejectDisabledModule(t *testing.T) {
 		name string
 		run  func(context.Context) error
 	}{
-		{"export", flint.BackgroundJob{ID: "old"}.Handle},
-		{"notice", flint.OperationNoticeJob{ID: "old"}.Handle},
+		{"export", operations.BackgroundJob{ID: "old"}.Handle},
+		{"notice", operations.NoticeJob{ID: "old"}.Handle},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := tc.run(ctx); !errors.Is(err, flint.ErrOperationUnavailable) {

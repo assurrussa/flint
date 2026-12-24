@@ -15,30 +15,41 @@ import (
 	"go.laravel.com/mail/resend"
 	"go.laravel.com/mail/ses"
 
-	"github.com/assurrussa/flint"
+	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
 )
 
+// Sender is the host's explicitly selected transportation for auth mail.
+type Sender = modadminauth.AuthMailSender
+
+// Delivery is an immutable delivery attempt, including its expiry and ID.
+type Delivery = modadminauth.AuthMailDelivery
+
 var (
+	// ErrRetry signals a temporary delivery failure such as HTTP 429.
+	ErrRetry = modadminauth.ErrAuthMailRetry
+	// ErrUnknown signals an ambiguous transport failure whose delivery status is unknown.
+	ErrUnknown = modadminauth.ErrAuthMailUnknown
+
 	errInvalid  = errors.New("invalid Flint email delivery")
 	errRejected = errors.New("flint: email delivery rejected")
 )
 
 // Laravel selects a built-in Resend or SES transport. Flint prepares it with
 // the worker's Laravel configuration, bypassing the host's mailer registry.
-func Laravel(name string) flint.AuthMailSender { return &laravelSender{name: name} }
+func Laravel(name string) Sender { return &laravelSender{name: name} }
 
 // Transport adapts an explicit non-logging Laravel mail.Transport with an
 // explicit sender address (for example an SMTP, Mailgun or custom provider
 // transport). Logging transports are rejected so secret auth codes never reach
 // application logs.
-func Transport(from mail.Address, transport mail.Transport) flint.AuthMailSender {
+func Transport(from mail.Address, transport mail.Transport) Sender {
 	return &transportSender{from: from, transport: transport}
 }
 
 // FromConfig adapts an explicit non-logging Laravel mail.Transport and binds
 // the From address from MAIL_FROM_ADDRESS / MAIL_FROM_NAME in the application's
 // Laravel configuration when the auth mail worker starts.
-func FromConfig(transport mail.Transport) flint.AuthMailSender {
+func FromConfig(transport mail.Transport) Sender {
 	return &configuredTransportSender{transport: transport}
 }
 
@@ -67,7 +78,7 @@ func appConfigFrom(ctx context.Context) (cfg *config.Config, err error) {
 	return cfg, nil
 }
 
-func (s *configuredTransportSender) PrepareAuthMail(ctx context.Context) (flint.AuthMailSender, error) {
+func (s *configuredTransportSender) PrepareAuthMail(ctx context.Context) (Sender, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
@@ -91,7 +102,7 @@ func (s *configuredTransportSender) PrepareAuthMail(ctx context.Context) (flint.
 	return sender, nil
 }
 
-func (s *configuredTransportSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+func (s *configuredTransportSender) Send(ctx context.Context, delivery Delivery) error {
 	sender, err := s.PrepareAuthMail(ctx)
 	if err != nil {
 		return err
@@ -130,7 +141,7 @@ func (s *laravelSender) Validate() error {
 	}
 }
 
-func (s *laravelSender) PrepareAuthMail(ctx context.Context) (flint.AuthMailSender, error) {
+func (s *laravelSender) PrepareAuthMail(ctx context.Context) (Sender, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
@@ -160,7 +171,7 @@ func (s *laravelSender) PrepareAuthMail(ctx context.Context) (flint.AuthMailSend
 	return sender, nil
 }
 
-func (s *laravelSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+func (s *laravelSender) Send(ctx context.Context, delivery Delivery) error {
 	sender, err := s.PrepareAuthMail(ctx)
 	if err != nil {
 		return err
@@ -183,7 +194,7 @@ func (s *transportSender) Validate() error {
 	return nil
 }
 
-func (s *transportSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+func (s *transportSender) Send(ctx context.Context, delivery Delivery) error {
 	if !usable(delivery) {
 		return errInvalid
 	}
@@ -199,15 +210,15 @@ func (s *transportSender) Send(ctx context.Context, delivery flint.AuthMailDeliv
 	if rejection, ok := errors.AsType[*mail.RejectedError](err); ok {
 		switch {
 		case rejection.Status == http.StatusTooManyRequests:
-			return flint.ErrAuthMailRetry
+			return ErrRetry
 		case rejection.Permanent():
 			return errRejected
 		}
 	}
-	return flint.ErrAuthMailUnknown
+	return ErrUnknown
 }
 
-func usable(delivery flint.AuthMailDelivery) bool {
+func usable(delivery Delivery) bool {
 	return delivery.ID != "" && delivery.Event != "" && bareEmail(delivery.To) &&
 		delivery.Subject != "" && !strings.ContainsAny(delivery.Subject, "\r\n") && delivery.Text != "" &&
 		time.Now().Before(delivery.ExpiresAt)

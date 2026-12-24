@@ -10,6 +10,8 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panel"
 	"github.com/assurrussa/flint/internal/panelstore"
@@ -23,11 +25,11 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	const ownerEmail = "owner@example.test"
 	stub := &testSSOProvider{mfa: true}
 	p := flint.New(flint.Config{},
-		flint.IndependentAuth(flint.IndependentAuthConfig{
-			Security:  flint.AdminSecurityConfig{MFA: flint.MFARequired},
-			Providers: []flint.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: stub}},
+		flintadminauth.Module(flintadminauth.Config{
+			Security:  flintadminauth.SecurityConfig{MFA: flintadminauth.MFARequired},
+			Providers: []flintadminauth.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: stub}},
 		}),
-		flint.Access(flint.AccessConfig{Headless: true}),
+		access.Module(access.Config{Headless: true}),
 	)
 	app := newRealtimeSSOBrowser(t, p, ownerEmail)
 	app.Command("flint:admin:create "+recoveryEmail,
@@ -63,15 +65,15 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	client := app.Client.WithoutRedirects()
 	local, codes := enrollSSOBrowserTOTP(t, client)
 	linkPage, _ := startTestSSOLink(t, client, local, codes[0])
-	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flint.AdminSSOCallback)
-	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
+	submitTestSSOForm(t, client, local, linkPage).AssertRedirect(flintadminauth.SSOCallback)
+	sendAdminCookieRequest(t, client, http.MethodGet, flintadminauth.SSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
 	begin := func() *http.Cookie {
 		page := sendAdminCookieRequest(t, client, http.MethodGet, ssotestPath, nil).AssertOK()
 		guest := flintWireCookie(t, page)
 		sendTestSSOBegin(t, client, guest, false)
 		return guest
 	}
-	signed := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, begin()).AssertRedirect("/admin")
+	signed := sendAdminCookieRequest(t, client, http.MethodGet, flintadminauth.SSOCallback, nil, begin()).AssertRedirect("/admin")
 	ssoCookie := flintWireCookie(t, signed)
 	form := url.Values{"_token": {signed.Request.Session().Token()}}
 	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, ssoCookie).AssertNoContent()
@@ -89,7 +91,7 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	if _, ok, err := adminauth.Authenticate(ctx, recoveryEmail, recoveryPassword); err != nil || ok {
 		t.Fatalf("trashed password admitted: %v %v", ok, err)
 	}
-	followSSOGuestFailure(t, client, begin(), flint.AdminSSOCallback, http.StatusForbidden)
+	followSSOGuestFailure(t, client, begin(), flintadminauth.SSOCallback, http.StatusForbidden)
 	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, ssoCookie).AssertForbidden()
 	if err := rbacsql.ChangeAdminTrash(ctx, actor.ID, target.ID, target.SecurityVersion+1, true); err != nil {
 		t.Fatal(err)
@@ -102,6 +104,6 @@ func TestTrashedAdministratorPasswordSSOSessionsAndRealtime(t *testing.T) {
 	if err != nil || !ok || !restored.EmailRequired || restored.VerifiedEmail != target.Email {
 		t.Fatalf("restored credentials or email status changed: %v %v", ok, err)
 	}
-	fresh := sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, begin()).AssertRedirect("/admin")
+	fresh := sendAdminCookieRequest(t, client, http.MethodGet, flintadminauth.SSOCallback, nil, begin()).AssertRedirect("/admin")
 	sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, flintWireCookie(t, fresh)).AssertOK()
 }

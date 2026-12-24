@@ -3,7 +3,7 @@
 For a simple site policy, start with [admitting employees](authorization.md).
 Use this guide when administrators need to assign and revoke permissions.
 
-Enable role-based access control with `flint.Access(...)`. It works with the host's Laravel session, a custom identity resolver, or the independent Flint login. Each panel selects its existing login mode. Users gain membership through an explicit grant to their `Principal`. For example, `laravel/42` and `flint-admin/42` identify different participants.
+Enable role-based access control with `access.Module(...)`. It works with the host's Laravel session, a custom identity resolver, or the independent Flint login. Each panel selects its existing login mode. Users gain membership through an explicit grant to their `Principal`. For example, `laravel/42` and `flint-admin/42` identify different participants.
 
 If the host already owns organization membership, see
 [show different order fields to managers and accountants](organization-fields.md).
@@ -30,8 +30,8 @@ panel := flint.New(flint.Config{
     LoginURL: "/staff/sign-in",
 },
     flint.Dashboard(),
-    flint.Access(flint.AccessConfig{
-        Policies:              &flint.AccessPolicies{Admission: admitStaff},
+    access.Module(access.Config{
+        Policies:              &access.Policies{Admission: admitStaff},
         VerifyBootstrapTarget: verifyManager,
     }),
 )
@@ -55,7 +55,7 @@ go run . serve
 Open `/admin/access` with that account. Repeating the command for the same
 eligible manager preserves the existing grant. A denied target leaves the
 catalogue unchanged. For [independent accounts](admin-auth.md#set-up-the-first-administrator),
-keep `IndependentAuth`, add `flint.Access()` and migrate. The first
+keep `IndependentAuth`, add `access.Module()` and migrate. The first
 independent owner can already manage the built-in catalogue.
 
 ### Assign roles and permissions to panel users
@@ -65,7 +65,7 @@ administrator directory and role assignments together. Keep the existing
 authentication options in `login`.
 
 ```go
-access := flint.Access(flint.AccessConfig{Administrators: true})
+access := access.Module(access.Config{Administrators: true})
 panel := flint.New(cfg, flint.Shell(login, access)...)
 ```
 
@@ -77,7 +77,7 @@ policy still decides which rows the administrator may see.
 
 ## Enable and run
 
-Install `flint.Access(accessCfg)` in `flint.New` to add the Access page to React and Vue (or set `AccessConfig.Headless: true` for the API without the page). The management API is available through the registered panel with or without the page.
+Install `access.Module(accessCfg)` in `flint.New` to add the Access page to React and Vue (or set `AccessConfig.Headless: true` for the API without the page). The management API is available through the registered panel with or without the page.
 
 With built-in storage, `flint:admin:access:bootstrap NAMESPACE SUBJECT`
 grants global `access.manage` to an eligible principal. If a broadcast bus
@@ -95,7 +95,7 @@ is configured, it sends the committed generation to running panels.
   Provision credentials separately with `flint:admin:create EMAIL`.
 
 `panel.Run(bootstrap.Options())` and
-[`panel.RunServerRuntime`](modules.md#optional-server-services) manage the
+[`panel.RunServerRuntime`](modules-and-slots.md#optional-server-services) manage the
 Access worker automatically. Use the following code only when the host
 starts each service individually. Start the worker after
 constructing the Laravel app and before serving requests. Use a context
@@ -129,18 +129,18 @@ With the built-in source, the loader reads the catalogue and its generation in o
 
 A role groups registered permissions. An assignment gives the role to one principal over the whole panel or in a `ScopeRef{Kind, ID}`. Multiple roles add permissions. Built-in resource keys come from `flint.ResourcePermission` with `resource.List`, `resource.Create`, `resource.Update` and `resource.Delete`. A zero-value scope denotes the whole panel. Project appearance edits require global `appearance.update`. Existing host policies continue to apply.
 
-A [record action](resource-actions.md) can add a role permission with
+A [record action](actions-and-data.md) can add a role permission with
 `.Permission("orders.cancel")`. Flint registers the key automatically when
 the resource is installed. This requires `AccessConfig`. The actor still
 needs the resource's list and update permissions and must pass the Go policy
 on each record. Role preview suppresses all mutations.
 
-An enabled [collection export](resource-export.md) registers
+An enabled [collection export](actions-and-data.md) registers
 `flint.ResourcePermission(key, resource.Export)`. The user needs both list
 and export access in the requested scope. A read-only operator may hold
 both without receiving update access. Role preview disables downloads.
 
-An enabled [import](resource-import.md) registers
+An enabled [import](actions-and-data.md) registers
 `flint.ResourcePermission(key, resource.Import)`. In the starter, grant
 `resource.demo-products.list`, `resource.demo-products.import` and
 `resource.demo-sellers.list`. Each row also needs the corresponding
@@ -280,7 +280,7 @@ directory query for ancestors. These counts describe this fixture only.
 
 `Access().Read` reads from the authoritative source and verifies global `access.manage`. `Access().Change` requires the generation from that read. Built-in mutations use a separate writer transaction and reject a surrounding Laravel transaction. A conflicting generation returns `ErrAccessConflict` and HTTP 409. The built-in store prevents a change that would leave the catalogue without a global manager.
 
-Once `flint.Access` is installed, use `Access().CreateRole` and `Access().AssignRole` to manage
+Once `access.Module` is installed, use `Access().CreateRole` and `Access().AssignRole` to manage
 roles from Go. Both take an expected generation. Use the committed
 generation returned by a successful write for the next one.
 Here `ctx` carries the verified manager, `operator` is an existing member, and
@@ -291,15 +291,15 @@ catalogue, err := panel.Access().Read(ctx)
 if err != nil {
     return err
 }
-generation, err := panel.Access().CreateRole(ctx, catalogue.Generation, flint.AccessRole{
+generation, err := panel.Access().CreateRole(ctx, catalogue.Generation, access.Role{
     ID: "report-reader", Name: "Report reader", Permissions: []string{"reports.view"},
 })
 if err != nil {
     return err
 }
-_, err = panel.Access().AssignRole(ctx, generation, flint.AccessAssignment{
+_, err = panel.Access().AssignRole(ctx, generation, access.Assignment{
     Principal: operator, RoleID: "report-reader",
-    Scope: flint.ScopeRef{Kind: "store", ID: "42"},
+    Scope: access.ScopeRef{Kind: "store", ID: "42"},
 })
 return err
 ```
@@ -313,7 +313,7 @@ If a module is disabled or a permission is no longer registered, its previously 
 
 **Access** separates three actions: define permissions under **Roles**, admit existing accounts under **Members**, and assign a role to an admitted member under **Assignments**. Members lists admitted identities and their assigned roles with scope; it is not a list of every registered local account. The tabs can be linked with `#tab-roles`, `#tab-members` and `#tab-assignments` on the Access URL. The **Owner** badge reflects an existing system-superuser designation, not an ordinary role assignment. Removing membership revokes panel access and its assignments without deleting the account; deleting a role removes all assignments of that role. Revoking an assignment affects only that member, role and scope.
 
-For independent Flint authentication, pass `flint.Access(flint.AccessConfig{Administrators: true})` to add the **Administrators** directory and group it with **Roles**. It requires global `access.manage`, also checks the authoritative catalogue on direct requests, and lists the local Flint accounts, including accounts without membership. It does not query Laravel users or an external SSO directory. The original Access route and API are unchanged.
+For independent Flint authentication, pass `access.Module(access.Config{Administrators: true})` to add the **Administrators** directory and group it with **Roles**. It requires global `access.manage`, also checks the authoritative catalogue on direct requests, and lists the local Flint accounts, including accounts without membership. It does not query Laravel users or an external SSO directory. The original Access route and API are unchanged.
 
 With the built-in access store and a current SDK, a local owner can **Move to trash** an ordinary account and **Restore** it from the **Deleted** filter. No current owner can be moved to trash, even if there are several owners. Remove the target’s ownership explicitly first. The action leaves the email reserved and ordinary roles untouched; trash is not removal from the **Members** catalogue. The server fences password, linked SSO, browser sessions and realtime access while trashed. Restoring an account requires a fresh sign-in; previous sessions do not revive. There is no physical delete action. Non-owner managers, external access sources and older SDKs retain a read-only live directory.
 
@@ -337,7 +337,7 @@ same installation ID on each replica of this installation. Give staging its
 own ID. Use a connection name from the host's Laravel Redis configuration.
 
 ```go
-access := flint.Access(flint.AccessConfig{
+access := access.Module(access.Config{
     RefreshInterval: 30 * time.Second,
     MaxAge:          2 * time.Minute,
     RedisConnection: "default",
@@ -399,8 +399,8 @@ The outage test uses a switchable access source and a real independent browser s
 ## Observe administrator trash and restore
 
 Register typed handlers in the host's Laravel `Options.Listeners`, for example
-`laravel.Listen(func(ctx context.Context, e flint.AdministratorTrashed) error { ... })`
-and a separate handler for `flint.AdministratorRestored`. Both events carry
+`laravel.Listen(func(ctx context.Context, e access.AdministratorTrashed) error { ... })`
+and a separate handler for `access.AdministratorRestored`. Both events carry
 only the local `AdministratorID` and `ActorID`. Flint dispatches them after
 the built-in directory commits a successful state change, never for a denied
 or stale request. This is separate from Laravel model observers and does not
@@ -418,7 +418,7 @@ Install `flint.RolePreview()` alongside your RBAC configuration and a profile mo
 to add **Role preview** to the account menu. The full starter enables it when
 `FLINT_INDEPENDENT_AUTH=true` and `FLINT_ACCESS=true`, unless
 `FLINT_ROLE_PREVIEW=false` is explicitly set.
-The new global permission is `flint.AccessPreview` (`access.preview`); independent
+The new global permission is `access.Preview` (`access.preview`); independent
 owners have it automatically under Flint's built-in policy. Assign it explicitly
 to other roles when needed. It does not grant `access.manage`. On each request
 the module uses the one generation already bound by the normal RCU access

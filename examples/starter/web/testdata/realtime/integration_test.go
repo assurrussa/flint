@@ -27,6 +27,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/realtime"
 	"github.com/assurrussa/flint/resource"
 )
@@ -51,9 +52,9 @@ func who(subject string) flint.Principal {
 	return flint.Principal{Namespace: "fixture", Subject: subject}
 }
 
-func (s *accessSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (s *accessSource) Load(context.Context) (access.Snapshot, error) {
 	generation := uint64(1)
-	assignments := []flint.AccessAssignment{
+	assignments := []access.Assignment{
 		{Principal: who("anna"), RoleID: "personal"},
 		{Principal: who("boris"), RoleID: "personal"},
 		{Principal: who("boris"), RoleID: "order"},
@@ -61,12 +62,12 @@ func (s *accessSource) Load(context.Context) (flint.AccessSnapshot, error) {
 	if s.revoked.Load() {
 		generation = 2
 	} else {
-		assignments = append(assignments, flint.AccessAssignment{Principal: who("anna"), RoleID: "order"})
+		assignments = append(assignments, access.Assignment{Principal: who("anna"), RoleID: "order"})
 	}
-	return flint.AccessSnapshot{
+	return access.Snapshot{
 		Generation: generation,
 		Members:    []flint.Principal{who("anna"), who("boris")},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "personal", Name: "Personal", Permissions: []string{"personal"}},
 			{ID: "order", Name: "Order", Permissions: []string{"orders"}},
 		},
@@ -112,7 +113,7 @@ func buildReplica(t *testing.T, source *accessSource, sessions fixtureSessions, 
 ) *replica {
 	t.Helper()
 	store := &replica{}
-	store.panel = flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+	store.panel = flint.New(flint.Config{}, access.Module(access.Config{
 		Headless: true, Source: source, Permissions: []string{"orders", "personal"}, RefreshInterval: time.Second,
 	}))
 	wsURL, err := url.Parse(socket)

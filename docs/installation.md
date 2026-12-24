@@ -1,9 +1,16 @@
 # Installation
 
-This guide targets Flint `v1.0.0-rc.3` (pre-release candidate on Go 1.27.5
+This guide targets Flint `v1.0.0-rc.4` (pre-release candidate on Go 1.27.5
 and Laravel Go `v0.5.0`; the earlier published release tag is
 [`v1.0.0-rc.1`](https://github.com/assurrussa/flint/releases/tag/v1.0.0-rc.1)
 for Laravel Go `v0.4.0`). Choose the track that matches your project.
+
+| Component | Tested version |
+| --- | --- |
+| Go | `1.27.5` |
+| Laravel Go (`go.laravel.com`) | `v0.5.0` |
+| Node.js (for custom clients) | `24` |
+| Vite (for custom clients) | `8` (`^8.0.0`) |
 
 | Goal | What you need |
 | --- | --- |
@@ -32,7 +39,7 @@ make deps ui-build
 make minimal-vue
 ```
 
-Once `v1.0.0-rc.3` is tagged, you can pass `--branch v1.0.0-rc.3` to `git clone`.
+Once `v1.0.0-rc.4` is tagged, you can pass `--branch v1.0.0-rc.4` to `git clone`.
 Use `make minimal-react` for React. The command prints a local address and
 temporary password. Open the URL, choose **Open Flint** and sign in.
 
@@ -105,18 +112,18 @@ Install Flint and the prebuilt React (or Vue) asset module in your project
 directory:
 
 ```sh
-go get github.com/assurrussa/flint@v1.0.0-rc.3
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.3
+go get github.com/assurrussa/flint@v1.0.0-rc.4
+go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
 go list -m github.com/assurrussa/flint go.laravel.com
 ```
 
-Expect `github.com/assurrussa/flint v1.0.0-rc.3` and `go.laravel.com v0.5.0`.
-`v1.0.0-rc.3` is the target pre-release candidate (distinct from the earlier
+Expect `github.com/assurrussa/flint v1.0.0-rc.4` and `go.laravel.com v0.5.0`.
+`v1.0.0-rc.4` is the target pre-release candidate (distinct from the earlier
 published `v1.0.0-rc.1` tag on Laravel Go `v0.4.0`, which predated
-`flint-assets`; until `v1.0.0-rc.3` is published, resolve it from a local
+`flint-assets`; until `v1.0.0-rc.4` is published, resolve it from a local
 checkout or staged module proxy). Install
 [optional adapters](integrations.md#install-matching-versions) separately at
-`v0.1.0-rc.3` only when your application needs them.
+`v0.1.0-rc.4` only when your application needs them.
 
 If your site already has its own sign-in page, continue with
 [Existing site with a staff policy](#existing-site-with-a-staff-policy).
@@ -144,6 +151,7 @@ import (
     "app/bootstrap"
 
     "github.com/assurrussa/flint"
+    "github.com/assurrussa/flint/adminauth"
     flintreact "github.com/assurrussa/flint-assets/react"
     flintvue "github.com/assurrussa/flint-assets/vue"
 )
@@ -158,7 +166,7 @@ func main() {
         Client:   client,
         ClientFS: assets,
         BasePath: os.Getenv("FLINT_BASE_PATH"),
-    }, flint.IndependentAuth(), flint.Dashboard())
+    }, adminauth.Module(), flint.Dashboard())
     if err := panel.Run(bootstrap.Options()); err != nil {
         log.Fatal(err)
     }
@@ -194,7 +202,7 @@ without building Node assets.
 
 Install [Flint and `flint-assets`](#install-the-go-module) in your existing
 Laravel Go module. Keep your site's login form, session guard and routes. Omit
-`flint.IndependentAuth()`, pass your login route and staff admission policy to
+`adminauth.Module()`, pass your login route and staff admission policy to
 `flint.Config`, and call `panel.Run(bootstrap.Options())`:
 
 ```go
@@ -232,7 +240,7 @@ Next, [add your first section](host-application.md#declare-a-section-once) or
 | The browser opens a missing `/login` | Default `LoginURL` is still active. | Set `LoginURL` to your site's login route and retry in a private window. |
 | No client assets configured at startup | `Config.ClientFS` is nil outside a Flint checkout. | Set `ClientFS: flintreact.FS()` (or `flintvue.FS()`) from `github.com/assurrussa/flint-assets`. |
 | Signed-in employee sees 403 | Staff policy rejected the principal or a resource permission is missing. | Inspect `Namespace`, `Subject` and your staff policy or role grants. |
-| `flint:admin:create is unavailable` | The host owns login (`IndependentAuth` is off). | Sign in through your site login, or enable `flint.IndependentAuth()` and migrate. |
+| `flint:admin:create is unavailable` | The host owns login (`IndependentAuth` is off). | Sign in through your site login, or enable `adminauth.Module()` and migrate. |
 | `flint:admin:create` missing from `go run . list` | Panel package is not registered in `laravel.Options`. | Register `panel` via `panel.Run(...)` or `options.Packages`. |
 | Custom client fails at startup | Missing page or editor capability in `flint-manifest.json`. | [Update the npm SDK and rebuild](#match-a-custom-client-to-the-registered-resources), then run `go run . flint:doctor --json`. |
 
@@ -289,12 +297,12 @@ page or capability, update your npm SDK package and rebuild:
 ```sh
 go run . flint:upgrade --apply
 cd flint-ui/react
-npm install @assurrussa/flint-react@1.0.0-rc.3
+npm install @assurrussa/flint-react@1.0.0-rc.4
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.3` (pre-release
+For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.4` (pre-release
 SDK packages are published on the `next` dist-tag; stable releases use `@latest`).
 Deploy the complete `dist` directory alongside the matching Go binary. Inspect
 `info` in
@@ -326,7 +334,7 @@ your application calls `app.Serve` directly, see
 Share directory lookups [within one request](access.md#measure-list-policies)
 while checking each record's access independently. For large tables, check your
 composite index prefixes with `go run . flint:doctor --index-prefix=...` and
-choose [cursor pagination](datagrid.md#pagination) when deep offset scans grow slow.
+choose [cursor pagination](datagrid-advanced.md#pagination) when deep offset scans grow slow.
 
 ## Add products to the same panel
 

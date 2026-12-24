@@ -16,22 +16,24 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 )
 
 func TestQueuedExportRevokedBeforeWorker(t *testing.T) {
 	t.Parallel()
 	f := newNoticeFixture(t)
-	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, flint.QueueExportRequest{
-		IdempotencyKey: "before-worker", Request: flint.ExportRequest{Format: excel.CSV},
+	op, err := f.panel.Operations().QueueExport(f.actor(), exportKey, operations.QueueExportRequest{
+		IdempotencyKey: "before-worker", Request: operations.ExportRequest{Format: excel.CSV},
 	})
-	if err != nil || op.Status != flint.OperationQueued {
+	if err != nil || op.Status != operations.Queued {
 		t.Fatalf("queue: %+v, %v", op, err)
 	}
 	f.canExport = false
 	f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
 	result, err := f.panel.Operations().Read(f.actor(), op.ID)
-	if err != nil || result.Status != flint.OperationFailed || result.Code != "forbidden" ||
+	if err != nil || result.Status != operations.Failed || result.Code != "forbidden" ||
 		result.Attempt != 1 || result.Processed != 0 || result.Rows != 0 {
 		t.Fatalf("revoked job: %+v, %v", result, err)
 	}
@@ -61,8 +63,8 @@ func TestQueuedExportHiddenIDChanges(t *testing.T) {
 	t.Parallel()
 	h := operationFixture(t, nil, "", nil)
 	ctx := h.actor()
-	op, err := h.panel.Operations().QueueExport(ctx, exportKey, flint.QueueExportRequest{
-		IdempotencyKey: "price-only", Request: flint.ExportRequest{
+	op, err := h.panel.Operations().QueueExport(ctx, exportKey, operations.QueueExportRequest{
+		IdempotencyKey: "price-only", Request: operations.ExportRequest{
 			Format: excel.CSV, Fields: []string{"price"}, RecordIDs: []string{"1", "2"},
 		},
 	})
@@ -88,7 +90,7 @@ func TestQueuedExportHiddenIDChanges(t *testing.T) {
 	h.client.GetJSON(path).AssertStatus(http.StatusConflict).AssertJSONPath("code", "export_stale").
 		AssertHeaderMissing("Content-Disposition")
 	result, err := h.panel.Operations().Read(ctx, op.ID)
-	if err != nil || result.Status != flint.OperationExpired || result.Code != "export_stale" {
+	if err != nil || result.Status != operations.Expired || result.Code != "export_stale" {
 		t.Fatalf("replaced row: %+v, %v", result, err)
 	}
 }
@@ -97,9 +99,9 @@ func TestQueuedExportRejectsLossyFilter(t *testing.T) {
 	t.Parallel()
 	h := operationFixture(t, nil, "", nil)
 	ctx := h.actor()
-	req := flint.QueueExportRequest{
+	req := operations.QueueExportRequest{
 		IdempotencyKey: "filter",
-		Request: flint.ExportRequest{
+		Request: operations.ExportRequest{
 			Format: excel.CSV, Filters: map[string]string{"name": "\xff"},
 		},
 	}
@@ -109,7 +111,7 @@ func TestQueuedExportRejectsLossyFilter(t *testing.T) {
 	h.client.WithHeader("Idempotency-Key", "http-filter").Post(
 		"/backoffice/reports/export/queue?filter.name=%FF", url.Values{"format": {"csv"}},
 	).AssertStatus(http.StatusUnprocessableEntity)
-	if page, err := h.panel.Operations().List(ctx, flint.OperationQuery{}); err != nil || len(page.Items) != 0 {
+	if page, err := h.panel.Operations().List(ctx, operations.Query{}); err != nil || len(page.Items) != 0 {
 		t.Fatalf("invalid filters created operations: %+v, %v", page, err)
 	}
 	// A literal replacement character is valid input and must keep its own meaning.
@@ -141,25 +143,25 @@ func TestQueuedExportSelectionLimitHTTP(t *testing.T) {
 	}
 	h.client.WithHeader("Idempotency-Key", "limit").Post(path, input(501)).
 		AssertStatus(http.StatusRequestEntityTooLarge).AssertJSONPath("code", "export_limit")
-	if page, err := h.panel.Operations().List(h.actor(), flint.OperationQuery{}); err != nil || len(page.Items) != 0 {
+	if page, err := h.panel.Operations().List(h.actor(), operations.Query{}); err != nil || len(page.Items) != 0 {
 		t.Fatalf("rejected command created an operation: %+v, %v", page, err)
 	}
 	h.client.WithHeader("Idempotency-Key", "limit").Post(path, input(500)).
-		AssertStatus(http.StatusAccepted).AssertJSONPath("status", flint.OperationQueued).AssertJSONPath("total", 500)
+		AssertStatus(http.StatusAccepted).AssertJSONPath("status", operations.Queued).AssertJSONPath("total", 500)
 }
 
 func TestQueuedExportWithoutModule(t *testing.T) {
 	t.Parallel()
 	def, opts := reportDefinition(10000, nil, nil)
 	opts.Export.AllowQueue()
-	h := newReportFixture(t, false, flint.Model(def.WithOptions(opts)))
+	h := newReportFixture(t, false, flint.Model(withOptions(def, opts)))
 	h.client.Get("/manage/reports").AssertOK().AssertDontSee("exportQueueUrl").AssertDontSee("operationCenter")
 	form := url.Values{"format": {"csv"}}
 	h.client.Post(exportPath, form).AssertOK().AssertSee("1,One,10")
 	h.client.WithHeader("Idempotency-Key", "disabled").Post(exportPath+"/queue", form).AssertStatus(http.StatusNotFound)
 	h.client.GetJSON("/manage/operations").AssertStatus(http.StatusNotFound)
-	_, err := h.panel.Operations().QueueExport(h.actor(), exportKey, flint.QueueExportRequest{
-		IdempotencyKey: "disabled", Request: flint.ExportRequest{Format: excel.CSV},
+	_, err := h.panel.Operations().QueueExport(h.actor(), exportKey, operations.QueueExportRequest{
+		IdempotencyKey: "disabled", Request: operations.ExportRequest{Format: excel.CSV},
 	})
 	if !errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatalf("queue without module: %v", err)
@@ -170,12 +172,12 @@ func TestBackgroundOperationsRejectUnsafeConfiguration(t *testing.T) {
 	cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
 	for _, driver := range []string{"sync", "discard"} {
 		t.Run(driver, func(t *testing.T) {
-			module := flint.BackgroundOperations(flint.OperationsConfig{Connection: driver})
+			module := operations.Module(operations.Config{Connection: driver})
 			assertStartupError(t, flint.New(cfg, flint.Dashboard(), module), "require a durable queue")
 		})
 	}
 	t.Run("public disk", func(t *testing.T) {
-		module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Disk: "public"})
+		module := operations.Module(operations.Config{Connection: "database", Disk: "public"})
 		assertStartupError(t, flint.New(cfg, flint.Dashboard(), module), "require private storage")
 	})
 }
@@ -188,7 +190,7 @@ func TestBackgroundRejectsPublicBucket(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
-			module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database", Disk: "files"})
+			module := operations.Module(operations.Config{Connection: "database", Disk: "files"})
 			opts := appearanceAppOptions(t, flint.New(cfg, flint.Dashboard(), module), "files_")
 			opts.Configure = func(c *config.Config, _ *config.Env) { c.Filesystems.Disks["files"] = disk }
 			app, err := laravel.New(opts)
@@ -204,15 +206,15 @@ func TestBackgroundRejectsPublicBucket(t *testing.T) {
 
 func TestBackgroundStartupContracts(t *testing.T) {
 	t.Parallel()
-	module := flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"})
+	module := operations.Module(operations.Config{Connection: "database"})
 	cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
 	def, opts := reportDefinition(10000, nil, nil)
 	def.Key = "operations"
-	catalog := flint.CRUD(flint.Model(def.WithOptions(opts)))
+	catalog := flint.CRUD(flint.Model(withOptions(def, opts)))
 	assertStartupError(t, flint.New(cfg, catalog, module), "reserve /operations")
 	cfg.ClientFS = testClient(9)
 	assertStartupError(t, flint.New(cfg, flint.Dashboard(), module), "Flint/Operations")
 	assertStartupError(t, flint.New(flint.Config{}, flint.Dashboard(), module), "panel authorization is required")
-	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(), flint.Dashboard(), module),
+	assertStartupError(t, flint.New(flint.Config{}, adminauth.Module(), flint.Dashboard(), module),
 		"require Config.Authorize or Access")
 }

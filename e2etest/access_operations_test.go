@@ -13,15 +13,16 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
 type accessFixtureSource struct {
-	snapshot flint.AccessSnapshot
+	snapshot access.Snapshot
 	loads    atomic.Int64
 }
 
-func (s *accessFixtureSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (s *accessFixtureSource) Load(context.Context) (access.Snapshot, error) {
 	s.loads.Add(1)
 	return s.snapshot, nil
 }
@@ -48,14 +49,14 @@ func scopedAccessRegistration() flint.Registration {
 			})
 		},
 		Authorize: func(context.Context, resource.Operation, *accessFixtureRecord) error { return nil },
-		AccessScopes: func(_ context.Context, row accessFixtureRecord) ([]flint.ScopeRef, error) {
-			scopes := []flint.ScopeRef{{Kind: "crm.team", ID: row.Team}}
+		AccessScopes: func(_ context.Context, row accessFixtureRecord) ([]access.ScopeRef, error) {
+			scopes := []access.ScopeRef{{Kind: "crm.team", ID: row.Team}}
 			if row.Team == "A" || row.Team == "B" {
-				scopes = append(scopes, flint.ScopeRef{Kind: "crm.org", ID: "north"})
+				scopes = append(scopes, access.ScopeRef{Kind: "crm.org", ID: "north"})
 			}
 			return scopes, nil
 		},
-		AccessScopeQuery: func(_ context.Context, grants []flint.ScopeRef) (*db.Query, error) {
+		AccessScopeQuery: func(_ context.Context, grants []access.ScopeRef) (*db.Query, error) {
 			return db.Table("access_records AS scoped").WhereColumn("scoped.id", "=", "access_records.id").
 				WhereGroup(func(q *db.Query) *db.Query {
 					q = q.WhereRaw("1 = 0")
@@ -79,21 +80,21 @@ func TestAccessScopesAcrossTransports(t *testing.T) {
 	anna := flint.Principal{Namespace: "staff", Subject: "anna"}
 	list := flint.ResourcePermission("tasks", resource.List)
 	update := flint.ResourcePermission("tasks", resource.Update)
-	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	source := &accessFixtureSource{snapshot: access.Snapshot{
 		Generation: 1, Members: []flint.Principal{anna},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "viewer", Name: "Viewer", Permissions: []string{list}},
 			{ID: "editor", Name: "Editor", Permissions: []string{list, update}},
 		},
-		Assignments: []flint.AccessAssignment{
-			{Principal: anna, RoleID: "viewer", Scope: flint.ScopeRef{Kind: "crm.org", ID: "north"}},
-			{Principal: anna, RoleID: "editor", Scope: flint.ScopeRef{Kind: "crm.team", ID: "A"}},
-			{Principal: anna, RoleID: "editor", Scope: flint.ScopeRef{Kind: "billing.project", ID: "B"}},
+		Assignments: []access.Assignment{
+			{Principal: anna, RoleID: "viewer", Scope: access.ScopeRef{Kind: "crm.org", ID: "north"}},
+			{Principal: anna, RoleID: "editor", Scope: access.ScopeRef{Kind: "crm.team", ID: "A"}},
+			{Principal: anna, RoleID: "editor", Scope: access.ScopeRef{Kind: "billing.project", ID: "B"}},
 		},
 	}}
 	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return anna, true, nil },
-	}, flint.Access(flint.AccessConfig{
+	}, access.Module(access.Config{
 		Headless: true, Source: source, RefreshInterval: time.Hour,
 	}), flint.CRUD(scopedAccessRegistration()))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
@@ -156,22 +157,22 @@ func TestDelegatedPermissionUsesHostScopes(t *testing.T) {
 	t.Parallel()
 	const delegated = "reports.export"
 	actor := flint.Principal{Namespace: "staff", Subject: "anna"}
-	target := flint.ScopeRef{Kind: "billing.project", ID: "A"}
-	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{Generation: 1, Members: []flint.Principal{actor}}}
+	target := access.ScopeRef{Kind: "billing.project", ID: "A"}
+	source := &accessFixtureSource{snapshot: access.Snapshot{Generation: 1, Members: []flint.Principal{actor}}}
 	failure := errors.New("temporary provider failure")
-	policy := func(ctx context.Context, req flint.AccessRequest, _ flint.SnapshotView) (flint.AccessDecision, error) {
+	policy := func(ctx context.Context, req access.Request, _ access.SnapshotView) (access.Decision, error) {
 		if req.Principal != actor {
 			t.Error("policy received an unverified participant")
 		}
 		if ctx.Err() != nil {
-			return flint.AccessDecision{}, failure
+			return access.Decision{}, failure
 		}
-		return flint.AccessDecision{Mode: flint.AccessScopes, Scopes: []flint.ScopeRef{target}}, nil
+		return access.Decision{Mode: access.Scopes, Scopes: []access.ScopeRef{target}}, nil
 	}
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+	panel := flint.New(flint.Config{}, access.Module(access.Config{
 		Headless: true, Source: source, Permissions: []string{delegated},
-		Policies: &flint.AccessPolicies{
-			ByPermission: map[string]flint.BusinessAccessPolicy{delegated: policy},
+		Policies: &access.Policies{
+			ByPermission: map[string]access.BusinessPolicy{delegated: policy},
 		},
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "flint_"))
@@ -185,7 +186,7 @@ func TestDelegatedPermissionUsesHostScopes(t *testing.T) {
 		t.Fatalf("host grant without role = %v", err)
 	}
 	if err := panel.Access().Check(
-		ctx, delegated, flint.ScopeRef{Kind: "crm.team", ID: "A"},
+		ctx, delegated, access.ScopeRef{Kind: "crm.team", ID: "A"},
 	); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("host grant for different domain = %v", err)
 	}
@@ -196,7 +197,7 @@ func TestDelegatedPermissionUsesHostScopes(t *testing.T) {
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	err := panel.Access().Check(canceled, delegated, target)
-	if !errors.Is(err, flint.ErrAccessUnavailable) || !errors.Is(err, failure) {
+	if !errors.Is(err, access.ErrUnavailable) || !errors.Is(err, failure) {
 		t.Fatalf("failed host policy = %v", err)
 	}
 }

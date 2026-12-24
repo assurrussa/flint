@@ -8,15 +8,17 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/assurrussa/flint"
+	_ "github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/internal/commands"
+	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 func main() {
-	client := flag.String("client", string(flint.React), "Flint client: react or vue")
+	client := flag.String("client", string(panelweb.React), "Flint client: react or vue")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	err := flint.PrepareUI(ctx, flint.Client(*client))
+	err := commands.PrepareUIDefault(ctx, panelweb.Client(*client))
 	stop()
 	if err != nil {
 		slog.Error("prepare Flint UI", "error", err)

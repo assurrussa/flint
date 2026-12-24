@@ -13,7 +13,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 `func AllRows[T any](_ context.Context, query *model.Builder[T]) *model.Builder[T]` · [Source](../../crud/scopes.go#L12)
 
-AllRows keeps the supplied Laravel query intact for a shared table. Use an explicit restricted scope for tenant or owner boundaries. AllRows never grants an operation. ModelOptions.Authorize is still required.
+AllRows keeps the supplied Laravel query intact for a shared table. Use an explicit restricted scope for tenant or owner boundaries. AllRows never grants an operation. Resource.Authorize is still required.
 
 ### DateRange
 
@@ -67,7 +67,7 @@ IntRange filters an integer column by an inclusive "min..max" query string. Eith
 
 `func ModelScope[T any](scope func(*model.Builder[T]) *model.Builder[T]) func(context.Context, *model.Builder[T]) *model.Builder[T]` · [Source](../../crud/scopes.go#L19)
 
-ModelScope adapts a native Laravel scope to ModelOptions.Scope. Flint groups the predicate on the resource connection before applying any list filters. Keep a context-aware Scope for restrictions that depend on the current user.
+ModelScope adapts a native Laravel scope to Resource.Scope. Flint groups the predicate on the resource connection before applying any list filters. Keep a context-aware Scope for restrictions that depend on the current user.
 
 ### NumberRange
 

@@ -7,6 +7,7 @@ import (
 
 	"go.laravel.com/db"
 
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/internal/accesscheck"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
@@ -135,7 +136,7 @@ func (a *agentOperations) bind(ctx context.Context, write bool) (context.Context
 
 type agentReadGrant struct {
 	generation uint64
-	scopes     []ScopeRef
+	scopes     []access.ScopeRef
 	until      time.Time
 }
 

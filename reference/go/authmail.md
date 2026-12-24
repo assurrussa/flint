@@ -11,50 +11,92 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### FromConfig
 
-`func FromConfig(transport mail.Transport) flint.AuthMailSender` · [Source](../../authmail/senders.go#L41)
+`func FromConfig(transport mail.Transport) Sender` · [Source](../../authmail/senders.go#L52)
 
 FromConfig adapts an explicit non-logging Laravel mail.Transport and binds the From address from MAIL&#95;FROM&#95;ADDRESS / MAIL&#95;FROM&#95;NAME in the application's Laravel configuration when the auth mail worker starts.
 
 ### Laravel
 
-`func Laravel(name string) flint.AuthMailSender` · [Source](../../authmail/senders.go#L28)
+`func Laravel(name string) Sender` · [Source](../../authmail/senders.go#L39)
 
 Laravel selects a built-in Resend or SES transport. Flint prepares it with the worker's Laravel configuration, bypassing the host's mailer registry.
 
 ### NewOTP
 
-`func NewOTP(config OTPConfig) (*OTPOutbox, error)` · [Source](../../authmail/otp.go#L34)
+`func NewOTP(config OTPConfig) (*OTPOutbox, error)` · [Source](../../authmail/otp.go#L33)
 
 ### Transport
 
-`func Transport(from mail.Address, transport mail.Transport) flint.AuthMailSender` · [Source](../../authmail/senders.go#L34)
+`func Transport(from mail.Address, transport mail.Transport) Sender` · [Source](../../authmail/senders.go#L45)
 
 Transport adapts an explicit non-logging Laravel mail.Transport with an explicit sender address (for example an SMTP, Mailgun or custom provider transport). Logging transports are rejected so secret auth codes never reach application logs.
 
 ## Types
 
+### Delivery
+
+`type Delivery struct` · [Source](../../authmail/senders.go#L25)
+
+Delivery is an immutable delivery attempt, including its expiry and ID.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/adminauth/security.go#L77) | `string` |
+| [`To`](../../internal/adminauth/security.go#L77) | `string` |
+| [`Event`](../../internal/adminauth/security.go#L77) | `string` |
+| [`Subject`](../../internal/adminauth/security.go#L77) | `string` |
+| [`Text`](../../internal/adminauth/security.go#L77) | `string` |
+| [`HTML`](../../internal/adminauth/security.go#L77) | `string` |
+| [`ExpiresAt`](../../internal/adminauth/security.go#L78) | `time.Time` |
+| [`Secret`](../../internal/adminauth/security.go#L79) | `bool` |
+
 ### OTPConfig
 
-`type OTPConfig struct` · [Source](../../authmail/otp.go#L18)
+`type OTPConfig struct` · [Source](../../authmail/otp.go#L17)
 
 OTPConfig connects the standalone OTP package to the encrypted Flint mail outbox.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`TablePrefix`](../../authmail/otp.go#L19) | `string` |
-| [`Brand`](../../authmail/otp.go#L20) | `string` |
-| [`Templates`](../../authmail/otp.go#L21) | `fs.FS` |
-| [`Sender`](../../authmail/otp.go#L22) | `flint.AuthMailSender` |
+| [`TablePrefix`](../../authmail/otp.go#L18) | `string` |
+| [`Brand`](../../authmail/otp.go#L19) | `string` |
+| [`Templates`](../../authmail/otp.go#L20) | `fs.FS` |
+| [`Sender`](../../authmail/otp.go#L21) | `Sender` |
 
 ### OTPOutbox
 
-`type OTPOutbox struct` · [Source](../../authmail/otp.go#L28)
+`type OTPOutbox struct` · [Source](../../authmail/otp.go#L27)
 
 OTPOutbox is a Laravel Go package and an outbox for otp.Service. Register one outbox and one schema-owning service per table prefix. Call Run with the application context and join it on shutdown.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Cancel`](../../authmail/otp.go#L70) | `Cancel(ctx context.Context, id string) error` |
-| [`Enqueue`](../../authmail/otp.go#L61) | `Enqueue(ctx context.Context, message otp.Message) (string, error)` |
-| [`Register`](../../authmail/otp.go#L52) | `Register(registrar *go.laravel.com.Registrar) error` |
-| [`Run`](../../authmail/otp.go#L77) | `Run(ctx context.Context) error` |
+| [`Cancel`](../../authmail/otp.go#L69) | `Cancel(ctx context.Context, id string) error` |
+| [`Enqueue`](../../authmail/otp.go#L60) | `Enqueue(ctx context.Context, message otp.Message) (string, error)` |
+| [`Register`](../../authmail/otp.go#L51) | `Register(registrar *go.laravel.com.Registrar) error` |
+| [`Run`](../../authmail/otp.go#L76) | `Run(ctx context.Context) error` |
+
+### Sender
+
+`type Sender interface` · [Source](../../authmail/senders.go#L22)
+
+Sender is the host's explicitly selected transportation for auth mail.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Send`](../../internal/adminauth/security.go#L84) | `Send(ctx context.Context, delivery Delivery) error` |
+| [`Validate`](../../internal/adminauth/security.go#L83) | `Validate() error` |
+
+## Variables
+
+### ErrRetry
+
+`var ErrRetry error` · [Source](../../authmail/senders.go#L29)
+
+ErrRetry signals a temporary delivery failure such as HTTP 429.
+
+### ErrUnknown
+
+`var ErrUnknown error` · [Source](../../authmail/senders.go#L31)
+
+ErrUnknown signals an ambiguous transport failure whose delivery status is unknown.

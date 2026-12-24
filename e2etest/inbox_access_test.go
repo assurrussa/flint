@@ -11,6 +11,9 @@ import (
 	"go.laravel.com/queue"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -20,7 +23,7 @@ type inboxAccessScope struct {
 }
 
 func (s *inboxAccessScope) Current(ctx context.Context, actor flint.Principal) (string, error) {
-	if err := s.panel.Access().Check(ctx, flint.AccessManage); err != nil {
+	if err := s.panel.Access().Check(ctx, access.Manage); err != nil {
 		return "", err
 	}
 	return s.reportTenant.Current(ctx, actor)
@@ -31,7 +34,7 @@ func TestInboxAccessInTransaction(t *testing.T) {
 	scope := &inboxAccessScope{}
 	scope.current = "north"
 	panel := flint.New(flint.Config{},
-		flint.IndependentAuth(), flint.Access(), flint.NotificationCenter(flint.NotificationCenterOptions{Scope: scope}))
+		adminauth.Module(), access.Module(), inbox.Module(inbox.Options{Scope: scope}))
 	scope.panel = panel
 	app := appearanceAppOptions(t, panel, bootstrapGuardPrefix)
 	app.Env = app.Env.With(map[string]string{"DATABASE_URL": "sqlite::memory:", "QUEUE_CONNECTION": "database"})
@@ -79,13 +82,13 @@ func TestInboxAccessRejectsForeignTransaction(t *testing.T) {
 	t.Parallel()
 	// Both databases have a valid installation and the same verified identity.
 	// Only the pool used to start this panel's access runtime owns its catalogue.
-	accessCfg := flint.AccessConfig{
+	accessCfg := access.Config{
 		Headless:              true,
 		VerifyBootstrapTarget: bootstrapStaff("manager"),
-		Policies:              &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
+		Policies:              &access.Policies{Admission: bootstrapStaffAdmission("manager")},
 	}
 	install := func() (*flint.Panel, context.Context) {
-		panel := flint.New(flint.Config{}, flint.Access(accessCfg), flint.NotificationCenter())
+		panel := flint.New(flint.Config{}, access.Module(accessCfg), inbox.Module())
 		client := laraveltest.New(t, appearanceAppOptions(t, panel, bootstrapGuardPrefix))
 		client.Command("migrate --force").AssertSuccessful()
 		client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
@@ -100,7 +103,7 @@ func TestInboxAccessRejectsForeignTransaction(t *testing.T) {
 	waitForAccess(t, panel)
 	ctx := flint.WithPrincipal(app, flint.Principal{Namespace: "staff", Subject: "manager"})
 	deliver := func(tx context.Context) error { return panel.Inbox().Notify(tx, inboxMessage("direct")) }
-	if err := db.Transaction(db.From(other).Context(ctx), deliver); !errors.Is(err, flint.ErrAccessDenied) {
+	if err := db.Transaction(db.From(other).Context(ctx), deliver); !errors.Is(err, access.ErrDenied) {
 		t.Fatalf("delivery on unrelated pool: %v", err)
 	}
 	if err := db.Transaction(ctx, deliver); err != nil {
@@ -115,16 +118,16 @@ func TestInboxAccessRejectsForeignTransaction(t *testing.T) {
 func TestOperationDecisionSharedWithNotificationPolicy(t *testing.T) {
 	t.Parallel()
 	actor := flint.Principal{Namespace: "host", Subject: "one"}
-	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	source := &accessFixtureSource{snapshot: access.Snapshot{
 		Generation: 1, Members: []flint.Principal{actor},
-		Roles:       []flint.AccessRole{{ID: "manager", Name: "Manager", Permissions: []string{flint.AccessManage}}},
-		Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "manager"}},
+		Roles:       []access.Role{{ID: "manager", Name: "Manager", Permissions: []string{access.Manage}}},
+		Assignments: []access.Assignment{{Principal: actor, RoleID: "manager"}},
 	}}
 	scope := new(inboxAccessScope)
 	scope.current = "north"
 	panel := flint.New(flint.Config{},
-		flint.Access(flint.AccessConfig{Source: source, Headless: true}),
-		flint.NotificationCenter(flint.NotificationCenterOptions{Scope: scope}))
+		access.Module(access.Config{Source: source, Headless: true}),
+		inbox.Module(inbox.Options{Scope: scope}))
 	scope.panel = panel
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "nested_"))
 	client.Command("migrate --force").AssertSuccessful()

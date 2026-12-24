@@ -364,8 +364,19 @@ func (s *store[T]) writeUpdate(ctx context.Context, row *T, changes map[string]a
 	return update(ctx, row, changes)
 }
 
-func (s *store[T]) validateUpdateCandidate(ctx context.Context, candidate T, changes map[string]any) error {
-	next, err := s.evaluateUpdateCandidate(ctx, candidate, changes, candidateOptions[T]{})
+func (s *store[T]) validateUpdateCandidate(
+	ctx context.Context, original T, prospective *T, changes map[string]any,
+) error {
+	writable := 0
+	for _, f := range s.fields {
+		if f.field.Update {
+			writable++
+		}
+	}
+	next, err := s.evaluateUpdateCandidate(ctx, original, changes, candidateOptions[T]{
+		Prospective: prospective,
+		IsPatch:     len(changes) < writable,
+	})
 	if err != nil {
 		return err
 	}
@@ -555,6 +566,9 @@ func (s *store[T]) prepareDelete(ctx context.Context, id, revision string) (T, e
 		return row, err
 	}
 	if err := s.checkRevision(ctx, row, revision); err != nil {
+		return row, err
+	}
+	if err := s.validateDelete(ctx, resource.Delete, row); err != nil {
 		return row, err
 	}
 

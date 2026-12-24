@@ -27,6 +27,8 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/examples/starter/database/migrations"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
@@ -35,6 +37,10 @@ import (
 	"github.com/assurrussa/flint/examples/starter/models"
 	"github.com/assurrussa/flint/examples/starter/policies"
 	"github.com/assurrussa/flint/examples/starter/resources"
+	"github.com/assurrussa/flint/inbox"
+	"github.com/assurrussa/flint/monitor"
+	"github.com/assurrussa/flint/operations"
+	flintprofile "github.com/assurrussa/flint/profile"
 	"github.com/assurrussa/flint/realtime"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -67,19 +73,19 @@ func Options(env *config.Env) laravel.Options {
 }
 
 // OptionsWithDemoVideo installs the example's authenticated TUS modules.
-func OptionsWithDemoVideo(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapshotSource) laravel.Options {
+func OptionsWithDemoVideo(env *config.Env, video DemoVideo, queueSnapshots ...monitor.QueueSnapshotSource) laravel.Options {
 	options, _ := Build(env, video, queueSnapshots...)
 	return options
 }
 
 // Build returns the application options and the panel whose runtime the HTTP process owns.
-func Build(env *config.Env, video DemoVideo, queueSnapshots ...flint.QueueSnapshotSource) (laravel.Options, *flint.Panel) {
+func Build(env *config.Env, video DemoVideo, queueSnapshots ...monitor.QueueSnapshotSource) (laravel.Options, *flint.Panel) {
 	return BuildWithExtras(env, video, nil, queueSnapshots...)
 }
 
 // BuildWithExtras installs optional integrations owned by the executable.
 func BuildWithExtras(env *config.Env, video DemoVideo, extras []flint.Module,
-	queueSnapshots ...flint.QueueSnapshotSource,
+	queueSnapshots ...monitor.QueueSnapshotSource,
 ) (laravel.Options, *flint.Panel) {
 	return build(env, video, func(modules []flint.Module) []flint.Module {
 		return append(modules, extras...)
@@ -107,7 +113,7 @@ func configureClient(env *config.Env, panel *flint.Config) {
 }
 
 func build(
-	raw *config.Env, video DemoVideo, compose func([]flint.Module) []flint.Module, queueSnapshots ...flint.QueueSnapshotSource,
+	raw *config.Env, video DemoVideo, compose func([]flint.Module) []flint.Module, queueSnapshots ...monitor.QueueSnapshotSource,
 ) (laravel.Options, *flint.Panel) {
 	env := applyExampleDefaults(raw)
 	independent := independentAuth(env)
@@ -119,8 +125,8 @@ func build(
 	panel.HomeURL = site
 	var (
 		adminErr       error
-		independentCfg flint.IndependentAuthConfig
-		accessCfg      *flint.AccessConfig
+		independentCfg adminauth.Config
+		accessCfg      *flintaccess.Config
 		pilot          *categoryLivePilot
 	)
 	if independent {
@@ -277,8 +283,8 @@ func developerModules(
 	env *config.Env, panel *flint.Config, access bool, modules []flint.Module,
 ) ([]flint.Module, error) {
 	if env.Bool("FLINT_MODEL_FIELDS", false) && access {
-		modules = append(modules, flint.ModelFields(func(r *web.Request, _ string) bool {
-			return flint.Can(r, flint.ModelFieldsView)
+		modules = append(modules, monitor.ModelFields(func(r *web.Request, _ string) bool {
+			return flint.Can(r, monitor.ModelFieldsView)
 		}))
 	}
 	return starterInspector(env, panel, access, modules)
@@ -313,7 +319,7 @@ func backgroundModules(env *config.Env, editable bool, modules []flint.Module) (
 	if !background {
 		return modules, err
 	}
-	return append(modules, flint.BackgroundOperations(flint.OperationsConfig{
+	return append(modules, operations.Module(operations.Config{
 		Connection: databaseDriver, Disk: "local", Retention: 24 * time.Hour,
 	})), nil
 }
@@ -321,7 +327,7 @@ func backgroundModules(env *config.Env, editable bool, modules []flint.Module) (
 func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAvailability) []flint.Module {
 	var modules []flint.Module
 	if env.Bool("FLINT_NOTIFICATION_CENTER", true) {
-		modules = append(modules, flint.NotificationCenter())
+		modules = append(modules, inbox.Module())
 	}
 	if env.Bool("FLINT_WORKSPACE", true) {
 		withGallery := env.Bool("FLINT_DEMO_GALLERY", env.String("FLINT_CLIENT_DIR", "") == "")
@@ -334,18 +340,18 @@ func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAv
 }
 
 func independentModules(
-	env *config.Env, independentCfg flint.IndependentAuthConfig, accessCfg *flint.AccessConfig, surfaces demoResourceAvailability,
+	env *config.Env, independentCfg adminauth.Config, accessCfg *flintaccess.Config, surfaces demoResourceAvailability,
 ) []flint.Module {
 	var locale flint.LocaleOptions
 	if surfaces.posts {
 		locale.Messages = map[string]map[string]string{"ru": postRussian}
 	}
-	modules := append(flint.StandardModules(), flint.IndependentAuth(independentCfg), flint.Locale(locale), flint.PersonalTheme(),
+	modules := append(flint.StandardModules(), adminauth.Module(independentCfg), flint.Locale(locale), flint.PersonalTheme(),
 		flint.ProjectAppearance(nil), flint.Version(), flint.Settings())
 	if accessCfg != nil {
 		cfg := *accessCfg
 		cfg.Administrators = env.Bool("FLINT_ACCESS_DIRECTORY", true)
-		modules = append(modules, flint.Access(cfg))
+		modules = append(modules, flintaccess.Module(cfg))
 		if env.Bool("FLINT_ROLE_PREVIEW", true) {
 			modules = append(modules, flint.RolePreview())
 		}
@@ -353,7 +359,7 @@ func independentModules(
 	return modules
 }
 
-func hostModules(env *config.Env, accessCfg *flint.AccessConfig, pilot *categoryLivePilot, signOut string) []flint.Module {
+func hostModules(env *config.Env, accessCfg *flintaccess.Config, pilot *categoryLivePilot, signOut string) []flint.Module {
 	registrations := []flint.Registration{categoryResource(
 		env.Bool("FLINT_CUSTOM_FIELD", false), env.Bool("FLINT_TEST_AUDIT_FAILURE", false), pilot,
 	)}
@@ -366,7 +372,7 @@ func hostModules(env *config.Env, accessCfg *flint.AccessConfig, pilot *category
 	if env.Bool("FLINT_TEST_EXTRA_RESOURCE", false) {
 		registrations = append(registrations, archiveResource())
 	}
-	profile := flint.ProfileOptions{Identity: profileIdentity, LogoutURL: signOut}
+	profile := flintprofile.Options{Identity: profileIdentity, LogoutURL: signOut}
 	if env.Bool(profileEditorOption, false) {
 		profile.Identity = editableHostIdentity
 		profile.Editor = demoProfileEditor(false)
@@ -374,10 +380,10 @@ func hostModules(env *config.Env, accessCfg *flint.AccessConfig, pilot *category
 	modules := append(flint.StandardModules(),
 		flint.Module{ID: "starter.host-resources", Resources: registrations},
 		flint.ProjectAppearance(policies.AppearancePrincipal),
-		flint.Locale(), flint.PersonalTheme(), flint.Profile(profile), flint.Version(), flint.Settings(),
+		flint.Locale(), flint.PersonalTheme(), flintprofile.Module(profile), flint.Version(), flint.Settings(),
 	)
 	if accessCfg != nil {
-		modules = append(modules, flint.Access(*accessCfg))
+		modules = append(modules, flintaccess.Module(*accessCfg))
 	}
 	return modules
 }
@@ -454,17 +460,17 @@ func webRoutes(route *routing.Router, prefix string, panel *flint.Panel, site, s
 	route.Post(signOut, func(r *web.Request) *web.Response { return sessions.Destroy(r, signIn) })
 }
 
-func profileIdentity(r *web.Request) (flint.ProfileIdentity, error) {
+func profileIdentity(r *web.Request) (flintprofile.Identity, error) {
 	user := auth.User[models.User](r)
 	if user == nil {
-		return flint.ProfileIdentity{}, auth.ErrUnauthenticated
+		return flintprofile.Identity{}, auth.ErrUnauthenticated
 	}
 	name, role := "Editor", "Editor"
 	if user.Email == seeders.DemoEmail {
 		name, role = "Demo", "Administrator"
 	}
 
-	return flint.ProfileIdentity{Name: name, Email: user.Email, Role: role}, nil
+	return flintprofile.Identity{Name: name, Email: user.Email, Role: role}, nil
 }
 
 func categoryResource(customField, failAudit bool, pilot *categoryLivePilot) flint.Registration {

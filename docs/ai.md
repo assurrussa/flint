@@ -119,7 +119,7 @@ In React or Vue, open **Assistant** in the header. Select the translation
 task, enter the ID of product `1`, choose `en` and click **Generate draft**.
 The product must have a nonblank name. The assistant displays “Desk lamp”.
 Reopen the product to check that the original name is intact. To save the
-translation, copy the draft into the [English input](translations.md)
+translation, copy the draft into the [English input](fields-and-files.md)
 and save the form. Product `2` fails the example policy before the
 provider runs.
 
@@ -157,7 +157,7 @@ Without `.Review()` the result stays a draft. Translation and
 for either task.
 
 Reviewed changes require update permission, a revision column and
-[record history](resource-history.md) with the field recorded and unmasked.
+[record history](actions-and-data.md) with the field recorded and unmasked.
 Use a non-nullable, editable text field on the application connection.
 The resource must have unconditional history and no reactive form or
 repeaters. Each resource, field and task combination must be unique.

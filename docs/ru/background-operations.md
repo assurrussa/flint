@@ -7,12 +7,12 @@
 
 ## Подключение фоновых операций (`BackgroundOperations`)
 
-Модуль `flint.BackgroundOperations(...)` добавляет экран **Мои операции**,
+Модуль `operations.Module(...)` добавляет экран **Мои операции**,
 хранит историю задач, файлы выгрузок на приватном диске и повторно проверяет
 права сотрудника перед запуском воркера и перед каждым скачиванием файла:
 
 ```go
-ops := flint.BackgroundOperations(flint.OperationsConfig{
+ops := operations.Module(operations.Config{
     Disk:  "private",
     Queue: "flint-operations",
 })
@@ -21,7 +21,7 @@ panel := flint.New(flint.Config{
     ClientFS:  flintreact.FS(),
     LoginURL:  "/staff/sign-in",
     Authorize: authorizeStaff,
-}, flint.Shell(ops, flint.NotificationCenter())...)
+}, flint.Shell(ops, inbox.Module())...)
 ```
 
 - Запускайте воркер очередью Laravel Go из того же бинарника:
@@ -29,11 +29,11 @@ panel := flint.New(flint.Config{
 - Воркер не наследует HTTP-сессию браузера: перед выполнением он
   восстанавливает владельца операции, повторно проверяет актуальные права в
   основной БД и при отзыве доступа завершает задачу со статусом
-  `flint.OperationFailed` (`code = "forbidden"`).
+  `operations.Failed` (`code = "forbidden"`).
 - Поставить экспорт в очередь программно можно через
-  `panel.Operations().QueueExport(ctx, "orders", flint.QueueExportRequest{...})`.
+  `panel.Operations().QueueExport(ctx, "orders", operations.QueueExportRequest{...})`.
 
-## Центр уведомлений (`flint.NotificationCenter`)
+## Центр уведомлений (`inbox.Module`)
 
 `NotificationCenter` добавляет колокольчик в шапке панели с личным списком
 событий, отметками о прочтении и безопасными переходами по ссылкам.
@@ -45,7 +45,7 @@ panel := flint.New(flint.Config{
 <!-- source: testdata/docs/office/notifications.go | func ExportReady -->
 ```go
 func ExportReady(ctx context.Context, panel *flint.Panel, recipient flint.Principal, exportID string) error {
-    return panel.Inbox().Notify(flint.WithPrincipal(ctx, recipient), flint.InboxMessage{
+    return panel.Inbox().Notify(flint.WithPrincipal(ctx, recipient), inbox.Message{
         IdempotencyKey: "posts.export." + exportID,
         Kind:           "posts.export.ready",
         Title:          "Post export ready",
@@ -58,15 +58,15 @@ func ExportReady(ctx context.Context, panel *flint.Panel, recipient flint.Princi
 - На клиенте вызовите `refreshNotificationCenter()` после завершения собственной
   операции, чтобы сразу обновить счётчик непрочитанных без перезагрузки страницы.
 
-## Персональные каналы (`flint.NotificationPreferences`)
+## Персональные каналы (`inbox.Preferences`)
 
 Чтобы сотрудник сам выбирал канал доставки для каждого типа событий
-(например, `flint.NotificationInbox`, `flint.NotificationMail`,
-`flint.NotificationTelegram` или отключение через `flint.NotificationOff` для
-необязательных событий), подключите `flint.NotificationPreferences(...)`.
+(например, `inbox.Inbox`, `inbox.Mail`,
+`inbox.Telegram` или отключение через `inbox.Off` для
+необязательных событий), подключите `inbox.Preferences(...)`.
 Проверенные контакты передаются сервером через функцию `VerifiedContacts` и
 никогда не вводятся напрямую через форму настроек.
 
 Подробные сценарии перезапуска воркера и отзыва прав — в
 [Background operations (EN)](../background-operations.md) и
-[Notification center (EN)](../notification-center.md).
+[Notification center (EN)](../background-operations.md).

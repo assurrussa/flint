@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/form"
 	"github.com/assurrussa/flint/resource"
 )
@@ -172,7 +173,7 @@ func TestRouteGroupsKeepEachPermission(t *testing.T) {
 		subject := r.Header.Get("X-Test-Subject")
 		return flint.Principal{Namespace: "staff", Subject: subject}, subject != "", nil
 	}
-	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{Generation: 1}}
+	source := &accessFixtureSource{snapshot: access.Snapshot{Generation: 1}}
 	for _, user := range []struct {
 		id   string
 		keys []string
@@ -183,8 +184,8 @@ func TestRouteGroupsKeepEachPermission(t *testing.T) {
 	} {
 		who := flint.Principal{Namespace: "staff", Subject: user.id}
 		source.snapshot.Members = append(source.snapshot.Members, who)
-		source.snapshot.Roles = append(source.snapshot.Roles, flint.AccessRole{ID: user.id, Name: user.id, Permissions: user.keys})
-		source.snapshot.Assignments = append(source.snapshot.Assignments, flint.AccessAssignment{Principal: who, RoleID: user.id})
+		source.snapshot.Roles = append(source.snapshot.Roles, access.Role{ID: user.id, Name: user.id, Permissions: user.keys})
+		source.snapshot.Assignments = append(source.snapshot.Assignments, access.Assignment{Principal: who, RoleID: user.id})
 	}
 	calls := 0
 	save := func(r *web.Request) *web.Response {
@@ -203,7 +204,7 @@ func TestRouteGroupsKeepEachPermission(t *testing.T) {
 	if base[0].Permission != "" || flint.Can(context.Background(), "reports.view") {
 		t.Fatal("group changed the original routes or allowed a missing decision")
 	}
-	panel := flint.New(cfg, flint.Access(flint.AccessConfig{Source: source, Headless: true, RefreshInterval: time.Hour}), module)
+	panel := flint.New(cfg, access.Module(access.Config{Source: source, Headless: true, RefreshInterval: time.Hour}), module)
 	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	if err := panel.Access().Start(app.Context()); err != nil {
 		t.Fatal(err)
@@ -238,10 +239,10 @@ func TestSalesPermissionRevocation(t *testing.T) {
 	actor := flint.Principal{Namespace: "test", Subject: "operator"}
 	source := &changingAccessSource{}
 	set := func(generation uint64, permissions ...string) {
-		source.current.Store(&flint.AccessSnapshot{
+		source.current.Store(&access.Snapshot{
 			Generation: generation, Members: []flint.Principal{actor},
-			Roles:       []flint.AccessRole{{ID: "staff", Name: "Staff", Permissions: permissions}},
-			Assignments: []flint.AccessAssignment{{Principal: actor, RoleID: "staff"}},
+			Roles:       []access.Role{{ID: "staff", Name: "Staff", Permissions: permissions}},
+			Assignments: []access.Assignment{{Principal: actor, RoleID: "staff"}},
 		})
 	}
 	set(1, "sales.view", "sales.export")
@@ -255,7 +256,7 @@ func TestSalesPermissionRevocation(t *testing.T) {
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	cfg.BasePath = "/office"
-	panel := flint.New(cfg, flint.Access(flint.AccessConfig{Source: source, Headless: true}),
+	panel := flint.New(cfg, access.Module(access.Config{Source: source, Headless: true}),
 		flint.Module{ID: "sales", Routes: routes})
 	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
 	if err := panel.Access().Start(app.Context()); err != nil {

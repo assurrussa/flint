@@ -6,13 +6,14 @@ import (
 	"time"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 )
 
 type consumerAccessSource struct {
-	state flint.AccessSnapshot
+	state access.Snapshot
 }
 
-func (s consumerAccessSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (s consumerAccessSource) Load(context.Context) (access.Snapshot, error) {
 	return s.state, nil
 }
 
@@ -20,15 +21,15 @@ func TestConsumerAccessContract(t *testing.T) {
 	t.Parallel()
 	const permission = "consumer.approve"
 	owner := flint.Principal{Namespace: "consumer", Subject: "owner"}
-	target := flint.ScopeRef{Kind: "consumer.team", ID: "A"}
-	var source flint.AccessSource = consumerAccessSource{state: flint.AccessSnapshot{
+	target := access.ScopeRef{Kind: "consumer.team", ID: "A"}
+	var source access.Source = consumerAccessSource{state: access.Snapshot{
 		Generation: 20, Members: []flint.Principal{owner},
-		Roles:       []flint.AccessRole{{ID: "approver", Name: "Approver", Permissions: []string{permission}}},
-		Assignments: []flint.AccessAssignment{{Principal: owner, RoleID: "approver", Scope: target}},
+		Roles:       []access.Role{{ID: "approver", Name: "Approver", Permissions: []string{permission}}},
+		Assignments: []access.Assignment{{Principal: owner, RoleID: "approver", Scope: target}},
 	}}
 	panel := flint.New(
 		flint.Config{ClientFS: consumerClientFS(flint.React), Authorize: allowPanel},
-		flint.Access(flint.AccessConfig{Source: source, Permissions: []string{permission}}),
+		access.Module(access.Config{Source: source, Permissions: []string{permission}}),
 	)
 	client := openConsumer(t, panel, nil)
 	if err := panel.Access().Start(client.Context()); err != nil {

@@ -25,6 +25,7 @@ export { default as Modal } from './Modal.vue'
 export { default as Panel } from './Panel.vue'
 export { default as Popover } from './Popover.vue'
 export { default as Rating } from './Rating.vue'
+export { default as RowActions } from './RowActions.vue'
 export { default as Select } from './Select.vue'
 export { default as Skeleton } from './Skeleton.vue'
 export { default as Stack } from './Stack.vue'
@@ -45,7 +46,7 @@ export {
 } from '../shared/chart.ts'
 export type {
   CardProps, ColumnsProps, DescriptionListItem, DescriptionListProps, DropdownMenuItem, DropdownMenuProps,
-  EmptyStateProps, FieldDisplayProps, LayoutGap, MetricCardProps, MetricDeltaTone, PopoverProps, SkeletonProps,
+  EmptyStateProps, FieldDisplayProps, LayoutGap, MetricCardProps, MetricDeltaTone, PopoverProps, RowActionsProps, SkeletonProps,
   StackProps,
 } from '../shared/primitives.ts'
 export type { RatingProps } from '../shared/rating.ts'

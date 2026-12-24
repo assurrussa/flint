@@ -16,24 +16,26 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/internal/flinttest"
+	"github.com/assurrussa/flint/profile"
 )
 
 type accessFixtureSource struct {
-	snapshot flint.AccessSnapshot
+	snapshot access.Snapshot
 	loads    atomic.Int64
 }
 
-func (s *accessFixtureSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (s *accessFixtureSource) Load(context.Context) (access.Snapshot, error) {
 	s.loads.Add(1)
 	return s.snapshot, nil
 }
 
 type changingAccessSource struct {
-	current atomic.Pointer[flint.AccessSnapshot]
+	current atomic.Pointer[access.Snapshot]
 }
 
-func (s *changingAccessSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (s *changingAccessSource) Load(context.Context) (access.Snapshot, error) {
 	return *s.current.Load(), nil
 }
 
@@ -55,9 +57,9 @@ func appearanceAppOptions(t *testing.T, panel *flint.Panel, prefix string) larav
 
 func newSettingsClient(t *testing.T, modules ...flint.Module) *laraveltest.Client {
 	t.Helper()
-	modules = append(modules, flint.Profile(flint.ProfileOptions{
-		Identity: func(*web.Request) (flint.ProfileIdentity, error) {
-			return flint.ProfileIdentity{Name: "Settings viewer", Email: "viewer@example.test"}, nil
+	modules = append(modules, profile.Module(profile.Options{
+		Identity: func(*web.Request) (profile.Identity, error) {
+			return profile.Identity{Name: "Settings viewer", Email: "viewer@example.test"}, nil
 		},
 	}))
 

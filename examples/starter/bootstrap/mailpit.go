@@ -10,7 +10,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/authmail"
 )
 
 var (
@@ -23,7 +23,7 @@ type mailpitSender struct {
 	client  *http.Client
 }
 
-func newMailpitSender(address string) (flint.AuthMailSender, error) {
+func newMailpitSender(address string) (authmail.Sender, error) {
 	parsedAddress, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return nil, errMailpitAddress
@@ -54,7 +54,7 @@ func (s *mailpitSender) Validate() error {
 	return nil
 }
 
-func (s *mailpitSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+func (s *mailpitSender) Send(ctx context.Context, delivery authmail.Delivery) error {
 	if err := s.Validate(); err != nil {
 		return err
 	}
@@ -78,7 +78,7 @@ func (s *mailpitSender) Send(ctx context.Context, delivery flint.AuthMailDeliver
 	request.Header.Set("Content-Type", "application/json")
 	response, err := s.client.Do(request)
 	if err != nil {
-		return flint.ErrAuthMailUnknown
+		return authmail.ErrUnknown
 	}
 	defer func() { _ = response.Body.Close() }()
 
@@ -90,12 +90,12 @@ func (s *mailpitSender) Send(ctx context.Context, delivery flint.AuthMailDeliver
 		if err := json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&receipt); err == nil && receipt.ID != "" {
 			return nil
 		}
-		return flint.ErrAuthMailUnknown
+		return authmail.ErrUnknown
 	case status == http.StatusTooManyRequests:
-		return flint.ErrAuthMailRetry
+		return authmail.ErrRetry
 	case status >= http.StatusMultipleChoices && status < http.StatusInternalServerError:
 		return errMailpitRejected
 	default:
-		return flint.ErrAuthMailUnknown
+		return authmail.ErrUnknown
 	}
 }

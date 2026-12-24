@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/internal/laravelmodel"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -374,16 +375,16 @@ func TestStage5RelationManagerPivotAndBelongsToQuickCreate(t *testing.T) {
 		return who(subject), subject != "", nil
 	}
 
-	accessCfg := flint.AccessConfig{
+	accessCfg := access.Config{
 		RefreshInterval: time.Hour,
-		Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Source: &accessFixtureSource{snapshot: access.Snapshot{
 			Generation: 1,
 			Members:    []flint.Principal{owner, viewer},
 			Superusers: []flint.Principal{owner},
-			Assignments: []flint.AccessAssignment{
+			Assignments: []access.Assignment{
 				{Principal: viewer, RoleID: "viewer"},
 			},
-			Roles: []flint.AccessRole{
+			Roles: []access.Role{
 				{
 					ID: "viewer", Name: "Viewer",
 					Permissions: []string{
@@ -458,7 +459,7 @@ func TestStage5RelationManagerPivotAndBelongsToQuickCreate(t *testing.T) {
 
 	panel := flint.New(
 		cfg,
-		flint.Access(accessCfg),
+		access.Module(accessCfg),
 		flint.RolePreview(),
 		flint.CRUD(categoriesReg, membersReg, projectsReg),
 	)

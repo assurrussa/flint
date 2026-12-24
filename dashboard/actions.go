@@ -7,28 +7,27 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
 	"github.com/assurrussa/flint/internal/identifier"
 	"github.com/assurrussa/flint/internal/panelweb"
 )
 
 // ItemOption customizes the presentation of a shortcut.
-type ItemOption func(*flint.WidgetItem)
+type ItemOption func(*WidgetItem)
 
 // Tooltip sets plain text help for a shortcut.
 func Tooltip(text string) ItemOption {
-	return func(item *flint.WidgetItem) { item.Tooltip = text }
+	return func(item *WidgetItem) { item.Tooltip = text }
 }
 
 // Labels supplies translations of a shortcut's label.
 func Labels(labels map[string]string) ItemOption {
 	copied := maps.Clone(labels)
-	return func(item *flint.WidgetItem) { item.Labels = maps.Clone(copied) }
+	return func(item *WidgetItem) { item.Labels = maps.Clone(copied) }
 }
 
 // Link selects an authorized navigation ID. Flint resolves the URL on each request.
-func Link(destination, label string, options ...ItemOption) flint.WidgetItem {
-	item := flint.WidgetItem{Destination: destination, Label: label}
+func Link(destination, label string, options ...ItemOption) WidgetItem {
+	item := WidgetItem{Destination: destination, Label: label}
 	for _, option := range options {
 		if option != nil {
 			option(&item)
@@ -39,15 +38,15 @@ func Link(destination, label string, options ...ItemOption) flint.WidgetItem {
 
 // Filtered opens a resource list with the supplied filters when the viewer
 // has access. The target is resolved on each dashboard request.
-func Filtered(link flint.ResourceListLink, label string, options ...ItemOption) flint.WidgetItem {
+func Filtered(link panelweb.ResourceListLink, label string, options ...ItemOption) WidgetItem {
 	item := Link("", label, options...)
 	item.Link = link
 	return item
 }
 
 // Create opens the resource's create form when the viewer can create records.
-func Create(key, label string, options ...ItemOption) flint.WidgetItem {
-	item := Link(flint.ResourceDestination(key), label, options...)
+func Create(key, label string, options ...ItemOption) WidgetItem {
+	item := Link(panelweb.ResourceIDPrefix+key, label, options...)
 	item.Create = true
 	return item
 }
@@ -96,7 +95,7 @@ func (s ActionsSpec) Authorize(check func(*web.Request) error) ActionsSpec {
 
 // Items declares the available shortcuts. Flint omits unavailable destinations
 // and checks create permissions independently for each viewer.
-func (s ActionsSpec) Items(items ...flint.WidgetItem) flint.DashboardWidget {
+func (s ActionsSpec) Items(items ...WidgetItem) Widget {
 	if len(items) == 0 {
 		return s.build(nil)
 	}
@@ -106,13 +105,13 @@ func (s ActionsSpec) Items(items ...flint.WidgetItem) flint.DashboardWidget {
 		}
 	}
 	saved := cloneItems(items)
-	widget := s.build(func(*web.Request) (flint.WidgetData, error) {
-		return flint.WidgetData{Items: cloneItems(saved)}, nil
+	widget := s.build(func(*web.Request) (WidgetData, error) {
+		return WidgetData{Items: cloneItems(saved)}, nil
 	})
 	return panelweb.WithWidgetLinks(widget, saved)
 }
 
-func validAction(item flint.WidgetItem) bool {
+func validAction(item WidgetItem) bool {
 	if strings.TrimSpace(item.Label) == "" {
 		return false
 	}
@@ -125,11 +124,11 @@ func validAction(item flint.WidgetItem) bool {
 	if !item.Create {
 		return true
 	}
-	key, ok := strings.CutPrefix(item.Destination, flint.ResourceDestination(""))
+	key, ok := strings.CutPrefix(item.Destination, panelweb.ResourceIDPrefix)
 	return ok && identifier.Resource.MatchString(key)
 }
 
-func cloneItems(items []flint.WidgetItem) []flint.WidgetItem {
+func cloneItems(items []WidgetItem) []WidgetItem {
 	items = slices.Clone(items)
 	for i := range items {
 		items[i].Labels = maps.Clone(items[i].Labels)

@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/datagrid"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
@@ -94,11 +95,11 @@ func (p *listProfile) resource(mode string) flint.Registration {
 				},
 				func(owner profileOwner) string { return owner.Name }, fields.Editable()),
 		},
-		AccessScopes: func(_ context.Context, row profileTask) ([]flint.ScopeRef, error) {
+		AccessScopes: func(_ context.Context, row profileTask) ([]access.ScopeRef, error) {
 			p.scopes.Add(1)
-			return []flint.ScopeRef{{Kind: "team", ID: row.Team}, {Kind: "org", ID: "north"}}, nil
+			return []access.ScopeRef{{Kind: "team", ID: row.Team}, {Kind: "org", ID: "north"}}, nil
 		},
-		AccessScopeQuery: func(_ context.Context, grants []flint.ScopeRef) (*db.Query, error) {
+		AccessScopeQuery: func(_ context.Context, grants []access.ScopeRef) (*db.Query, error) {
 			var teams []string
 			for _, grant := range grants {
 				if grant.Kind == "team" {
@@ -141,22 +142,22 @@ func (p *listProfile) resource(mode string) flint.Registration {
 func (p *listProfile) app(t *testing.T, mode string) *laraveltest.Client {
 	t.Helper()
 	actor := flint.Principal{Namespace: "staff", Subject: "42"}
-	source := &accessFixtureSource{snapshot: flint.AccessSnapshot{
+	source := &accessFixtureSource{snapshot: access.Snapshot{
 		Generation: 1, Members: []flint.Principal{actor},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "reader", Name: "Reader", Permissions: []string{flint.ResourcePermission("tasks", resource.List)}},
 			{ID: "editor", Name: "Editor", Permissions: []string{
 				flint.ResourcePermission("tasks", resource.Update), flint.ResourcePermission("tasks", resource.Delete),
 			}},
 		},
-		Assignments: []flint.AccessAssignment{
-			{Principal: actor, RoleID: "reader", Scope: flint.ScopeRef{Kind: "team", ID: "A"}},
-			{Principal: actor, RoleID: "editor", Scope: flint.ScopeRef{Kind: "org", ID: "north"}},
+		Assignments: []access.Assignment{
+			{Principal: actor, RoleID: "reader", Scope: access.ScopeRef{Kind: "team", ID: "A"}},
+			{Principal: actor, RoleID: "editor", Scope: access.ScopeRef{Kind: "org", ID: "north"}},
 		},
 	}}
 	panel := flint.New(flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return actor, true, nil },
-	}, flint.Access(flint.AccessConfig{Headless: true, Source: source, RefreshInterval: time.Hour}),
+	}, access.Module(access.Config{Headless: true, Source: source, RefreshInterval: time.Hour}),
 		flint.CRUD(p.resource(mode)))
 	opts := appearanceAppOptions(t, panel, "profile_")
 	opts.QueryListener = p.query

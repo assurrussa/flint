@@ -39,13 +39,13 @@ Provider owns the SDK client and borrows the host's writer pool.
 | Method | Signature and behavior |
 | --- | --- |
 | [`Begin`](../../integrations/authhub/provider.go#L190) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
-| [`Callback`](../../integrations/authhub/provider.go#L210) | `Callback(w http.ResponseWriter, r *http.Request) (flint.SSOProof, error)` |
-| [`Check`](../../integrations/authhub/provider.go#L255) | `Check(ctx context.Context, proof flint.SSOProof) error` Check validates the exact previously verified proof without refreshing it. |
-| [`Discard`](../../integrations/authhub/provider.go#L277) | `Discard(ctx context.Context, proof flint.SSOProof) error` |
+| [`Callback`](../../integrations/authhub/provider.go#L210) | `Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error)` |
+| [`Check`](../../integrations/authhub/provider.go#L255) | `Check(ctx context.Context, proof adminauth.SSOProof) error` Check validates the exact previously verified proof without refreshing it. |
+| [`Discard`](../../integrations/authhub/provider.go#L277) | `Discard(ctx context.Context, proof adminauth.SSOProof) error` |
 | [`FactorSettingsURL`](../../integrations/authhub/provider.go#L87) | `FactorSettingsURL() string` |
 | [`Migrations`](../../integrations/authhub/provider.go#L91) | `Migrations() []db.Migration` |
 | [`Prepare`](../../integrations/authhub/provider.go#L173) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
 | [`Ready`](../../integrations/authhub/provider.go#L117) | `Ready(ctx context.Context) error` |
 | [`Validate`](../../integrations/authhub/provider.go#L45) | `Validate(origin string, requireMFA bool) error` |
 | [`ValidateCallback`](../../integrations/authhub/provider.go#L49) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
-| [`Verify`](../../integrations/authhub/provider.go#L225) | `Verify(r *http.Request) (flint.SSOProof, error)` |
+| [`Verify`](../../integrations/authhub/provider.go#L225) | `Verify(r *http.Request) (adminauth.SSOProof, error)` |

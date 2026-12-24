@@ -24,6 +24,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -56,7 +58,7 @@ func queuedImportOn(t *testing.T, conn *db.DB) *queuedImportFixture {
 			fields.Integer("price", "Price", fields.Editable()),
 		},
 	}
-	opts := flint.ModelOptions[historyProduct]{
+	opts := modelOptions[historyProduct]{
 		Connection: conn,
 		Scope:      func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q },
 		Authorize: func(_ context.Context, op resource.Operation, _ *historyProduct) error {
@@ -65,12 +67,12 @@ func queuedImportOn(t *testing.T, conn *db.DB) *queuedImportFixture {
 			}
 			return nil
 		},
-		History: flint.History[historyProduct]().Fields("name", "price").TrackActions(),
-		Import: flint.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
+		History: history.For[historyProduct]().Fields("name", "price").TrackActions(),
+		Import: operations.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Authorize(func(context.Context) error { return nil }),
 	}
-	f.panel = flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))),
-		flint.BackgroundOperations(flint.OperationsConfig{Connection: "database"}))
+	f.panel = flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, opts))),
+		operations.Module(operations.Config{Connection: "database"}))
 	app := appearanceAppOptions(t, f.panel, "fixture_")
 	app.Env = app.Env.With(map[string]string{"QUEUE_CONNECTION": "database"})
 	app.Configure = func(c *config.Config, _ *config.Env) {
@@ -80,7 +82,7 @@ func queuedImportOn(t *testing.T, conn *db.DB) *queuedImportFixture {
 	app.Migrations = append(f.journal.Migrations(), jobs)
 	if conn != nil {
 		app.DB = conn
-		app.Migrations = append(app.Migrations, flint.ImportMigrations("fixture_")...)
+		app.Migrations = append(app.Migrations, operations.ImportMigrations("fixture_")...)
 	}
 	f.client = laraveltest.New(t, app).FreezeSecond()
 	// Standalone queue dispatch uses the system clock. Keep the frozen worker
@@ -107,7 +109,7 @@ func seedQueuedProducts(t *testing.T, ctx context.Context) {
 		"(10,1,'One','private','north'),(30,1,'Two','private','south'),(20,1,'Three','secret','north')")
 }
 
-func (f *queuedImportFixture) run(t *testing.T, id, status string) flint.Operation {
+func (f *queuedImportFixture) run(t *testing.T, id, status string) operations.Operation {
 	t.Helper()
 	f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
 	op, err := f.panel.Operations().Read(f.actor(), id)
@@ -119,12 +121,12 @@ func (f *queuedImportFixture) run(t *testing.T, id, status string) flint.Operati
 
 func (f *queuedImportFixture) preview(t *testing.T) string {
 	t.Helper()
-	req := flint.QueueImportPreviewRequest{IdempotencyKey: "preview", Request: importRequest(applyFile)}
+	req := operations.QueueImportPreviewRequest{IdempotencyKey: "preview", Request: importRequest(applyFile)}
 	op, err := f.panel.Operations().QueueImportPreview(f.actor(), applyKey, req)
-	if err != nil || op.Status != flint.OperationQueued {
+	if err != nil || op.Status != operations.Queued {
 		t.Fatalf("preview admission: %+v, %v", op, err)
 	}
-	f.run(t, op.ID, flint.OperationReady)
+	f.run(t, op.ID, operations.Ready)
 	result, err := f.panel.Operations().ReadImportPreview(f.actor(), op.ID)
 	if err != nil || result.Total != 3 || !result.CanApply || result.Confirmation != "" ||
 		result.ConfirmBefore == nil || result.ConfirmBefore.Sub(op.CreatedAt) != 15*time.Minute {
@@ -136,7 +138,7 @@ func (f *queuedImportFixture) preview(t *testing.T) string {
 func (f *queuedImportFixture) submit(t *testing.T, id string) string {
 	t.Helper()
 	op, err := f.panel.Operations().QueueImportApply(
-		f.actor(), id, flint.QueueImportApplyRequest{IdempotencyKey: "apply", Confirmed: true},
+		f.actor(), id, operations.QueueImportApplyRequest{IdempotencyKey: "apply", Confirmed: true},
 	)
 	if err != nil || op.Kind != "import.apply" || op.ID == "" {
 		t.Fatalf("apply admission: %+v, %v", op, err)
@@ -147,7 +149,7 @@ func (f *queuedImportFixture) submit(t *testing.T, id string) string {
 func TestQueuedImportPrivatePreviewAndRemap(t *testing.T) {
 	f := newQueuedImport(t)
 	ctx := f.actor()
-	in := flint.QueueImportPreviewRequest{IdempotencyKey: "input", Request: importRequest("Cost,Label\n21,PrivateItem\n")}
+	in := operations.QueueImportPreviewRequest{IdempotencyKey: "input", Request: importRequest("Cost,Label\n21,PrivateItem\n")}
 	op, err := f.panel.Operations().QueueImportPreview(ctx, applyKey, in)
 	if err != nil {
 		t.Fatal(err)
@@ -157,14 +159,14 @@ func TestQueuedImportPrivatePreviewAndRemap(t *testing.T) {
 		t.Fatalf("duplicate submission: %+v, %v", duplicate, err)
 	}
 	in.Request = importRequest(applyFile)
-	if _, err = f.panel.Operations().QueueImportPreview(ctx, applyKey, in); !errors.Is(err, flint.ErrOperationConflict) {
+	if _, err = f.panel.Operations().QueueImportPreview(ctx, applyKey, in); !errors.Is(err, operations.ErrConflict) {
 		t.Fatalf("substituted upload: %v", err)
 	}
 	jobs, err := db.Table("jobs").Select("payload").Get[struct{ Payload string }](ctx)
 	if err != nil || len(jobs) != 1 || strings.Contains(jobs[0].Payload, "PrivateItem") {
 		t.Fatalf("expected a single job without input, got %d jobs, %v", len(jobs), err)
 	}
-	f.run(t, op.ID, flint.OperationReady)
+	f.run(t, op.ID, operations.Ready)
 	result, err := f.panel.Operations().ReadImportPreview(ctx, op.ID)
 	if err != nil || result.Ready || result.CanApply || result.Confirmation != "" {
 		t.Fatalf("incomplete mapping was eligible for writes: %v", err)
@@ -173,15 +175,15 @@ func TestQueuedImportPrivatePreviewAndRemap(t *testing.T) {
 	if _, err = f.panel.Operations().ReadImportPreview(other, op.ID); !errors.Is(err, resource.ErrNotFound) {
 		t.Fatalf("foreign preview: %v", err)
 	}
-	remap := flint.QueueImportPreviewRequest{
+	remap := operations.QueueImportPreviewRequest{
 		IdempotencyKey: "columns", PreviewID: op.ID,
-		Request: flint.ImportRequest{Mapping: map[string]int{"name": 2, "price": 1}},
+		Request: operations.ImportRequest{Mapping: map[string]int{"name": 2, "price": 1}},
 	}
 	mapped, err := f.panel.Operations().QueueImportPreview(ctx, applyKey, remap)
 	if err != nil || mapped.ID == op.ID {
 		t.Fatalf("stored file remap: %+v, %v", mapped, err)
 	}
-	f.run(t, mapped.ID, flint.OperationReady)
+	f.run(t, mapped.ID, operations.Ready)
 	result, err = f.panel.Operations().ReadImportPreview(ctx, mapped.ID)
 	if err != nil || !result.CanApply || result.Create != 1 || result.Confirmation != "" ||
 		len(result.Rows) != 1 || result.Rows[0].Values["name"] != "PrivateItem" || result.Rows[0].Values["price"] != "21" {
@@ -203,14 +205,14 @@ func TestQueuedImportPrivatePreviewAndRemap(t *testing.T) {
 
 func TestQueuedImportSourceExpiredDuringDowntime(t *testing.T) {
 	f := newQueuedImport(t)
-	req := flint.QueueImportPreviewRequest{IdempotencyKey: "delayed", Request: importRequest(applyFile)}
+	req := operations.QueueImportPreviewRequest{IdempotencyKey: "delayed", Request: importRequest(applyFile)}
 	op, err := f.panel.Operations().QueueImportPreview(f.actor(), applyKey, req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.client.Travel(8 * 24 * time.Hour)
 	tickOperations(t, f.historyFixture)
-	f.run(t, op.ID, flint.OperationFailed)
+	f.run(t, op.ID, operations.Failed)
 	checkImportRollback(t, f.historyFixture, 1)
 }
 
@@ -218,14 +220,14 @@ func TestQueuedImportExplicitEmptyMapping(t *testing.T) {
 	f := newQueuedImport(t)
 	id := f.preview(t)
 	f.client.Travel(time.Minute)
-	req := flint.QueueImportPreviewRequest{
-		IdempotencyKey: "empty", PreviewID: id, Request: flint.ImportRequest{Mapping: map[string]int{}},
+	req := operations.QueueImportPreviewRequest{
+		IdempotencyKey: "empty", PreviewID: id, Request: operations.ImportRequest{Mapping: map[string]int{}},
 	}
 	op, err := f.panel.Operations().QueueImportPreview(f.actor(), applyKey, req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run(t, op.ID, flint.OperationReady)
+	f.run(t, op.ID, operations.Ready)
 	preview, err := f.panel.Operations().ReadImportPreview(f.actor(), op.ID)
 	if err != nil || preview.CanApply || len(preview.Mapping) != 0 || preview.Ready {
 		t.Fatalf("explicitly cleared mapping was replaced: %v, %v", preview.Mapping, err)
@@ -241,7 +243,7 @@ func TestQueuedImportExplicitEmptyMapping(t *testing.T) {
 		t.Fatalf("remap retry after expiry: %+v, %v", retry, err)
 	}
 	req.Request.Mapping = nil
-	if _, err := f.panel.Operations().QueueImportPreview(f.actor(), applyKey, req); !errors.Is(err, flint.ErrOperationConflict) {
+	if _, err := f.panel.Operations().QueueImportPreview(f.actor(), applyKey, req); !errors.Is(err, operations.ErrConflict) {
 		t.Fatalf("changed mapping: %v", err)
 	}
 }
@@ -255,8 +257,8 @@ func TestQueuedImportConfirmationDeadline(t *testing.T) {
 		if err != nil || preview.CanApply {
 			t.Fatalf("reopening an expired preview renewed confirmation: %v", err)
 		}
-		req := flint.QueueImportApplyRequest{IdempotencyKey: "too-late", Confirmed: true}
-		if _, err = f.panel.Operations().QueueImportApply(f.actor(), id, req); !errors.Is(err, flint.ErrImportStale) {
+		req := operations.QueueImportApplyRequest{IdempotencyKey: "too-late", Confirmed: true}
+		if _, err = f.panel.Operations().QueueImportApply(f.actor(), id, req); !errors.Is(err, operations.ErrImportStale) {
 			t.Fatalf("admitted at deadline: %v", err)
 		}
 		checkImportRollback(t, f.historyFixture, 1)
@@ -267,7 +269,7 @@ func TestQueuedImportConfirmationDeadline(t *testing.T) {
 		f.client.Travel(15*time.Minute - time.Second)
 		apply := f.submit(t, id)
 		f.client.Travel(time.Second)
-		op := f.run(t, apply, flint.OperationFailed)
+		op := f.run(t, apply, operations.Failed)
 		if op.Code != "import_stale" {
 			t.Fatalf("late worker: %+v", op)
 		}
@@ -278,8 +280,8 @@ func TestQueuedImportConfirmationDeadline(t *testing.T) {
 func TestQueuedImportConfirmationIsSingleUse(t *testing.T) {
 	f := newQueuedImport(t)
 	id := f.preview(t)
-	req := flint.QueueImportApplyRequest{IdempotencyKey: "other"}
-	if _, err := f.panel.Operations().QueueImportApply(f.actor(), id, req); !errors.Is(err, flint.ErrInvalidImport) {
+	req := operations.QueueImportApplyRequest{IdempotencyKey: "other"}
+	if _, err := f.panel.Operations().QueueImportApply(f.actor(), id, req); !errors.Is(err, operations.ErrInvalidImport) {
 		t.Fatalf("missing confirmation: %v", err)
 	}
 	apply := f.submit(t, id)
@@ -287,25 +289,25 @@ func TestQueuedImportConfirmationIsSingleUse(t *testing.T) {
 		t.Fatal("the same command produced a second operation")
 	}
 	req.Confirmed = true
-	if _, err := f.panel.Operations().QueueImportApply(f.actor(), id, req); !errors.Is(err, flint.ErrOperationConflict) {
+	if _, err := f.panel.Operations().QueueImportApply(f.actor(), id, req); !errors.Is(err, operations.ErrConflict) {
 		t.Fatalf("duplicate confirmation with another key: %v", err)
 	}
-	remap := flint.QueueImportPreviewRequest{
+	remap := operations.QueueImportPreviewRequest{
 		IdempotencyKey: "remap", PreviewID: id,
-		Request: flint.ImportRequest{Mapping: map[string]int{"name": 1, "price": 2}},
+		Request: operations.ImportRequest{Mapping: map[string]int{"name": 1, "price": 2}},
 	}
-	if _, err := f.panel.Operations().QueueImportPreview(f.actor(), applyKey, remap); !errors.Is(err, flint.ErrOperationConflict) {
+	if _, err := f.panel.Operations().QueueImportPreview(f.actor(), applyKey, remap); !errors.Is(err, operations.ErrConflict) {
 		t.Fatalf("remapped an accepted preview: %v", err)
 	}
-	if _, err := f.panel.Operations().ReadImportReport(f.actor(), apply); !errors.Is(err, flint.ErrOperationPending) {
+	if _, err := f.panel.Operations().ReadImportReport(f.actor(), apply); !errors.Is(err, operations.ErrPending) {
 		t.Fatalf("report before commit: %v", err)
 	}
-	op := f.run(t, apply, flint.OperationReady)
+	op := f.run(t, apply, operations.Ready)
 	if op.Rows != 3 || op.Processed != 3 || op.Total == nil || *op.Total != 3 || !op.Unread {
 		t.Fatalf("unexpected final state: %+v", op)
 	}
 	f.client.Travel(16 * time.Minute)
-	if err := (flint.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil || f.submit(t, id) != apply {
+	if err := (operations.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil || f.submit(t, id) != apply {
 		t.Fatalf("duplicate delivery after commit: %v", err)
 	}
 	f.checkWrites(t)
@@ -330,7 +332,7 @@ func TestQueuedImportReceiptLifetimeAndRevocation(t *testing.T) {
 	preview := f.preview(t)
 	f.client.Travel(5 * time.Minute)
 	id := f.submit(t, preview)
-	f.run(t, id, flint.OperationReady)
+	f.run(t, id, operations.Ready)
 	report, err := f.panel.Operations().ReadImportReport(f.actor(), id)
 	if err != nil || report.Total != 3 || report.Created != 1 || report.Updated != 1 || report.Unchanged != 1 {
 		t.Fatalf("committed report: %+v, %v", report, err)
@@ -343,7 +345,7 @@ func TestQueuedImportReceiptLifetimeAndRevocation(t *testing.T) {
 	if err := f.client.Tick("flint.operations"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.panel.Operations().ReadImportPreview(f.actor(), preview); !errors.Is(err, flint.ErrOperationExpired) {
+	if _, err = f.panel.Operations().ReadImportPreview(f.actor(), preview); !errors.Is(err, operations.ErrExpired) {
 		t.Fatalf("source preview should already have expired: %v", err)
 	}
 	if f.submit(t, preview) != id {
@@ -361,7 +363,7 @@ func TestQueuedImportReceiptLifetimeAndRevocation(t *testing.T) {
 		t.Fatalf("receipt before deadline: %+v, %v", replay, err)
 	}
 	f.client.Travel(time.Second)
-	if _, err = f.panel.Operations().ReadImportReport(f.actor(), id); !errors.Is(err, flint.ErrOperationExpired) {
+	if _, err = f.panel.Operations().ReadImportReport(f.actor(), id); !errors.Is(err, operations.ErrExpired) {
 		t.Fatalf("receipt at 24 hours before cleanup: %v", err)
 	}
 	f.checkWrites(t)
@@ -377,11 +379,11 @@ func TestQueuedImportBrowserConfirmsGoPreview(t *testing.T) {
 	f.client.Travel(850 * time.Millisecond)
 	f.client.WithHeader("Idempotency-Key", "in-browser").PostJSON("/manage/operations/"+id+"/apply",
 		map[string]bool{"confirmed": true}).AssertStatus(http.StatusAccepted)
-	page, err := f.panel.Operations().List(f.actor(), flint.OperationQuery{})
+	page, err := f.panel.Operations().List(f.actor(), operations.Query{})
 	if err != nil || len(page.Items) != 2 || page.Items[0].Kind != "import.apply" {
 		t.Fatalf("missing browser command: %+v, %v", page, err)
 	}
-	op := f.run(t, page.Items[0].ID, flint.OperationReady)
+	op := f.run(t, page.Items[0].ID, operations.Ready)
 	events, err := db.Table("audit_events").WhereEq("source", audit.Panel).Count(f.actor())
 	if err != nil || events != 2 {
 		t.Fatalf("expected both writes attributed to the confirming browser: %d, %v", events, err)
@@ -399,7 +401,7 @@ func TestQueuedImportStaleOrRevokedBeforeWorker(t *testing.T) {
 		if _, err := db.Exec(f.actor(), "UPDATE history_products SET revision=2 WHERE id=3"); err != nil {
 			t.Fatal(err)
 		}
-		if op := f.run(t, apply, flint.OperationFailed); op.Code != "import_stale" || op.Processed != 0 || op.Rows != 0 {
+		if op := f.run(t, apply, operations.Failed); op.Code != "import_stale" || op.Processed != 0 || op.Rows != 0 {
 			t.Fatalf("unexpected stale outcome: %+v", op)
 		}
 		checkImportRollback(t, f.historyFixture, 2)
@@ -408,7 +410,7 @@ func TestQueuedImportStaleOrRevokedBeforeWorker(t *testing.T) {
 		f := newQueuedImport(t)
 		apply := f.submit(t, f.preview(t))
 		f.deny = resource.Import
-		if op := f.run(t, apply, flint.OperationFailed); op.Code != "forbidden" {
+		if op := f.run(t, apply, operations.Failed); op.Code != "forbidden" {
 			t.Fatalf("unexpected denied outcome: %+v", op)
 		}
 		checkImportRollback(t, f.historyFixture, 1)
@@ -424,23 +426,23 @@ func TestQueuedImportRollbackAndRetry(t *testing.T) {
 	if _, err := db.Exec(f.actor(), trigger); err != nil {
 		t.Fatal(err)
 	}
-	op := f.run(t, apply, flint.OperationQueued)
+	op := f.run(t, apply, operations.Queued)
 	if op.Attempt != 1 || op.Unread {
 		t.Fatalf("unexpected failed publication: %+v", op)
 	}
 	// An already dispatched duplicate must not consume the remaining retry
 	// budget while the failed transaction is waiting for its next attempt.
 	for range 2 {
-		if err := (flint.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
+		if err := (operations.BackgroundJob{ID: apply}).Handle(f.client.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	page, err := f.panel.Operations().List(f.actor(), flint.OperationQuery{})
+	page, err := f.panel.Operations().List(f.actor(), operations.Query{})
 	if err != nil || page.Active != 1 {
 		t.Fatalf("expected one active operation waiting to retry: %+v, %v", page, err)
 	}
 	op, err = f.panel.Operations().Read(f.actor(), apply)
-	if err != nil || op.Status != flint.OperationQueued || op.Attempt != 1 || op.Processed != 0 {
+	if err != nil || op.Status != operations.Queued || op.Attempt != 1 || op.Processed != 0 {
 		t.Fatalf("duplicate bypassed retry delay: %+v, %v", op, err)
 	}
 	checkImportRollback(t, f.historyFixture, 1)
@@ -451,7 +453,7 @@ func TestQueuedImportRollbackAndRetry(t *testing.T) {
 	if err := f.client.Tick("flint.operations"); err != nil {
 		t.Fatal(err)
 	}
-	if op = f.run(t, apply, flint.OperationReady); op.Attempt != 2 {
+	if op = f.run(t, apply, operations.Ready); op.Attempt != 2 {
 		t.Fatalf("unexpected retry: %+v", op)
 	}
 	f.checkWrites(t)
@@ -462,7 +464,7 @@ func TestQueuedImportConcurrentConfirmations(t *testing.T) {
 	preview := f.preview(t)
 	ctx := f.actor()
 	type response struct {
-		op  flint.Operation
+		op  operations.Operation
 		err error
 	}
 	start := make(chan struct{})
@@ -470,7 +472,7 @@ func TestQueuedImportConcurrentConfirmations(t *testing.T) {
 	for _, key := range []string{"tab-one", "tab-two"} {
 		go func() {
 			<-start
-			op, err := f.panel.Operations().QueueImportApply(ctx, preview, flint.QueueImportApplyRequest{
+			op, err := f.panel.Operations().QueueImportApply(ctx, preview, operations.QueueImportApplyRequest{
 				IdempotencyKey: key, Confirmed: true,
 			})
 			results <- response{op, err}
@@ -481,14 +483,14 @@ func TestQueuedImportConcurrentConfirmations(t *testing.T) {
 	if winner.err != nil {
 		winner, loser = loser, winner
 	}
-	if winner.err != nil || winner.op.ID == "" || !errors.Is(loser.err, flint.ErrOperationConflict) {
+	if winner.err != nil || winner.op.ID == "" || !errors.Is(loser.err, operations.ErrConflict) {
 		t.Fatalf("expected a single winner and a conflict: %v, %v", winner.err, loser.err)
 	}
-	page, err := f.panel.Operations().List(ctx, flint.OperationQuery{})
+	page, err := f.panel.Operations().List(ctx, operations.Query{})
 	if err != nil || len(page.Items) != 2 || page.Active != 1 {
 		t.Fatalf("expected one preview and one accepted command: %+v, %v", page, err)
 	}
-	f.run(t, winner.op.ID, flint.OperationReady)
+	f.run(t, winner.op.ID, operations.Ready)
 	f.checkWrites(t)
 }
 
@@ -497,16 +499,16 @@ func TestImportValidationPrecedesApplicationLookup(t *testing.T) {
 	disabled := flint.New(panelConfig(), flint.Dashboard())
 	client := laraveltest.New(t, appearanceAppOptions(t, disabled, "no_queue_"))
 	for _, p := range []*flint.Panel{enabled, disabled} {
-		_, err := p.Operations().QueueImportPreview(t.Context(), "posts", flint.QueueImportPreviewRequest{})
+		_, err := p.Operations().QueueImportPreview(t.Context(), "posts", operations.QueueImportPreviewRequest{})
 		if !errors.Is(err, resource.ErrInvalidQuery) {
 			t.Fatalf("invalid preview: %v", err)
 		}
-		_, err = p.Operations().QueueImportApply(t.Context(), "id", flint.QueueImportApplyRequest{})
-		if !errors.Is(err, flint.ErrInvalidImport) {
+		_, err = p.Operations().QueueImportApply(t.Context(), "id", operations.QueueImportApplyRequest{})
+		if !errors.Is(err, operations.ErrInvalidImport) {
 			t.Fatalf("unconfirmed import: %v", err)
 		}
 	}
-	req := flint.QueueImportApplyRequest{IdempotencyKey: "test", Confirmed: true}
+	req := operations.QueueImportApplyRequest{IdempotencyKey: "test", Confirmed: true}
 	if _, err := disabled.Operations().QueueImportApply(
 		client.Context(), "id", req,
 	); !errors.Is(err, flint.ErrOperationUnavailable) {
@@ -559,14 +561,14 @@ func testSharedImport(t *testing.T, dsn string, driver db.Driver) {
 	case db.Postgres:
 	}
 	execConnectionFixture(t, ctx, reject)
-	f.run(t, id, flint.OperationQueued)
+	f.run(t, id, operations.Queued)
 	checkImportRollback(t, f.historyFixture, 1)
 	execConnectionFixture(t, ctx, restore)
 	f.client.Travel(2 * time.Minute)
 	if err = f.client.Tick("flint.operations"); err != nil {
 		t.Fatal(err)
 	}
-	f.run(t, id, flint.OperationReady)
+	f.run(t, id, operations.Ready)
 	f.checkWrites(t)
 	assertConnectionCount(t, ctx, executionRows, 0)
 }

@@ -9,12 +9,13 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 )
 
 func TestAccessRestartsAfterLifetimeCancellation(t *testing.T) {
 	t.Parallel()
-	source := readOnlyAccessSource{flint.AccessSnapshot{Generation: 1}}
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, Source: source}))
+	source := readOnlyAccessSource{access.Snapshot{Generation: 1}}
+	panel := flint.New(flint.Config{}, access.Module(access.Config{Headless: true, Source: source}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	lifetime, stop := context.WithCancel(client.Context())
 	defer stop()
@@ -65,7 +66,7 @@ type accessMutationFixture struct {
 	applied int
 }
 
-func (s *accessMutationFixture) Apply(context.Context, flint.Principal, flint.AccessChange) (uint64, error) {
+func (s *accessMutationFixture) Apply(context.Context, flint.Principal, access.Change) (uint64, error) {
 	s.applied++
 	return 2, s.err
 }
@@ -75,11 +76,11 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 	actor := flint.Principal{Namespace: "staff", Subject: "manager"}
 	bus := accessPublicationBus{changes: make(chan uint64, 1)}
 	source := &accessMutationFixture{}
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{Headless: true, Source: source, Bus: bus}))
+	panel := flint.New(flint.Config{}, access.Module(access.Config{Headless: true, Source: source, Bus: bus}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	ctx := flint.WithPrincipal(client.Context(), actor)
-	change := flint.AccessChange{ExpectedGeneration: 1, Operation: flint.AccessAddMember, Principal: actor}
-	if _, err := panel.Access().Change(ctx, change); !errors.Is(err, flint.ErrAccessUnavailable) || source.applied != 0 {
+	change := access.Change{ExpectedGeneration: 1, Operation: access.AddMember, Principal: actor}
+	if _, err := panel.Access().Change(ctx, change); !errors.Is(err, access.ErrUnavailable) || source.applied != 0 {
 		t.Fatalf("write before starting broadcast = %v, calls = %d", err, source.applied)
 	}
 
@@ -89,7 +90,7 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
 	source.err = errors.New("source unavailable")
-	if _, err := panel.Access().Change(ctx, change); !errors.Is(err, flint.ErrAccessUnavailable) || !errors.Is(err, source.err) {
+	if _, err := panel.Access().Change(ctx, change); !errors.Is(err, access.ErrUnavailable) || !errors.Is(err, source.err) {
 		t.Fatalf("source error = %v", err)
 	}
 	select {
@@ -115,11 +116,11 @@ func TestAccessManagementPublishesWithStartedBus(t *testing.T) {
 func TestAccessBootstrapPublishesCommittedGeneration(t *testing.T) {
 	t.Parallel()
 	bus := accessPublicationBus{changes: make(chan uint64, 1)}
-	panel := flint.New(flint.Config{}, flint.Access(flint.AccessConfig{
+	panel := flint.New(flint.Config{}, access.Module(access.Config{
 		Headless:              true,
 		Bus:                   bus,
 		VerifyBootstrapTarget: bootstrapStaff("manager"),
-		Policies:              &flint.AccessPolicies{Admission: bootstrapStaffAdmission("manager")},
+		Policies:              &access.Policies{Admission: bootstrapStaffAdmission("manager")},
 	}))
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "review_"))
 	client.Command("migrate --force").AssertSuccessful()

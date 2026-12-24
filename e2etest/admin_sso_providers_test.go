@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/commands"
 	"github.com/assurrussa/flint/internal/panelstore"
@@ -34,7 +35,7 @@ type namedIssuer struct {
 
 func (s *namedIssuer) Ready(context.Context) error {
 	if s.offline {
-		return errors.Join(flint.ErrSSOUnavailable, errors.New("private details"))
+		return errors.Join(flintadminauth.ErrSSOUnavailable, errors.New("private details"))
 	}
 	return nil
 }
@@ -47,7 +48,7 @@ func (s *namedIssuer) Begin(w http.ResponseWriter, r *http.Request, fresh bool) 
 	w.Header().Set("Location", s.callback+"?state="+s.authorizationState)
 }
 
-func (s *namedIssuer) Callback(w http.ResponseWriter, r *http.Request) (flint.SSOProof, error) {
+func (s *namedIssuer) Callback(w http.ResponseWriter, r *http.Request) (flintadminauth.SSOProof, error) {
 	proof, err := s.testSSOProvider.Callback(w, r)
 	if err == nil {
 		proof.Issuer = "https://work.example.test"
@@ -60,14 +61,14 @@ func TestSSOProviderSelectionAndDiagnostics(t *testing.T) {
 	t.Parallel()
 	offline, work := &namedIssuer{offline: true}, new(namedIssuer)
 	offline.prepareUnavailable = true
-	settings := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{
+	settings := flintadminauth.Config{Providers: []flintadminauth.SSOProvider{
 		{Key: "work", Label: workLabel, Adapter: work},
 		{Key: "default", Label: "Personal", Adapter: offline},
 	}}
-	settings.Security.MFA = flint.MFARequired
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(settings))
+	settings.Security.MFA = flintadminauth.MFARequired
+	panel := flint.New(flint.Config{}, flintadminauth.Module(settings))
 	// Changing the caller’s list must not change the sign-in choices.
-	settings.Providers[0] = flint.SSOProvider{}
+	settings.Providers[0] = flintadminauth.SSOProvider{}
 	app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
 	if err := panel.Auth().ReadySSO(app.Context()); err != nil {
 		t.Fatal(err)
@@ -98,7 +99,7 @@ func TestSSOProviderSelectionAndDiagnostics(t *testing.T) {
 		AssertSee("Вход через Personal временно недоступен").AssertSee("Вернуться ко входу")
 	start := submitTestSSOForm(t, client, cookie, workLogin).AssertRedirectContains(workCallback)
 	callback := start.Header.Get("Location")
-	wrong := strings.Replace(callback, workCallback, flint.AdminSSOCallback, 1)
+	wrong := strings.Replace(callback, workCallback, flintadminauth.SSOCallback, 1)
 	sendAdminCookieRequest(t, client, http.MethodGet, wrong, nil, cookie).AssertForbidden()
 	sendAdminCookieRequest(t, client, http.MethodGet, callback, nil).AssertForbidden()
 	sendAdminCookieRequest(t, client, http.MethodGet, callback+"&state=duplicate", nil, cookie).AssertForbidden()
@@ -121,9 +122,9 @@ func TestNamedSSORetirementRevokesHTTPAndRealtime(t *testing.T) {
 	t.Parallel()
 	work := new(namedIssuer)
 	work.mfa = true
-	cfg := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{{Key: "work", Label: workLabel, Adapter: work}}}
-	cfg.Security.MFA = flint.MFARequired
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(cfg))
+	cfg := flintadminauth.Config{Providers: []flintadminauth.SSOProvider{{Key: "work", Label: workLabel, Adapter: work}}}
+	cfg.Security.MFA = flintadminauth.MFARequired
+	panel := flint.New(flint.Config{}, flintadminauth.Module(cfg))
 	app := newRealtimeSSOBrowser(t, panel, recoveryEmail)
 	ctx := panelstore.WithPrefix(app.Context(), "test_realtime_sso_")
 	if exists, err := schema.HasTable(ctx, "sso_example_sessions"); err != nil || exists {
@@ -168,9 +169,9 @@ func TestNamedSSORetirementRevokesHTTPAndRealtime(t *testing.T) {
 	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, guest).AssertRedirect("/admin")
 }
 
-func addWorkLogin(accounts flint.IndependentAuthConfig, work flint.AdminSSO) flint.IndependentAuthConfig {
+func addWorkLogin(accounts flintadminauth.Config, work flintadminauth.SSO) flintadminauth.Config {
 	accounts.Providers = append(slices.Clone(accounts.Providers),
-		flint.SSOProvider{Key: "work", Label: "Work account", Adapter: work},
+		flintadminauth.SSOProvider{Key: "work", Label: "Work account", Adapter: work},
 	)
 	return accounts
 }
@@ -179,11 +180,11 @@ func TestDocumentedSSOUpgradePreservesLinkAfterReordering(t *testing.T) {
 	t.Parallel()
 	legacy := new(callbackProvider)
 	legacy.mfa = true
-	settings := flint.IndependentAuthConfig{
-		Providers: []flint.SSOProvider{{Key: "default", Label: "Personal", Adapter: legacy}},
-		Security:  flint.AdminSecurityConfig{MFA: flint.MFARequired},
+	settings := flintadminauth.Config{
+		Providers: []flintadminauth.SSOProvider{{Key: "default", Label: "Personal", Adapter: legacy}},
+		Security:  flintadminauth.SecurityConfig{MFA: flintadminauth.MFARequired},
 	}
-	options := appearanceAppOptions(t, flint.New(flint.Config{}, flint.IndependentAuth(settings)), "sso_upgrade_")
+	options := appearanceAppOptions(t, flint.New(flint.Config{}, flintadminauth.Module(settings)), "sso_upgrade_")
 	env := laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
 	before := laraveltest.New(t, options, env)
 	before.Command("migrate --force").AssertSuccessful()
@@ -194,21 +195,21 @@ func TestDocumentedSSOUpgradePreservesLinkAfterReordering(t *testing.T) {
 	client := before.Client.WithoutRedirects()
 	local, codes := enrollSSOBrowserTOTP(t, client)
 	link, _ := startTestSSOLink(t, client, local, codes[0])
-	submitTestSSOForm(t, client, local, link).AssertRedirect(flint.AdminSSOCallback)
-	sendAdminCookieRequest(t, client, http.MethodGet, flint.AdminSSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
+	submitTestSSOForm(t, client, local, link).AssertRedirect(flintadminauth.SSOCallback)
+	sendAdminCookieRequest(t, client, http.MethodGet, flintadminauth.SSOCallback, nil, local).AssertRedirect(ssotestAccountPath)
 
 	// Restart with a fresh adapter, keep the same issuer and callback, and
 	// change both the button order and label. No OIDC network call is needed.
 	original := new(callbackProvider)
 	original.mfa, original.authorizationState = true, rand.Text()
-	settings.Providers = []flint.SSOProvider{{Key: "default", Label: "Personal", Adapter: original}}
+	settings.Providers = []flintadminauth.SSOProvider{{Key: "default", Label: "Personal", Adapter: original}}
 	next := addWorkLogin(settings, new(namedIssuer))
 	slices.Reverse(next.Providers)
 	next.Providers[1].Label = "Personal account"
-	options.Packages[0] = flint.New(flint.Config{}, flint.IndependentAuth(next))
+	options.Packages[0] = flint.New(flint.Config{}, flintadminauth.Module(next))
 	after := laraveltest.New(t, options, env)
 	after.Command("migrate --force").AssertSuccessful()
-	if !original.requireMFA || original.callback != flint.AdminSSOCallback || settings.Providers[0].Adapter != original {
+	if !original.requireMFA || original.callback != flintadminauth.SSOCallback || settings.Providers[0].Adapter != original {
 		t.Fatal("adding a provider changed MFA, the legacy callback or the caller's settings")
 	}
 	client = after.Client.WithoutRedirects()
@@ -218,7 +219,7 @@ func TestDocumentedSSOUpgradePreservesLinkAfterReordering(t *testing.T) {
 		t.Fatal("sign-in choices did not follow the new display order")
 	}
 	guest := flintWireCookie(t, page)
-	start := submitTestSSOForm(t, client, guest, ssotestPath).AssertRedirectContains(flint.AdminSSOCallback)
+	start := submitTestSSOForm(t, client, guest, ssotestPath).AssertRedirectContains(flintadminauth.SSOCallback)
 	signed := sendAdminCookieRequest(t, client, http.MethodGet, start.Header.Get("Location"), nil, guest).AssertRedirect("/admin")
 	profile := sendAdminCookieRequest(t, client, http.MethodGet, ssotestAccountPath, nil, flintWireCookie(t, signed)).AssertOK()
 	profile.AssertSee("Unlink Personal account").AssertSee("Link Work account")
@@ -226,22 +227,25 @@ func TestDocumentedSSOUpgradePreservesLinkAfterReordering(t *testing.T) {
 
 func TestSSOProviderConfigurationIsUnambiguous(t *testing.T) {
 	t.Parallel()
-	provider := flint.SSOProvider{Key: "work", Label: workLabel, Adapter: new(namedIssuer)}
+	provider := flintadminauth.SSOProvider{Key: "work", Label: workLabel, Adapter: new(namedIssuer)}
 	for _, tc := range []struct {
-		second flint.SSOProvider
+		second flintadminauth.SSOProvider
 		want   string
 	}{
 		{provider, "duplicate SSO provider key"},
-		{flint.SSOProvider{Key: "other", Label: "WORK ACCOUNT", Adapter: new(namedIssuer)}, "duplicate SSO label"},
-		{flint.SSOProvider{Key: "../work", Label: "Other", Adapter: new(namedIssuer)}, "invalid or duplicate SSO provider key"},
-		{flint.SSOProvider{Key: "other", Label: "Other", Adapter: (*namedIssuer)(nil)}, "requires an adapter"},
-		{flint.SSOProvider{Key: "other", Label: "Other", Adapter: provider.Adapter}, "separate adapter instances"},
+		{flintadminauth.SSOProvider{Key: "other", Label: "WORK ACCOUNT", Adapter: new(namedIssuer)}, "duplicate SSO label"},
+		{
+			flintadminauth.SSOProvider{Key: "../work", Label: "Other", Adapter: new(namedIssuer)},
+			"invalid or duplicate SSO provider key",
+		},
+		{flintadminauth.SSOProvider{Key: "other", Label: "Other", Adapter: (*namedIssuer)(nil)}, "requires an adapter"},
+		{flintadminauth.SSOProvider{Key: "other", Label: "Other", Adapter: provider.Adapter}, "separate adapter instances"},
 	} {
-		cfg := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{provider, tc.second}}
-		assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(cfg)), tc.want)
+		cfg := flintadminauth.Config{Providers: []flintadminauth.SSOProvider{provider, tc.second}}
+		assertStartupError(t, flint.New(flint.Config{}, flintadminauth.Module(cfg)), tc.want)
 	}
-	named := flint.IndependentAuthConfig{Providers: []flint.SSOProvider{
+	named := flintadminauth.Config{Providers: []flintadminauth.SSOProvider{
 		{Key: "team", Label: "Team", Adapter: new(testSSOProvider)},
 	}}
-	assertStartupError(t, flint.New(flint.Config{}, flint.IndependentAuth(named)), "require flint.AdminSSOWithCallback")
+	assertStartupError(t, flint.New(flint.Config{}, flintadminauth.Module(named)), "require flint.AdminSSOWithCallback")
 }

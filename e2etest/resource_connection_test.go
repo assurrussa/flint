@@ -17,6 +17,8 @@ import (
 	"go.laravel.com/validation"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -116,7 +118,7 @@ func newResourceConnectionFixture(t *testing.T, frontend flint.Client) *resource
 	}
 	t.Cleanup(func() { _ = business.Close() })
 	f := &resourceConnectionFixture{business: business}
-	connected := flint.Model(connectionDefinition("connected-records").WithOptions(flint.ModelOptions[connectionRecord]{
+	connected := flint.Model(withOptions(connectionDefinition("connected-records"), modelOptions[connectionRecord]{
 		Connection: business,
 		Scope: func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] {
 			if f.badScope {
@@ -126,10 +128,10 @@ func newResourceConnectionFixture(t *testing.T, frontend flint.Client) *resource
 			return q.On(business)
 		},
 		Authorize: authorizeConnectionRecord, ValidateCreate: f.validate, ValidateUpdate: f.validate, AfterWrite: f.afterWrite,
-		Export: flint.Export[connectionRecord]().Fields("name").Formats(excel.CSV).
+		Export: operations.Export[connectionRecord]().Fields("name").Formats(excel.CSV).
 			Authorize(func(context.Context) error { return nil }),
 	}))
-	ordinary := flint.Model(connectionDefinition("ordinary-records").WithOptions(flint.ModelOptions[connectionRecord]{
+	ordinary := flint.Model(withOptions(connectionDefinition("ordinary-records"), modelOptions[connectionRecord]{
 		Scope:     func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 		Authorize: authorizeConnectionRecord,
 	}))
@@ -206,7 +208,7 @@ func TestResourceConnectionReadIsolation(t *testing.T) {
 			operator := exampleUser("42")
 			staff := f.app.ActingAs(&operator)
 			ctx := flint.WithPrincipal(f.app.Context(), flint.Principal{Namespace: "laravel", Subject: "42"})
-			request := flint.ExportRequest{Format: excel.CSV}
+			request := operations.ExportRequest{Format: excel.CSV}
 			file, err := f.panel.Records().Export(ctx, "connected-records", request)
 			if err != nil {
 				t.Fatal(err)
@@ -285,11 +287,11 @@ func TestResourceConnectionRejectsUnsafeHistoryLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = business.Close() })
-	registration := flint.Model(connectionDefinition("connected-records").WithOptions(flint.ModelOptions[connectionRecord]{
+	registration := flint.Model(withOptions(connectionDefinition("connected-records"), modelOptions[connectionRecord]{
 		Connection: business,
 		Scope:      func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 		Authorize:  authorizeConnectionRecord,
-		History:    flint.History[connectionRecord]().Fields("name").ConnectionName("sqlite://secret"),
+		History:    history.For[connectionRecord]().Fields("name").ConnectionName("sqlite://secret"),
 	}))
 	assertStartupError(t, flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(registration)),
 		"history connection name must be a simple key")
@@ -304,18 +306,18 @@ func TestResourceConnectionLegacyReadScope(t *testing.T) {
 	t.Cleanup(func() { _ = tenant.Close() })
 	const key = "legacy-records"
 	selected := tenant
-	opts := flint.ModelOptions[connectionRecord]{
+	opts := modelOptions[connectionRecord]{
 		Scope: func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] {
 			return q.On(selected)
 		},
 		Authorize: authorizeConnectionRecord,
 	}
-	reg := flint.Model(connectionDefinition(key).WithOptions(opts))
+	reg := flint.Model(withOptions(connectionDefinition(key), opts))
 	stop := errors.New("custom writer called")
 	opts.Create = func(context.Context, *connectionRecord) error { return stop }
 	opts.Update = func(context.Context, *connectionRecord, db.Values) error { return stop }
 	opts.Delete = func(context.Context, *connectionRecord) error { return stop }
-	custom := flint.Model(connectionDefinition("custom-records").WithOptions(opts))
+	custom := flint.Model(withOptions(connectionDefinition("custom-records"), opts))
 	panel := flint.New(flint.Config{Authorize: connectionStaff}, flint.CRUD(reg, custom))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "fixture_"))
 	ctx := flint.WithPrincipal(app.Context(), flint.Principal{Namespace: "laravel", Subject: "42"})

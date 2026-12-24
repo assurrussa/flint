@@ -160,7 +160,7 @@ func reviewExtensionModule(custom bool) flint.Module {
 	if !custom {
 		return mod
 	}
-	mod.Widgets = []flint.DashboardWidget{
+	mod.Widgets = []dashboard.Widget{
 		dashboard.Custom[approvalSummaryData]("approval-summary", "Approval summary", "consumer.widget").
 			Span(6).
 			Authorize(canReview).

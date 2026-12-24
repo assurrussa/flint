@@ -61,7 +61,7 @@ memory cache. It ignores host application settings such as `FLINT_BASE_PATH`,
 
 ## Measure observation overhead
 
-See [SQL Inspector and application telemetry](../docs/observability.md) for the setup.
+See [SQL Inspector and application telemetry](../docs/monitoring-and-observability.md) for the setup.
 
 ```sh
 go test -p=1 -count=3 -benchmem -benchtime=500ms -run '^$' \
@@ -180,7 +180,7 @@ FLINT_TEST_BUNDLE_PROFILE=1 npm --prefix examples/starter/web run test:browser
 The static check follows JavaScript imports once per cold page, including
 the guest chunk or the authenticated shell. It rejects eagerly loaded upload
 and RichText engines. `make test-extensions` applies the same limits to the
-two installed [Catalog packages](../docs/catalog-package.md) and local editor.
+two installed [Catalog packages](../docs/modules-and-slots.md) and local editor.
 
 The optional browser profile uses a fresh independent Starter, disables the
 HTTP cache and records decoded script bytes. It checks English and Russian

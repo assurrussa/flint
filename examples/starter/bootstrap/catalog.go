@@ -15,6 +15,8 @@ import (
 	"github.com/assurrussa/flint/crud"
 	"github.com/assurrussa/flint/examples/starter/database/seeders"
 	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 	"github.com/assurrussa/flint/telemetry"
@@ -128,7 +130,7 @@ func demoCatalogName(label, russian string, editable bool) flint.Field {
 }
 
 // The database also reserves the names of trashed records for restoration.
-func demoCatalogWriters[T any](options *flint.ModelOptions[T], noun string) {
+func demoCatalogWriters[T any](res *flint.Resource[T], noun string) {
 	writeError := func(err error, skuField string) error {
 		if db.IsUniqueViolation(err) {
 			if noun == demoSellerKey && catalogConflict(err, "demo_sellers_slug_unique", "demo_sellers.slug") {
@@ -146,10 +148,10 @@ func demoCatalogWriters[T any](options *flint.ModelOptions[T], noun string) {
 		}
 		return err
 	}
-	options.Create = func(ctx context.Context, row *T) error {
+	res.Create = func(ctx context.Context, row *T) error {
 		return writeError(model.Create(ctx, row), "sku")
 	}
-	options.Update = func(ctx context.Context, row *T, changes db.Values) error {
+	res.Update = func(ctx context.Context, row *T, changes db.Values) error {
 		return writeError(model.Update(ctx, row, changes), demoSellerKey)
 	}
 }
@@ -219,9 +221,8 @@ func demoSellers(editable, video bool) flint.Registration {
 				upload.Directory += "/seller-clips"
 			})))
 	}
-	options := flint.ModelOptions[models.DemoSeller]{
-		Scope: demoCatalogScope[models.DemoSeller], Authorize: demoCatalogRead[models.DemoSeller],
-	}
+	definition.Scope = demoCatalogScope[models.DemoSeller]
+	definition.Authorize = demoCatalogRead[models.DemoSeller]
 	products := flint.Related[models.DemoSeller, models.DemoProduct]("products", productsResource).
 		Title("Products").Titles(map[string]string{"ru": demoProductsRU}).Columns("name", "detail.sku")
 	orders := flint.Related[models.DemoSeller, models.DemoOrder]("orders", demoOrdersKey).
@@ -229,10 +230,10 @@ func demoSellers(editable, video bool) flint.Registration {
 	if editable {
 		products = products.AllowCreate().AllowEdit()
 		orders = orders.AllowCreate().AllowEdit()
-		demoCatalogWriters(&options, demoSellerKey)
-		options.ValidateCreate, options.ValidateUpdate = validateDemoSeller, validateDemoSeller
+		demoCatalogWriters(&definition, demoSellerKey)
+		definition.ValidateCreate, definition.ValidateUpdate = validateDemoSeller, validateDemoSeller
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
-		options.Authorize = func(ctx context.Context, operation resource.Operation, _ *models.DemoSeller) error {
+		definition.Authorize = func(ctx context.Context, operation resource.Operation, _ *models.DemoSeller) error {
 			if _, ok := flint.PrincipalFrom(ctx); ok &&
 				(operation == resource.List || operation == resource.Create || operation == resource.Update) {
 				return nil
@@ -240,8 +241,8 @@ func demoSellers(editable, video bool) flint.Registration {
 			return resource.ErrForbidden
 		}
 	}
-	options.RelationManagers = []flint.RelationManager[models.DemoSeller]{products, orders}
-	return flint.Model(definition.WithOptions(options))
+	definition.RelationManagers = []flint.RelationManager[models.DemoSeller]{products, orders}
+	return flint.Model(definition)
 }
 
 func validateDemoMedia(photoUploads, messages bool, video DemoVideo, disks config.Filesystems) error {
@@ -301,15 +302,13 @@ func demoProducts(editable, photoUploads, video, audited bool,
 			fields.Text("related_products.name", "Related products", fields.Labels(map[string]string{"ru": "Связанные товары"})),
 		},
 	}
-	options := flint.ModelOptions[models.DemoProduct]{
-		RelationManagers: productManagers(editable),
-		Scope:            crud.ModelScope((models.DemoProduct{}).Active),
-		Authorize:        demoCatalogRead[models.DemoProduct],
-	}
+	definition.RelationManagers = productManagers(editable)
+	definition.Scope = crud.ModelScope((models.DemoProduct{}).Active)
+	definition.Authorize = demoCatalogRead[models.DemoProduct]
 	if editable {
 		definition.Concurrency.RevisionColumn = starterRevisionColumn
 		definition.SoftDelete = true
-		options.Translations = flint.Translations(func(key, _ string) string { return key + "_english" }, "ru", "en")
+		definition.Translations = flint.Translations(func(key, _ string) string { return key + "_english" }, "ru", "en")
 		translation := fields.FallbackLocale("ru")
 		switch nameMode {
 		case "missing":
@@ -323,19 +322,19 @@ func demoProducts(editable, photoUploads, video, audited bool,
 				fields.MaxLength(255, fields.SoftLimit)(&definition.Fields[i])
 			}
 		}
-		demoCatalogWriters(&options, demoProductKey)
-		options.Scope = demoCatalogScope[models.DemoProduct] // Resource trash applies its own active/deleted filter.
-		protectCollectionProducts(&options)
-		options.ValidateCreate, options.ValidateUpdate = validateDemoPrice, validateDemoPrice
-		options.Relations = []flint.Relation[models.DemoProduct]{
+		demoCatalogWriters(&definition, demoProductKey)
+		definition.Scope = demoCatalogScope[models.DemoProduct] // Resource trash applies its own active/deleted filter.
+		protectCollectionProducts(&definition)
+		definition.ValidateCreate, definition.ValidateUpdate = validateDemoPrice, validateDemoPrice
+		definition.Relations = []flint.Relation[models.DemoProduct]{
 			flint.BelongsTo[models.DemoProduct](demoSellerKey, "Seller account", demoSellerKey,
 				availableDemoSellers, func(seller models.DemoSeller) string { return seller.Name },
 				fields.Editable(), fields.Required(), fields.SearchChoicesBy("name"),
 				fields.HideOnIndex(), fields.HideOnDetail(),
 				fields.Labels(map[string]string{"ru": demoSellerRU})),
 		}
-		options.Authorize = demoCatalogPermission[models.DemoProduct]
-		options.Import = flint.Import[models.DemoProduct]().
+		definition.Authorize = demoCatalogPermission[models.DemoProduct]
+		definition.Import = operations.Import[models.DemoProduct]().
 			Fields(demoCatalogNameKey, "sku", demoPriceKey, demoSellerKey).
 			MatchField("sku", "detail.sku").
 			ResolveBy(demoSellerKey, sellersResource, demoCatalogNameKey).
@@ -345,12 +344,12 @@ func demoProducts(editable, photoUploads, video, audited bool,
 			AllowUpdate().AllowQueue().Observe(imports)
 		// The demo spreadsheet does not contain a translated name.
 		if nameMode != "required" {
-			options.Import.AllowCreate()
+			definition.Import.AllowCreate()
 		}
 		if audited {
-			options.Import.CreateMatchField("sku", "sku").AllowApply()
+			definition.Import.CreateMatchField("sku", "sku").AllowApply()
 		}
-		options.History = flint.History[models.DemoProduct]().
+		definition.History = history.For[models.DemoProduct]().
 			Fields(demoCatalogNameKey, demoPriceKey).TransactionalWriters().TrackActions().
 			AuthorizeView(viewHistory[models.DemoProduct]).
 			AllowRestore().AuthorizeRestore(restoreHistory[models.DemoProduct])
@@ -399,7 +398,7 @@ func demoProducts(editable, photoUploads, video, audited bool,
 		}
 		definition.Presentation.EditLayout = productEditLayout(productFields[2:], definition.Presentation.Tabs[1])
 	}
-	return flint.Model(definition.WithOptions(options))
+	return flint.Model(definition)
 }
 
 func productEditLayout(media []string, relations resource.FormTab) *resource.FormLayout {

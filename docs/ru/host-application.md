@@ -63,7 +63,7 @@ func Module() flint.Module {
                 Menu(id, "Продажи").Under("reports").Icon("document"),
             flint.Get("/{id}/totals", totals).API(),
         ).Policy(viewSales),
-        Widgets: []flint.DashboardWidget{
+        Widgets: []dashboard.Widget{
             dashboard.Actions("shortcuts", "Быстрые ссылки").Items(
                 dashboard.Link(id, "Продажи"),
             ),
@@ -97,7 +97,7 @@ options.Packages = append(options.Packages, panel)
 laravel.Run(options)
 ```
 
-Если включены фоновые сервисы панели (`flint.Access`, почтовая очередь
+Если включены фоновые сервисы панели (`access.Module`, почтовая очередь
 независимого входа или SSO), предпочтительнее `panel.Run(options)` либо вызов
 `panel.RunServerRuntime` поверх `app.Serve` ([подробнее о жизненном цикле](modules-and-slots.md#жизненный-цикл-и-panelrun)).
 
@@ -108,7 +108,7 @@ laravel.Run(options)
 справочник загрузится один раз на HTTP-запрос, а проверка доступа по каждой
 записи останется независимой.
 
-## Когда добавлять роли (`flint.Access`)
+## Когда добавлять роли (`access.Module`)
 
 На старте достаточно собственной политики `Authorize` и `.Policy(...)`. Когда
 появится потребность управлять ролями и правами прямо из интерфейса админки,

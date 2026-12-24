@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 )
 
@@ -109,7 +110,7 @@ func legacyFlintCookie(value, path, domain string) *http.Cookie {
 
 func newAdminCookieClient(t *testing.T) *webtest.Client {
 	t.Helper()
-	panel := flint.New(flint.Config{}, flint.IndependentAuth())
+	panel := flint.New(flint.Config{}, flintadminauth.Module())
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "cookie_recovery_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "SESSION_DOMAIN": "." + recoveryDomain, "BCRYPT_ROUNDS": "4",
 	}))

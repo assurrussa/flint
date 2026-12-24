@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -63,8 +64,8 @@ func batchArticleDefinition(enable bool) flint.Resource[article] {
 	return def
 }
 
-func batchArticleOptions() flint.ModelOptions[article] {
-	return flint.ModelOptions[article]{
+func batchArticleOptions() modelOptions[article] {
+	return modelOptions[article]{
 		Scope: func(_ context.Context, q *model.Builder[article]) *model.Builder[article] {
 			return q.WhereEq("team_id", 1)
 		},
@@ -108,7 +109,7 @@ func TestBatchEditHTTPFlowAndDescribeBatchEdit(t *testing.T) {
 	}
 
 	c := articlePanelClient(t, nil,
-		flint.CRUD(flint.Model(batchArticleDefinition(false).WithOptions(batchArticleOptions()))),
+		flint.CRUD(flint.Model(withOptions(batchArticleDefinition(false), batchArticleOptions()))),
 		extModule,
 		batchEditDesk(refs),
 	)
@@ -223,7 +224,7 @@ func TestBatchEditHTTPFlowAndDescribeBatchEdit(t *testing.T) {
 
 func TestBatchEditDisabledAndRolePreviewHTTP(t *testing.T) {
 	// Resource without BatchEdit registers no batch-edit routes.
-	disabledReg := flint.Model(batchArticleDefinition(false).WithOptions(batchArticleOptions()))
+	disabledReg := flint.Model(withOptions(batchArticleDefinition(false), batchArticleOptions()))
 	cDisabled := articlePanelClient(t, nil, flint.CRUD(disabledReg))
 	seedActionArticles(t, cDisabled)
 	cDisabled.Get(articlesPath).AssertOK().AssertPropMissing("batchEdit")
@@ -233,8 +234,8 @@ func TestBatchEditDisabledAndRolePreviewHTTP(t *testing.T) {
 
 	// RolePreview hides batchEdit on index and custom desk and rejects preview/apply with 403.
 	refs := []resource.RevisionedID{{ID: "1", Revision: "1"}}
-	c := articlePanelClient(t, &flint.AccessConfig{Source: &relationAccess{}},
-		flint.CRUD(flint.Model(batchArticleDefinition(true).WithOptions(batchArticleOptions()))),
+	c := articlePanelClient(t, &access.Config{Source: &relationAccess{}},
+		flint.CRUD(flint.Model(withOptions(batchArticleDefinition(true), batchArticleOptions()))),
 		flint.RolePreview(),
 		batchEditDesk(refs),
 	)

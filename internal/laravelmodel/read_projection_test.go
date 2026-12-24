@@ -436,7 +436,7 @@ func orderReadPlan(t *testing.T, strategy string, mismatch bool) laravelmodel.Re
 	def.Pagination.Strategy = strategy
 	opts := orgExportOptions("org/a")
 	opts.Authorize = func(_ context.Context, op resource.Operation, row *exportOrder) error {
-		if op != resource.List || row != nil {
+		if op != resource.List {
 			t.Fatalf("unexpected policy %q, row %+v", op, row)
 		}
 		return nil

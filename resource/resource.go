@@ -499,6 +499,7 @@ type Record struct {
 	InlineValues      map[string]any                       `json:"-"`
 	BatchEditValues   map[string]any                       `json:"-"`
 	RichTextImages    map[string][]RichTextImage           `json:"-"`
+	RichTextDocs      map[string]string                    `json:"-"`
 	Choices           map[string][]Choice                  `json:"-"`
 	SearchableChoices []string                             `json:"-"`
 	TreeFields        []string                             `json:"-"`

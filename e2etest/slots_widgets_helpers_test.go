@@ -18,7 +18,9 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/dashboard"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -152,7 +154,7 @@ func TestHeaderSlotsOperationsAndNotificationsOrder(t *testing.T) {
 	cfg := panelConfig()
 	cfg.ClientFS = testClientWithSlots(t)
 
-	panel := flint.New(cfg, flint.Dashboard(), flint.Search(), flint.NotificationCenter())
+	panel := flint.New(cfg, flint.Dashboard(), flint.Search(), inbox.Module())
 	client := laraveltest.New(t, laravel.Options{
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV":        "testing",
@@ -201,17 +203,17 @@ func TestCustomWidgetAndGenericHelpersAndSlotPermission(t *testing.T) {
 		subject := r.Header.Get("X-Test-Subject")
 		return who(subject), subject != "", nil
 	}
-	accessCfg := flint.AccessConfig{
+	accessCfg := access.Config{
 		Headless:        true,
 		RefreshInterval: time.Hour,
-		Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Source: &accessFixtureSource{snapshot: access.Snapshot{
 			Generation: 1,
 			Members:    []flint.Principal{owner, viewer},
 			Superusers: []flint.Principal{owner},
-			Roles: []flint.AccessRole{
+			Roles: []access.Role{
 				{ID: "viewer", Name: "Viewer", Permissions: []string{"sales.read"}},
 			},
-			Assignments: []flint.AccessAssignment{
+			Assignments: []access.Assignment{
 				{Principal: viewer, RoleID: "viewer"},
 			},
 		}},
@@ -236,7 +238,7 @@ func TestCustomWidgetAndGenericHelpersAndSlotPermission(t *testing.T) {
 
 	salesMod := flint.Module{
 		ID:      "ext.sales",
-		Widgets: []flint.DashboardWidget{funnelWidget, failingWidget, hiddenWidget},
+		Widgets: []dashboard.Widget{funnelWidget, failingWidget, hiddenWidget},
 		Slots: []flint.Slot{
 			{ID: "sales.restricted.slot", Position: flint.SlotDashboardAfter, Permission: "sales.admin"},
 		},
@@ -252,7 +254,7 @@ func TestCustomWidgetAndGenericHelpersAndSlotPermission(t *testing.T) {
 		return reportData{Total: 128}, nil
 	})
 
-	panel := flint.New(cfg, flint.Dashboard(), flint.Access(accessCfg), salesMod, pageMod)
+	panel := flint.New(cfg, flint.Dashboard(), access.Module(accessCfg), salesMod, pageMod)
 	client := laraveltest.New(t, laravel.Options{
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
@@ -294,7 +296,7 @@ func TestGranularSlotAndCustomWidgetStartupValidation(t *testing.T) {
 	assertStartupError(t, flint.New(
 		panelConfig(),
 		flint.Dashboard(),
-		flint.Module{ID: "ext.badwidget", Widgets: []flint.DashboardWidget{w}},
+		flint.Module{ID: "ext.badwidget", Widgets: []dashboard.Widget{w}},
 	), `requires custom widget component "unregistered.widget"`)
 
 	// Dashboard slot with Target fails startup.

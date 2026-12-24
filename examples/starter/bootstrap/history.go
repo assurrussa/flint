@@ -9,6 +9,8 @@ import (
 	"go.laravel.com/db"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/history"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -17,7 +19,7 @@ const (
 	historyRestore = "catalog.history.restore"
 )
 
-func catalogueJournal(access *flint.AccessConfig) *audit.Journal {
+func catalogueJournal(access *flintaccess.Config) *audit.Journal {
 	access.Permissions = append(access.Permissions, historyView, historyRestore)
 	return audit.New(audit.Config{Authorize: func(ctx context.Context, entry audit.Entry) error {
 		// This starter has a single global catalogue. A host with tenants must
@@ -44,11 +46,11 @@ func restoreHistory[T any](ctx context.Context, _ T) error {
 }
 
 func catalogueHistory(
-	env *config.Env, panel *flint.Config, access *flint.AccessConfig, enabled bool,
+	env *config.Env, panel *flint.Config, access *flintaccess.Config, enabled bool,
 ) ([]flint.Module, []db.Migration) {
 	if !enabled || !env.Bool("FLINT_DEMO_AUDIT", true) {
 		return nil, nil
 	}
 	panel.Journal = catalogueJournal(access)
-	return []flint.Module{flint.AuditLog()}, panel.Journal.Migrations()
+	return []flint.Module{history.AuditModule()}, panel.Journal.Migrations()
 }

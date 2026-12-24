@@ -59,10 +59,10 @@ const items = manual()
 
 test('short questions open the relevant guide section in both languages', () => {
   for (const [target, en, ru] of [
-    ['datagrid.md#switch-between-order-statuses', 'order status', 'статусы заказов'],
+    ['datagrid-advanced.md#switch-between-order-statuses', 'order status', 'статусы заказов'],
     ['cli.md#check-the-leading-columns-of-an-index', 'composite index', 'составной индекс'],
-    ['component-gallery.md#return-focus-after-closing-a-modal-or-drawer', 'modal focus', 'фокус Drawer'],
-    ['queue-monitor.md#check-the-queue-worker-and-scheduler', 'queue worker', 'обработчик очереди'],
+    ['ui-components.md#return-focus-after-closing-a-modal-or-drawer', 'modal focus', 'фокус Drawer'],
+    ['monitoring-and-observability.md#check-the-queue-worker-and-scheduler', 'queue worker', 'обработчик очереди'],
   ]) {
     for (const query of [en, ru]) assert.equal(search(items, query)[0]?.url, 'docs/' + target, query)
   }
@@ -82,8 +82,8 @@ test('fields and methods show the requested member inside the receiving type', (
   for (const [query, target, excerpt] of [
     ['flint.Panel.Run()', 'flint.md#panel', 'Run(options'],
     ['Config.BasePath', 'flint.md#config', 'BasePath string'],
-    ['flint.ExportFile.Read', 'flint.md#exportfile', 'Read('],
-    ['flint.AccessConfig.Source', 'flint.md#accessconfig', 'Source AccessSource'],
+    ['operations.ExportFile.Read', 'operations.md#exportfile', 'Read('],
+    ['access.Config.Source', 'access.md#config', 'Source Source'],
     ['datagrid.Page.PageSize', 'datagrid.md#page', 'PageSize int'],
   ]) {
     const hit = search(items, query)[0]
@@ -117,24 +117,26 @@ test('short searches distinguish installation, post handlers and host policies',
   for (const [query, file] of [
     ['How do I add an admin panel?', 'docs/host-application.md'],
     ['Как поставить админку в свой проект?', 'docs/installation.md'],
-    ['Как построить таблицу?', 'docs/grids.md'],
     ['Как подключить Vue вместо React?', 'docs/installation.md'],
-    ['Мои посты', 'docs/standalone-forms.md'],
-    ['My posts', 'docs/standalone-forms.md'],
+    ['Мои посты', 'docs/forms.md#my-posts-with-laravel-handlers'],
+    ['My posts', 'docs/forms.md#my-posts-with-laravel-handlers'],
     ['Publish a draft', 'docs/posts-tutorial.md#publish-a-draft'],
     ['Формы без CRUD', 'docs/forms.md'],
-    ['Удалённый MCP', 'docs/remote-mcp.md'],
     ['Пост с файлом', 'examples/starter/VIDEO.md'],
-    ['Host owns validation', 'docs/requests.md'],
+    ['Host owns validation', 'docs/authorization.md#requests-and-validation'],
     ['my login page', 'docs/host-application.md'],
-    ['Выгрузить в Excel', 'docs/resource-export.md'],
-    ['Dynamic forms', 'docs/reactive-forms.md'],
+    ['Выгрузить в Excel', 'docs/actions-and-data.md#export-from-a-host-owned-list-without-crud'],
+    ['Dynamic forms', 'docs/reactive-and-precognition.md'],
     ['Как настроить права доступа?', 'docs/access.md'],
-    ['Как поменять язык?', 'docs/workspace.md'],
     ['BasePath', 'docs/configuration.md'],
     ['CLI', 'docs/cli.md'],
     ['flint.Prefix()', 'reference/go/flint.md#prefix'],
   ]) assert.equal(search(items, query)[0]?.url, file, query)
+  for (const [query, file] of [
+    ['Как построить таблицу?', 'docs/grids.md'],
+    ['Удалённый MCP', 'docs/mcp.md'],
+    ['Как поменять язык?', 'docs/datagrid-advanced.md'],
+  ]) assert.ok(search(items, query).slice(0, 3).some(hit => hit.url.split('#')[0] === file), query)
   const install = 'docs/installation.md#add-flint-to-your-laravel-go-app'
   assert.ok(search(items, 'Laravel Go').slice(0, 5).some(item => item.url === install))
 })

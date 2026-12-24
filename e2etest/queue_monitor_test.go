@@ -21,6 +21,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
+	flintmonitor "github.com/assurrussa/flint/monitor"
 )
 
 const queueSnapshotPath = "/panel/queues"
@@ -35,8 +37,8 @@ func TestQueueMonitorHTTP(t *testing.T) {
 
 func TestQueueMonitorRequiresBothPagesForDatabaseJobs(t *testing.T) {
 	cfg := panelConfig()
-	monitor := flint.QueueMonitor(flint.QueueMonitorOptions{
-		Targets: []flint.QueueMonitorTarget{{Title: "Jobs", DatabaseJobs: true}},
+	monitor := flintmonitor.Queues(flintmonitor.QueueOptions{
+		Targets: []flintmonitor.QueueTarget{{Title: "Jobs", DatabaseJobs: true}},
 	})
 	assertStartupError(t, flint.New(cfg, monitor), `requires page "Flint/Monitor/QueueJobs"`)
 	files, ok := cfg.ClientFS.(fstest.MapFS)
@@ -128,10 +130,10 @@ func queueMonitorApp(
 ) *laraveltest.Client {
 	t.Helper()
 	member, reader := flint.Principal{Namespace: "staff", Subject: "member"}, flint.Principal{Namespace: "staff", Subject: "reader"}
-	access := flint.Access(flint.AccessConfig{Headless: true, Source: readOnlyAccessSource{flint.AccessSnapshot{
+	access := flintaccess.Module(flintaccess.Config{Headless: true, Source: readOnlyAccessSource{flintaccess.Snapshot{
 		Generation: 1, Members: []flint.Principal{member, reader},
-		Roles:       []flint.AccessRole{{ID: "viewer", Name: "Viewer", Permissions: []string{flint.QueuesView}}},
-		Assignments: []flint.AccessAssignment{{Principal: reader, RoleID: "viewer"}},
+		Roles:       []flintaccess.Role{{ID: "viewer", Name: "Viewer", Permissions: []string{flintmonitor.QueuesView}}},
+		Assignments: []flintaccess.Assignment{{Principal: reader, RoleID: "viewer"}},
 	}}})
 	cfg := flint.Config{
 		BasePath: "/panel", Client: client,
@@ -151,32 +153,32 @@ func queueMonitorApp(
 	}
 	// Both outbox readers reuse one counter, including on a failed read.
 	var ready int64
-	sources := []flint.QueueSnapshotSource{
-		{Backend: "Outbox", Title: "Email delivery", Read: func(context.Context) (flint.QueueSnapshot, error) {
+	sources := []flintmonitor.QueueSnapshotSource{
+		{Backend: "Outbox", Title: "Email delivery", Read: func(context.Context) (flintmonitor.QueueSnapshot, error) {
 			ready = 4
-			return flint.QueueSnapshot{
+			return flintmonitor.QueueSnapshot{
 				Ready: &ready, Active: new(int64(0)), OldestEligibleAt: time.Date(2026, 1, 3, 4, 5, 6, 0, time.UTC),
 			}, nil
 		}},
-		{Backend: "Outbox", Title: "Unavailable fixture", Read: func(context.Context) (flint.QueueSnapshot, error) {
+		{Backend: "Outbox", Title: "Unavailable fixture", Read: func(context.Context) (flintmonitor.QueueSnapshot, error) {
 			ready = 999
-			return flint.QueueSnapshot{Ready: &ready}, errors.New("private-snapshot-error")
+			return flintmonitor.QueueSnapshot{Ready: &ready}, errors.New("private-snapshot-error")
 		}},
-		{Backend: "Other", Title: "Only active known", Read: func(context.Context) (flint.QueueSnapshot, error) {
+		{Backend: "Other", Title: "Only active known", Read: func(context.Context) (flintmonitor.QueueSnapshot, error) {
 			active := int64(1)
-			return flint.QueueSnapshot{Active: &active}, nil
+			return flintmonitor.QueueSnapshot{Active: &active}, nil
 		}},
 	}
-	targets := []flint.QueueMonitorTarget{
+	targets := []flintmonitor.QueueTarget{
 		{Title: "Visible jobs", DatabaseJobs: true},
 		{Title: "Inline jobs", Connection: "sync"},
 		{Title: "Unconfigured driver", Connection: "private-test-backend"},
 	}
-	monitorOpts := flint.QueueMonitorOptions{Targets: targets}
+	monitorOpts := flintmonitor.QueueOptions{Targets: targets}
 	if snapshots {
 		monitorOpts.Snapshots = sources
 	}
-	monitor := flint.QueueMonitor(monitorOpts)
+	monitor := flintmonitor.Queues(monitorOpts)
 	panel := flint.New(cfg, access, flint.Sidebar(), locale, monitor)
 	opts := appearanceAppOptions(t, panel, "queue_"+string(client)+"_")
 	if dsn == "" {

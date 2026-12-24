@@ -63,7 +63,7 @@ sendReceipt := flint.FormEffectAction[Order, SendReceiptInput]("send-receipt", "
 Если бизнес-операция сложна и перед запуском сотрудник должен увидеть расчётный
 эффект (например, сколько строк изменится и какие суммы пересчитаются),
 используйте двухшаговый режим предпросмотра и подтверждения — подробнее в
-[Command editor](../command-editor.md).
+[Command editor](../actions-and-data.md).
 
 ## Пакетное табличное редактирование (`BatchEdit`)
 
@@ -79,9 +79,9 @@ sendReceipt := flint.FormEffectAction[Order, SendReceiptInput]("send-receipt", "
 
 ## Импорт и экспорт CSV / XLSX
 
-Задайте `Export: flint.Export[Order]()` и `Import: flint.Import[Order]()` на
+Задайте `Export: operations.Export[Order]()` и `Import: operations.Import[Order]()` на
 ресурсе `flint.Resource[T]` (а для больших выгрузок и загрузок подключите
-модуль `flint.BackgroundOperations(...)` поверх очередей Laravel Go):
+модуль `operations.Module(...)` поверх очередей Laravel Go):
 
 - **Экспорт:** выгружает только отфильтрованные строки в пределах `Scope` и
   только видимые поля с учётом `AuthorizeFields`. При скачивании из фоновых
@@ -93,9 +93,9 @@ sendReceipt := flint.FormEffectAction[Order, SendReceiptInput]("send-receipt", "
   2. **Применение (Apply):** подтверждённый план применяется атомарно внутри
      транзакции; повторный запрос с тем же ключом идемпотентности безопасен.
 
-## Аудит-история и откат версий (`flint.History`)
+## Аудит-история и откат версий (`history.For`)
 
-Опция `History: flint.History[Order]()` на ресурсе ведёт журнал изменений
+Опция `History: history.For[Order]()` на ресурсе ведёт журнал изменений
 записей (включая изменения pivot-полей и действия), скрывает в сравнениях версий поля,
 недоступные по `AuthorizeFields`, и позволяет:
 
@@ -104,6 +104,6 @@ sendReceipt := flint.FormEffectAction[Order, SendReceiptInput]("send-receipt", "
 - Предварительно просмотреть и выполнить безопасный откат разрешённых полей с
   проверкой текущей ревизии (`panel.History().PreviewRestore`).
 
-Подробные примеры настройки см. в [Record and bulk actions](../resource-actions.md),
-[Batch editing](../batch-edit.md), [Import](../resource-import.md),
-[Export](../resource-export.md) и [History and audit log](../resource-history.md).
+Подробные примеры настройки см. в [Record and bulk actions](../actions-and-data.md),
+[Batch editing](../actions-and-data.md), [Import](../actions-and-data.md),
+[Export](../actions-and-data.md) и [History and audit log](../actions-and-data.md).

@@ -5,15 +5,15 @@ Flint предоставляет набор встроенных read-only мо�
 `Inspector` и экспорт метрик Prometheus (`telemetry`). Каждый модуль защищён
 отдельным разрешением и не открывает данные обычным пользователям CRUD.
 
-## Мониторинг очередей (`flint.QueueMonitor`)
+## Мониторинг очередей (`monitor.Queues`)
 
 Отображает глубину и состояние явно перечисленных очередей Laravel Go (а также
-опциональных кастомных источников `flint.QueueSnapshotSource`), не регистрируя
+опциональных кастомных источников `monitor.QueueSnapshotSource`), не регистрируя
 собственных воркеров и не изменяя задания:
 
 ```go
-queues := flint.QueueMonitor(flint.QueueMonitorOptions{
-    Targets: []flint.QueueMonitorTarget{
+queues := monitor.Queues(monitor.QueueOptions{
+    Targets: []monitor.QueueTarget{
         {Connection: "default", Queue: "default", Title: "Основная очередь"},
         {Connection: "default", Queue: "flint-operations", Title: "Операции панели"},
     },
@@ -22,15 +22,15 @@ queues := flint.QueueMonitor(flint.QueueMonitorOptions{
 
 Доступ к странице регулируется глобальным правом `queues:view`.
 
-## Мониторинг воркфлоу (`flint.WorkflowMonitor`)
+## Мониторинг воркфлоу (`monitor.Workflows`)
 
 Показывает сводки выполнений из нативного журнала Laravel Workflows с
 ограниченными агрегатами (никогда не загружает полезную нагрузку запусков для
 подсчётов):
 
 ```go
-wf := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
-    Scenarios: map[string]flint.WorkflowMonitorScenario{
+wf := monitor.Workflows(monitor.WorkflowConfig{
+    Scenarios: map[string]monitor.WorkflowScenario{
         "admin.invitation": {Title: "Приглашения администраторов"},
     },
 })
@@ -39,9 +39,9 @@ wf := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
 Права доступа разделены на просмотр запусков (`workflows:view`) и просмотр
 безопасных кодов ошибок (`workflows:errors:view`).
 
-## Журнал аудита (`flint.AuditLog` и `flint.AuditLogFrom`)
+## Журнал аудита (`history.AuditModule` и `history.AuditFrom`)
 
-Подключите `flint.AuditLog()` (или `flint.AuditLogFrom(...)` для переключения
+Подключите `history.AuditModule()` (или `history.AuditFrom(...)` для переключения
 между журналом приложения и отдельными бизнес-БД), чтобы дать сотрудникам с
 правом `audit.view` фильтрацию заголовков событий по ресурсу, записи,
 каналу и датам UTC. Журнал скрывает недоступные субъекты, не выводит сырые
@@ -65,6 +65,6 @@ wf := flint.WorkflowMonitor(flint.WorkflowMonitorConfig{
 хоста через `telemetry.WritePrometheus(w, monitor, false)` (третий аргумент
 указывает, экспортируются ли метрики воркера очередей).
 
-Дополнительные детали — в [Queue monitor (EN)](../queue-monitor.md),
-[Workflow monitor (EN)](../workflow-monitor.md),
-[Observability (EN)](../observability.md) и [History and audit log (EN)](../resource-history.md).
+Дополнительные детали — в [Queue monitor (EN)](../monitoring-and-observability.md),
+[Workflow monitor (EN)](../monitoring-and-observability.md),
+[Observability (EN)](../monitoring-and-observability.md) и [History and audit log (EN)](../actions-and-data.md).

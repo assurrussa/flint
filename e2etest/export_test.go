@@ -20,7 +20,10 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/datagrid"
+	"github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -32,31 +35,31 @@ const (
 
 func reportResource(limit int64, beforeRow func(), policy func(context.Context) error) flint.Registration {
 	def, opts := reportDefinition(limit, beforeRow, policy)
-	return flint.Model(def.WithOptions(opts))
+	return flint.Model(withOptions(def, opts))
 }
 
 func reportDefinition(
 	limit int64, beforeRow func(), policy func(context.Context) error,
-) (flint.Resource[historyProduct], flint.ModelOptions[historyProduct]) {
+) (flint.Resource[historyProduct], modelOptions[historyProduct]) {
 	return flint.Resource[historyProduct]{
 		Key: exportKey, Title: "Reports", Fields: []flint.Field{
 			fields.Integer("id", "ID"), fields.Text("name", "Name", fields.Filterable()),
 			fields.Integer("price", "Price", fields.Sortable()),
 		},
-	}, flint.ModelOptions[historyProduct]{
+	}, modelOptions[historyProduct]{
 		Scope:     func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q },
 		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
-		AccessScopes: func(_ context.Context, row historyProduct) ([]flint.ScopeRef, error) {
+		AccessScopes: func(_ context.Context, row historyProduct) ([]access.ScopeRef, error) {
 			if beforeRow != nil {
 				beforeRow()
 			}
-			return []flint.ScopeRef{{Kind: "team", ID: row.Team}}, nil
+			return []access.ScopeRef{{Kind: "team", ID: row.Team}}, nil
 		},
-		AccessScopeQuery: func(_ context.Context, scopes []flint.ScopeRef) (*db.Query, error) {
+		AccessScopeQuery: func(_ context.Context, scopes []access.ScopeRef) (*db.Query, error) {
 			return db.Table("history_products AS allowed").WhereColumn("allowed.id", "=", "history_products.id").
 				WhereEq("allowed.team", scopes[0].ID), nil
 		},
-		Export: flint.Export[historyProduct]().Fields("id", "name", "price").Formats(excel.CSV, excel.XLSX).
+		Export: operations.Export[historyProduct]().Fields("id", "name", "price").Formats(excel.CSV, excel.XLSX).
 			Scope(func(context.Context) (string, error) { return "team/north", nil }).Authorize(policy).Limits(2, limit),
 	}
 }
@@ -77,20 +80,20 @@ func reportFixtureWithAccess(
 	t.Helper()
 	actor := flint.Principal{Namespace: "staff", Subject: "staff"}
 	reader := flint.Principal{Namespace: "staff", Subject: "reader"}
-	sc := flint.ScopeRef{Kind: "team", ID: "north"}
+	sc := access.ScopeRef{Kind: "team", ID: "north"}
 	list := flint.ResourcePermission(exportKey, resource.List)
 	download := flint.ResourcePermission(exportKey, resource.Export)
 	viewer := []string{list}
 	if journalEnabled {
-		viewer = append(viewer, flint.AuditView)
+		viewer = append(viewer, history.AuditView)
 	}
-	source.current.Store(&flint.AccessSnapshot{
+	source.current.Store(&access.Snapshot{
 		Generation: 1, Members: []flint.Principal{actor, reader},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "exporter", Name: "Exporter", Permissions: append(viewer, download)},
 			{ID: "viewer", Name: "Viewer", Permissions: viewer},
 		},
-		Assignments: []flint.AccessAssignment{
+		Assignments: []access.Assignment{
 			{Principal: actor, RoleID: "exporter", Scope: sc}, {Principal: reader, RoleID: "viewer", Scope: sc},
 		},
 	})
@@ -105,11 +108,11 @@ func reportFixtureWithAccess(
 	}
 	j := audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})
 	modules := []flint.Module{
-		flint.Access(flint.AccessConfig{Headless: true, Source: source}), flint.Dashboard(), flint.CRUD(registration),
+		access.Module(access.Config{Headless: true, Source: source}), flint.Dashboard(), flint.CRUD(registration),
 	}
 	if journalEnabled {
 		cfg.Journal = j
-		modules = append(modules, flint.AuditLog())
+		modules = append(modules, history.AuditModule())
 	}
 	p := flint.New(cfg, modules...)
 	opts := appearanceAppOptions(t, p, "fixture_")
@@ -145,7 +148,7 @@ func seedReports(t *testing.T, ctx context.Context) {
 func TestExportScopedCollection(t *testing.T) {
 	h := exportFixture(t, true, 10000)
 	ctx := h.actor()
-	file, err := h.panel.Records().Export(ctx, exportKey, flint.ExportRequest{
+	file, err := h.panel.Records().Export(ctx, exportKey, operations.ExportRequest{
 		Format: excel.CSV, Sort: resource.Sort{Key: "price", Direction: resource.Descending},
 	})
 	if err != nil {
@@ -179,7 +182,7 @@ func checkExportAudit(t *testing.T, h historyFixture) {
 			t.Fatal(err)
 		}
 	}
-	events, err := h.panel.History().AuditEvents(ctx, flint.AuditFilter{Resource: exportKey})
+	events, err := h.panel.History().AuditEvents(ctx, history.AuditFilter{Resource: exportKey})
 	if err != nil || len(events.Entries) != 1 {
 		t.Fatalf("export audit: %+v, %v", events, err)
 	}
@@ -189,15 +192,15 @@ func checkExportAudit(t *testing.T, h historyFixture) {
 		t.Fatalf("wrong event: %+v", e)
 	}
 	reader := flint.WithPrincipal(h.client.Context(), flint.Principal{Namespace: "staff", Subject: "reader"})
-	denied, err := h.panel.History().AuditEvents(reader, flint.AuditFilter{Resource: exportKey})
+	denied, err := h.panel.History().AuditEvents(reader, history.AuditFilter{Resource: exportKey})
 	if err != nil || len(denied.Entries) != 0 {
 		t.Fatalf("viewer audit: %+v, %v", denied, err)
 	}
-	file, err := h.panel.Records().Export(reader, exportKey, flint.ExportRequest{Format: excel.CSV})
+	file, err := h.panel.Records().Export(reader, exportKey, operations.ExportRequest{Format: excel.CSV})
 	if file != nil || !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("unauthorized export: %v", err)
 	}
-	events, err = h.panel.History().AuditEvents(ctx, flint.AuditFilter{Outcome: audit.Denied})
+	events, err = h.panel.History().AuditEvents(ctx, history.AuditFilter{Outcome: audit.Denied})
 	if err != nil || len(events.Entries) != 1 || events.Entries[0].ExportRows != nil {
 		t.Fatalf("denial: %+v %v", events, err)
 	}
@@ -223,7 +226,7 @@ func TestExportAuditChecksScopeBeforePolicy(t *testing.T) {
 	}
 	check := func(wantEntries, wantCalls int) {
 		t.Helper()
-		page, err := h.panel.History().AuditEvents(ctx, flint.AuditFilter{Resource: exportKey})
+		page, err := h.panel.History().AuditEvents(ctx, history.AuditFilter{Resource: exportKey})
 		if err != nil || len(page.Entries) != wantEntries || calls != wantCalls {
 			t.Fatalf("visible events %d, policy calls %d, error %v", len(page.Entries), calls, err)
 		}
@@ -262,8 +265,8 @@ func TestExportRechecksPublishedAccess(t *testing.T) {
 	h.client.Post(exportPath, input).AssertOK()
 	revoked := *source.current.Load()
 	revoked.Generation++
-	revoked.Assignments = []flint.AccessAssignment{{
-		Principal: revoked.Members[0], RoleID: "viewer", Scope: flint.ScopeRef{Kind: "team", ID: "north"},
+	revoked.Assignments = []access.Assignment{{
+		Principal: revoked.Members[0], RoleID: "viewer", Scope: access.ScopeRef{Kind: "team", ID: "north"},
 	}}
 	source.current.Store(&revoked)
 	if err := h.panel.Access().NotifyChange(h.actor(), revoked.Generation); err != nil {
@@ -273,7 +276,7 @@ func TestExportRechecksPublishedAccess(t *testing.T) {
 	h.client.Get("/manage/reports").AssertOK().AssertPropMissing("exportUrl").AssertPropMissing("exportFields").
 		AssertPropMissing("exportMaxSelected").AssertPropMissing("exportContext")
 	h.client.Post(exportPath, input).AssertStatus(http.StatusForbidden)
-	req := flint.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}}
+	req := operations.ExportRequest{Format: excel.CSV, RecordIDs: []string{"1"}}
 	if file, err := h.panel.Records().Export(h.actor(), exportKey, req); file != nil || !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("selected file after export permission revoked: %v, %v", file, err)
 	}
@@ -282,7 +285,7 @@ func TestExportRechecksPublishedAccess(t *testing.T) {
 func TestExportSelectedRecords(t *testing.T) {
 	h := exportFixture(t, true, 10000)
 	ctx := h.actor()
-	req := flint.ExportRequest{
+	req := operations.ExportRequest{
 		Format: excel.CSV, RecordIDs: []string{"2", "3"}, Fields: []string{"price", "name"},
 	}
 	file, err := h.panel.Records().Export(ctx, exportKey, req)
@@ -294,7 +297,7 @@ func TestExportSelectedRecords(t *testing.T) {
 		file.Rows != 1 || file.Skipped != 1 {
 		t.Fatalf("selected file %q, %+v, %v %v", body, file, err, closeErr)
 	}
-	page, err := h.panel.History().AuditEvents(ctx, flint.AuditFilter{Resource: exportKey})
+	page, err := h.panel.History().AuditEvents(ctx, history.AuditFilter{Resource: exportKey})
 	if err != nil || len(page.Entries) != 1 {
 		t.Fatalf("selection audit: %+v %v", page, err)
 	}
@@ -309,10 +312,10 @@ func TestExportSelectedRecords(t *testing.T) {
 	}{
 		{[]string{}, nil, resource.ErrInvalidQuery},
 		{nil, []string{}, resource.ErrInvalidQuery},
-		{[]string{"2"}, nil, flint.ErrExportSelectionEmpty},
-		{[]string{"99"}, nil, flint.ErrExportSelectionEmpty},
+		{[]string{"2"}, nil, operations.ErrExportSelectionEmpty},
+		{[]string{"99"}, nil, operations.ErrExportSelectionEmpty},
 		{[]string{"1", "1"}, nil, resource.ErrInvalidQuery},
-		{[]string{"1", "2", "3"}, nil, flint.ErrExportLimit},
+		{[]string{"1", "2", "3"}, nil, operations.ErrExportLimit},
 		{nil, []string{"secret"}, resource.ErrInvalidQuery},
 		{nil, []string{"name", "name"}, resource.ErrInvalidQuery},
 	} {
@@ -326,7 +329,7 @@ func TestExportSelectedRecords(t *testing.T) {
 func TestExportSelectionAuditMetadata(t *testing.T) {
 	h := exportFixture(t, true, 10000)
 	ctx := h.actor()
-	req := flint.ExportRequest{
+	req := operations.ExportRequest{
 		Format: excel.CSV, Filters: map[string]string{"name": "Three"},
 		RecordIDs: []string{"1", "3"}, Fields: []string{"price", "name"},
 	}
@@ -339,7 +342,7 @@ func TestExportSelectionAuditMetadata(t *testing.T) {
 		t.Fatalf("filtered export %q: %v, %v", body, err, closeErr)
 	}
 	req.RecordIDs = []string{"1", "2"}
-	if f, e := h.panel.Records().Export(ctx, exportKey, req); f != nil || !errors.Is(e, flint.ErrExportSelectionEmpty) {
+	if f, e := h.panel.Records().Export(ctx, exportKey, req); f != nil || !errors.Is(e, operations.ErrExportSelectionEmpty) {
 		t.Fatalf("filtered selection without matches: %v, %v", f, e)
 	}
 
@@ -374,7 +377,7 @@ func TestExportContextForLoadedRows(t *testing.T) {
 	opts.Export.Scope(func(context.Context) (string, error) { return scope, nil })
 	cfg := panelConfig()
 	cfg.BasePath, cfg.ClientFS = "/manage", nil
-	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(def.WithOptions(opts))))
+	p := flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, opts))))
 	client := laraveltest.New(t, appearanceAppOptions(t, p, "fixture_"))
 	seedReports(t, client.Context())
 	list := client.Get("/manage/reports").AssertOK()
@@ -493,7 +496,7 @@ func TestExportStateless(t *testing.T) {
 				c.WithoutRedirects().Get("/manage/reports").AssertRedirect("/login")
 				c.WithHeader("Accept", "application/json").Post(exportPath, url.Values{"format": {"csv"}}).
 					AssertStatus(http.StatusUnauthorized)
-				_, err := p.Records().Export(c.Context(), exportKey, flint.ExportRequest{Format: excel.CSV})
+				_, err := p.Records().Export(c.Context(), exportKey, operations.ExportRequest{Format: excel.CSV})
 				if !errors.Is(err, flint.ErrUnauthenticated) {
 					t.Fatalf("export without principal: %v", err)
 				}
@@ -512,7 +515,7 @@ func TestExportCleanupAndAuditFailure(t *testing.T) {
 	ctx := h.actor()
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
-	req := flint.ExportRequest{Format: excel.CSV, Filters: map[string]string{"name": "Absent"}}
+	req := operations.ExportRequest{Format: excel.CSV, Filters: map[string]string{"name": "Absent"}}
 	file, err := h.panel.Records().Export(ctx, exportKey, req)
 	if err != nil {
 		t.Fatal(err)
@@ -536,12 +539,12 @@ func TestExportCleanupAndAuditFailure(t *testing.T) {
 func TestExportByteBudget(t *testing.T) {
 	h := exportFixture(t, true, 5)
 	for _, format := range []excel.Format{excel.CSV, excel.XLSX} {
-		result, err := h.panel.Records().Export(h.actor(), exportKey, flint.ExportRequest{Format: format})
-		if result != nil || !errors.Is(err, flint.ErrExportLimit) {
+		result, err := h.panel.Records().Export(h.actor(), exportKey, operations.ExportRequest{Format: format})
+		if result != nil || !errors.Is(err, operations.ErrExportLimit) {
 			t.Fatalf("oversized %s export: %v", format, err)
 		}
 	}
-	page, err := h.panel.History().AuditEvents(h.actor(), flint.AuditFilter{Outcome: audit.Failure})
+	page, err := h.panel.History().AuditEvents(h.actor(), history.AuditFilter{Outcome: audit.Failure})
 	if err != nil || len(page.Entries) != 2 {
 		t.Fatalf("failure audit: %+v %v", page, err)
 	}
@@ -552,9 +555,9 @@ func TestExportEmptySelectionBeforeByteBudget(t *testing.T) {
 		t.Run(string(format), func(t *testing.T) {
 			h := exportFixture(t, false, 5)
 			key := h.client.Get("/manage/reports").AssertOK().Prop[string]("exportContext")
-			req := flint.ExportRequest{Format: format, RecordIDs: []string{"2"}}
+			req := operations.ExportRequest{Format: format, RecordIDs: []string{"2"}}
 			file, err := h.panel.Records().Export(h.actor(), exportKey, req)
-			if file != nil || !errors.Is(err, flint.ErrExportSelectionEmpty) {
+			if file != nil || !errors.Is(err, operations.ErrExportSelectionEmpty) {
 				t.Fatalf("inaccessible selection: %v, %v", file, err)
 			}
 			input := url.Values{"format": {string(format)}, "mode": {"selected"}, "ids": {`["2"]`}, "exportContext": {key}}
@@ -567,14 +570,14 @@ func TestExportEmptySelectionBeforeByteBudget(t *testing.T) {
 func TestExportCannotRollBackAudit(t *testing.T) {
 	h := exportFixture(t, true, 10000)
 	err := db.Transaction(h.actor(), func(tx context.Context) error {
-		file, err := h.panel.Records().Export(tx, exportKey, flint.ExportRequest{Format: excel.CSV})
+		file, err := h.panel.Records().Export(tx, exportKey, operations.ExportRequest{Format: excel.CSV})
 		if file != nil {
 			_ = file.Close()
 			t.Fatal("file released before commit")
 		}
 		return err
 	})
-	if !errors.Is(err, flint.ErrExportTransaction) {
+	if !errors.Is(err, operations.ErrExportTransaction) {
 		t.Fatalf("audited export in transaction: %v", err)
 	}
 }
@@ -589,7 +592,7 @@ func TestExportCleansUpOnHostPanic(t *testing.T) {
 				t.Fatalf("unexpected panic: %v", recovered)
 			}
 		}()
-		_, _ = h.panel.Records().Export(h.actor(), exportKey, flint.ExportRequest{Format: excel.CSV})
+		_, _ = h.panel.Records().Export(h.actor(), exportKey, operations.ExportRequest{Format: excel.CSV})
 	}()
 	if files, err := os.ReadDir(tmp); err != nil || len(files) != 0 {
 		t.Fatalf("files left %v %v", files, err)
@@ -613,7 +616,7 @@ func TestExportLimitFeedback(t *testing.T) {
 
 func TestExportNotRegistered(t *testing.T) {
 	h := newHistoryFixture(t, true)
-	if file, err := h.panel.Records().Export(h.actor(), "products", flint.ExportRequest{Format: excel.CSV}); file != nil ||
+	if file, err := h.panel.Records().Export(h.actor(), "products", operations.ExportRequest{Format: excel.CSV}); file != nil ||
 		!errors.Is(err, flint.ErrOperationUnavailable) {
 		t.Fatalf("download without declaration: %v", err)
 	}
@@ -629,11 +632,11 @@ func TestExportCancellation(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	actor, cancel := context.WithCancel(h.actor())
 	defer cancel()
-	file, err := h.panel.Records().Export(actor, exportKey, flint.ExportRequest{Format: excel.XLSX})
+	file, err := h.panel.Records().Export(actor, exportKey, operations.ExportRequest{Format: excel.XLSX})
 	if file != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled operation: %v", err)
 	}
-	page, err := h.panel.History().AuditEvents(h.actor(), flint.AuditFilter{Outcome: audit.Failure})
+	page, err := h.panel.History().AuditEvents(h.actor(), history.AuditFilter{Outcome: audit.Failure})
 	if err != nil || len(page.Entries) != 1 || page.Entries[0].ExportRows != nil {
 		t.Fatalf("cancelled audit: %+v %v", page, err)
 	}

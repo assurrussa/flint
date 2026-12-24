@@ -130,8 +130,8 @@ disable each feature separately.
 
 Telemetry tracks HTTP requests, database pool use, jobs and imports across
 a process. To read the counters, configure a private directory for
-[Prometheus export](../../docs/observability.md#application-telemetry).
-The [SQL Inspector](../../docs/observability.md#sql-inspector) works with
+[Prometheus export](../../docs/monitoring-and-observability.md#application-telemetry).
+The [SQL Inspector](../../docs/monitoring-and-observability.md#sql-inspector) works with
 telemetry off too.
 
 ## Edit your own posts
@@ -147,7 +147,7 @@ omit the summary keep its saved value. To try [local drafts](../../docs/ai.md#dr
 set `APP_ENV=local` and `FLINT_DEMO_AI=true` and grant `ai.use` to an
 author with view and update access. The sample provider runs offline.
 
-[The walkthrough](../../docs/standalone-forms.md) follows the routes, menu,
+[The walkthrough](../../docs/forms.md) follows the routes, menu,
 DataGrid, forms and Laravel handlers. Set `FLINT_DEMO_POSTS=false` to remove
 the module and keep the `personal_posts` data. The [formatted messages
 example](#edit-a-formatted-message) uses a separate Resource with attachments.
@@ -156,8 +156,8 @@ example](#edit-a-formatted-message) uses a separate Resource with attachments.
 
 Run `go run . migrate` when updating an existing installation. Try **Customize
 view** on Demo products, search for a product with Ctrl/⌘ K, or open **Component
-gallery**. [Workspace](../../docs/workspace.md) describes personal and project
-settings. On the dashboard, open **Arrange widgets** to [change card widths](../../docs/navigation-dashboard.md#personal-widget-widths).
+gallery**. [Workspace](../../docs/datagrid-advanced.md) describes personal and project
+settings. On the dashboard, open **Arrange widgets** to [change card widths](../../docs/navigation.md#personal-widget-widths).
 Both the starter and the Dokploy example enable this by default. Set
 `FLINT_DASHBOARD_WIDTHS=false` to keep order and visibility controls while
 using the widths from Go. Set `FLINT_WORKSPACE=false` to disable all these
@@ -165,7 +165,7 @@ extensions. Both switches preserve saved preferences. Set
 `FLINT_BADGE_INTERVAL` to 5–86400 seconds for periodic sidebar updates. The
 default of zero leaves automatic polling off.
 
-The starter also enables the [notification center](../../docs/notification-center.md)
+The starter also enables the [notification center](../../docs/background-operations.md)
 by default. Run `go run . migrate` after upgrading, then open the header bell
 or visit `/admin/notifications` under the default prefix. Only messages sent
 explicitly by the application appear here. Set `FLINT_NOTIFICATION_CENTER=false`
@@ -191,7 +191,7 @@ keeps the demo catalogue read-only.
    its links. Restore it through **Filters → Deleted only**. Reassign any
    administrator profiles before moving their store to the trash.
 
-The [relation manager guide](../../docs/relation-manager.md) explains the Go
+The [relation manager guide](../../docs/relations.md) explains the Go
 declarations. Products and stores use revisions and reversible deletion.
 Store names remain reserved while in the trash. Sellers support creation and
 editing only, so products always keep their required seller.
@@ -245,12 +245,12 @@ same edit. This keeps each collection editable under its seller's catalog.
 
 ### Review product and order changes
 
-The independent catalogue with Access enables [history and audit](../../docs/resource-history.md)
+The independent catalogue with Access enables [history and audit](../../docs/actions-and-data.md)
 by default. Run the migrations, then open a product and choose **History**.
-[Product imports](../../docs/resource-import.md) use the same journal.
+[Product imports](../../docs/actions-and-data.md) use the same journal.
 Setting `FLINT_DEMO_AUDIT=false` hides both screens and keeps imports in preview mode.
 Before upgrading an existing catalogue, pause writes and follow the
-[SKU migration steps](../../docs/resource-import.md#upgrade-the-starter-catalogue).
+[SKU migration steps](../../docs/actions-and-data.md#upgrade-the-starter-catalogue).
 
 ### Build an order
 
@@ -269,7 +269,7 @@ Before upgrading an existing catalogue, pause writes and follow the
    seller already selected. Saving the order leaves pending seller edits intact.
 
 The [Go resource](bootstrap/orders.go) configures both clients. The
-[reactive forms guide](../../docs/reactive-forms.md) explains the dependencies,
+[reactive forms guide](../../docs/reactive-and-precognition.md) explains the dependencies,
 price checks and row policy. The starter
 stores money as integer kopecks. The migration gives existing products a
 price of zero. Seeding leaves existing prices and orders unchanged. An order
@@ -362,7 +362,7 @@ go run . serve
 
 Open `/admin/login` and use the account you just created. Flint stores it in its own account catalog. The host still signs its seeded users in at `/login`, and each login has its own session and logout. The independent starter enables the dashboard, profile, personal settings, and project appearance governed by Flint Access. The starter enables **Access** at `/admin/access` by default in independent mode for owners and global access managers. Set `FLINT_ACCESS=false` to disable it. The starter enables `FLINT_ACCESS_DIRECTORY` by default in this mode to group **Administrators** and **Roles** under **Access** in the sidebar. The administrators page lists live independent Flint accounts, including those without panel access, plus their assigned roles and areas. Owners can move ordinary accounts to trash and restore them from the **Deleted** filter. Other global access managers can view the live list but cannot change account lifecycle. It does not list host Laravel users or enumerate AuthHub; linked local accounts appear as normal.
 
-Optional: [issue one-time administrator invitations](../../docs/admin-invitations.md#independent-flint-panel) with the native Laravel workflow worker and a configured auth mail sender. This is off by default.
+Optional: [issue one-time administrator invitations](../../docs/admin-invitations-and-profiles.md#independent-flint-panel) with the native Laravel workflow worker and a configured auth mail sender. This is off by default.
 With `FLINT_ACCESS=false`, the independent starter displays project appearance
 in read-only mode. With Access enabled, read-only role preview is enabled by
 default. Use `FLINT_ACCESS_DIRECTORY=false` or
@@ -402,8 +402,8 @@ hiding Workflows with mail configured. Set `WORKFLOW_STORE` explicitly if you
 already use a custom store. The database migrations follow the selected
 drivers and invitation requirements. Apply them even with both screens hidden.
 
-See the [queue monitor](../../docs/queue-monitor.md) and
-[workflow monitor](../../docs/workflow-monitor.md) guides.
+See the [queue monitor](../../docs/monitoring-and-observability.md) and
+[workflow monitor](../../docs/monitoring-and-observability.md) guides.
 
 ### Run exports and imports in the background
 
@@ -640,7 +640,7 @@ disk. Use **Insert image** to place both samples in the body, use the arrows
 to move an image, then save and reopen the same record. **Remove image from text**
 removes the placement without deleting the disk object. Running the seeder again
 leaves edits and existing files intact. Nothing is sent.
-See [Formatted text](../../docs/rich-text.md#formatted-text).
+See [Formatted text](../../docs/files-and-richtext.md#formatted-text).
 
 On the Dokploy starter, leave `FLINT_DEMO_MESSAGES` enabled and let the normal
 migration step run. In the **admin** container console run
@@ -676,7 +676,7 @@ The host owns the disk, retention and cleanup.
 
 ## Remote MCP client
 
-Follow [Remote MCP with OAuth](../../docs/remote-mcp.md#try-the-starter) to
+Follow [Remote MCP with OAuth](../../docs/mcp.md#try-the-starter) to
 connect a registered client over HTTPS. The starter can expose demo product
 reads with `FLINT_MCP_REMOTE=true`, an external introspection endpoint and
 a trusted mapping from Flint account IDs to subjects. It defaults to off.
@@ -700,7 +700,7 @@ alone keeps seller reads and proposals unavailable to personal keys.
 
 ## Developer MCP
 
-Follow [Connect an IDE to the starter](../../docs/developer-mcp.md#connect-an-ide-to-the-starter)
+Follow [Connect an IDE to the starter](../../docs/mcp.md#connect-an-ide-to-the-starter)
 to inspect the local product and seller forms or the selected React or Vue
 build. The command is `go run . flint:mcp-dev`. It requires an explicit
 `APP_ENV=local`, `FLINT_MCP_DEV=true`, a developer key fingerprint and
@@ -767,7 +767,7 @@ same scenarios on PostgreSQL and MySQL with four empty databases:
 
 The [browser tests](web/tests/action-forms.spec.js) move tickets, cancel an
 order, revoke an operator's access and recover from a conflict. See
-[using an action on a custom page](../../docs/resource-actions.md#use-an-action-on-a-custom-page)
+[using an action on a custom page](../../docs/actions-and-data.md#use-an-action-on-a-custom-page)
 for the Go, React and Vue contracts.
 
 Run `make test-browser-operations` from the repository root to exercise

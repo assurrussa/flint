@@ -94,7 +94,7 @@ replace the single dashboard registration with the shell. Preserve your
 existing `Client` and `BasePath` settings.
 
 ```go
-modules := flint.Shell(flint.IndependentAuth(), support())
+modules := flint.Shell(adminauth.Module(), support())
 panel := flint.New(cfg, modules...)
 ```
 
@@ -111,7 +111,7 @@ laravel.Run(options)
 ```
 
 When you add workers or background services, review the [module
-lifecycle](modules.md) and [HTTP service setup](installation.md#running-http-services).
+lifecycle](modules-and-slots.md) and [HTTP service setup](installation.md#running-http-services).
 
 ## Open the page
 
@@ -129,4 +129,4 @@ To remove the page, remove `support()` from `Shell` and restart the
 application. The page, sidebar entry and search result disappear together.
 
 Next, [add a named route](routing.md), [group related pages](navigation.md)
-or [build a list and form with your own handlers](standalone-forms.md).
+or [build a list and form with your own handlers](forms.md).

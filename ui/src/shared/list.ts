@@ -385,6 +385,16 @@ function refreshList(router: ListRouter, props: ListProps, isActive: () => boole
           result = { status: 'cancelled' }
           return
         }
+        const record = fresh.record as ListRecord | undefined
+        if (record && typeof record === 'object' && typeof record.id === 'string' && typeof fresh.page !== 'number') {
+          const singlePage = { ...fresh, rows: [record], page: 1, pageSize: 1, total: 1 } as unknown as ListProps
+          result = {
+            status: 'loaded',
+            page: singlePage,
+            notification: readNotification(flash?.notification ?? fresh.refreshNotification),
+          }
+          return
+        }
         if (typeof fresh.page !== 'number' || typeof fresh.total !== 'number' ||
             typeof fresh.pageSize !== 'number' || fresh.pageSize <= 0) return
         const refresh = (fresh.gridPager as ListProps['gridPager'])?.refresh
@@ -465,7 +475,11 @@ function reviewListAction(draft: ActionDraft, page?: ListProps) {
   return reviewActionDraft(draft, control)
 }
 
-export function createListActions(router: ListRouter) {
+export interface ListActionsOptions {
+  onDeleted?: (location: string) => void
+}
+
+export function createListActions(router: ListRouter, options?: ListActionsOptions) {
   const listeners = new Set<() => void>()
   let state: ListState = { busy: false, error: false, message: '', needsRefresh: false }
   let confirming = false
@@ -681,6 +695,11 @@ export function createListActions(router: ListRouter) {
         const result = await refreshList(router, props, () => listeners.size > 0)
         if (!listeners.size || result.status === 'cancelled' && !ownsPage()) return
         update({ error: result.status === 'failed', message: result.status === 'failed' ? refreshError : '', needsRefresh: result.status !== 'loaded' })
+        return
+      }
+      if (response.ok && method === 'DELETE' && options?.onDeleted) {
+        notifyServer(readNotification(data.notification), details)
+        options.onDeleted(data.location === props.resource.url ? data.location : props.resource.url)
         return
       }
       if (response.ok && data.location !== props.resource.url || response.status >= 500) {

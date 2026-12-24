@@ -11,7 +11,7 @@ import (
 	"github.com/assurrussa/gonotify/transport"
 	gateway "github.com/assurrussa/gonotify/transport/notifyhub"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/authmail"
 )
 
 var (
@@ -21,7 +21,7 @@ var (
 
 // AuthMail hands rendered authentication email to NotifyHub's encrypted delivery queue.
 // Keep the configured site and sender stable while Flint has pending mail.
-func AuthMail(baseURL, projectKey, from string) (flint.AuthMailSender, error) {
+func AuthMail(baseURL, projectKey, from string) (authmail.Sender, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil || strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/v1/confidential-email") {
 		return nil, errors.New("NOTIFYHUB_URL must be the gateway origin or deployment prefix")
@@ -58,12 +58,12 @@ func (authMailSender) CanRetryUnknown() bool { return true }
 // HandsOffDelivery reports that success means the gateway owns the queued message.
 func (authMailSender) HandsOffDelivery() bool { return true }
 
-func (s authMailSender) Send(ctx context.Context, delivery flint.AuthMailDelivery) error {
+func (s authMailSender) Send(ctx context.Context, delivery authmail.Delivery) error {
 	_, err := s.SendWithReceipt(ctx, delivery)
 	return err
 }
 
-func (s authMailSender) SendWithReceipt(ctx context.Context, delivery flint.AuthMailDelivery) (string, error) {
+func (s authMailSender) SendWithReceipt(ctx context.Context, delivery authmail.Delivery) (string, error) {
 	if !usableDelivery(delivery) {
 		return "", errInvalidAuthMail
 	}
@@ -103,16 +103,16 @@ func authMailOutcome(err error) error {
 	}
 	// Failed I/O, a gateway 5xx or an invalid acknowledgment can occur after
 	// the handoff commits. Reconcile with the original key and avoid leaking responses.
-	return flint.ErrAuthMailUnknown
+	return authmail.ErrUnknown
 }
 
 type retryMailAfterError struct{ delay time.Duration }
 
-func (e retryMailAfterError) Error() string             { return flint.ErrAuthMailRetry.Error() }
-func (e retryMailAfterError) Unwrap() error             { return flint.ErrAuthMailRetry }
+func (e retryMailAfterError) Error() string             { return authmail.ErrRetry.Error() }
+func (e retryMailAfterError) Unwrap() error             { return authmail.ErrRetry }
 func (e retryMailAfterError) RetryAfter() time.Duration { return e.delay }
 
-func usableDelivery(delivery flint.AuthMailDelivery) bool {
+func usableDelivery(delivery authmail.Delivery) bool {
 	return delivery.ID != "" && delivery.Event != "" && bareEmail(delivery.To) &&
 		delivery.Subject != "" && !strings.ContainsAny(delivery.Subject, "\r\n") && delivery.Text != "" &&
 		time.Now().Before(delivery.ExpiresAt)

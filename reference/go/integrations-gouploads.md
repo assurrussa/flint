@@ -27,7 +27,7 @@ NewLaravelPersistence uses the same final prefix as cfg. Configure that prefix o
 
 ### NewModule
 
-`func NewModule(options Options) *Uploads` · [Source](../../integrations/gouploads/module.go#L92)
+`func NewModule(options Options) *Uploads` · [Source](../../integrations/gouploads/module.go#L93)
 
 NewModule constructs an optional integration without opening databases or files.
 
@@ -90,61 +90,61 @@ LaravelPersistence connects an existing Laravel writer and final disk to a local
 
 ### Options
 
-`type Options struct` · [Source](../../integrations/gouploads/module.go#L25)
+`type Options struct` · [Source](../../integrations/gouploads/module.go#L26)
 
 Options configures one upload installation. The zero value uses a private local spool and the Laravel disk selected by each registered file field.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`DrainTimeout`](../../integrations/gouploads/module.go#L27) | `time.Duration` DrainTimeout is the grace period for jobs already claimed when HTTP or the worker stops. |
-| [`CopyTimeout`](../../integrations/gouploads/module.go#L29) | `time.Duration` CopyTimeout bounds each copy of a staged original to its final disk. |
-| [`SpoolDirectory`](../../integrations/gouploads/module.go#L30) | `string` |
-| [`ChunkSize`](../../integrations/gouploads/module.go#L31) | `int64` |
-| [`SessionTTL`](../../integrations/gouploads/module.go#L32) | `time.Duration` |
-| [`PendingTTL`](../../integrations/gouploads/module.go#L33) | `time.Duration` |
-| [`OwnUnclaimedOriginals`](../../integrations/gouploads/module.go#L37) | `bool` OwnUnclaimedOriginals grants the integration exclusive ownership of new original-only uploads until the host claims a replacement or confirms an inline attachment. Every use of those keys must go through that claim. |
-| [`CleanupInterval`](../../integrations/gouploads/module.go#L38) | `time.Duration` |
-| [`ExternalWorker`](../../integrations/gouploads/module.go#L41) | `bool` ExternalWorker prepares the HTTP transport but leaves consumption and staging cleanup to a separately started RunWorker process. |
-| [`LegacyStarter`](../../integrations/gouploads/module.go#L44) | `bool` LegacyStarter retains the original starter's numeric flint-admin identities, numeric record IDs, spool, strategy and storage names. |
-| [`Events`](../../integrations/gouploads/module.go#L45) | `host.EventPublisher` |
-| [`Live`](../../integrations/gouploads/module.go#L46) | `func(context.Context, host.UserID) *resource.TusLive` |
-| [`Processing`](../../integrations/gouploads/module.go#L47) | `Processor` |
-| [`ProcessingOnly`](../../integrations/gouploads/module.go#L50) | `bool` ProcessingOnly runs a profile processor on the same outbox without installing TUS routes, staging files, or consuming finalization jobs. |
-| [`ProcessAllVideos`](../../integrations/gouploads/module.go#L53) | `bool` ProcessAllVideos selects the processor for every new video session. Previously admitted sessions keep their stored upload strategy. |
-| [`SavedProcessing`](../../integrations/gouploads/module.go#L56) | `func(host.File, string) resource.ProcessingResult` SavedProcessing reads a previously committed derivative even when a processor is disabled. The file and key have already been verified. |
+| [`DrainTimeout`](../../integrations/gouploads/module.go#L28) | `time.Duration` DrainTimeout is the grace period for jobs already claimed when HTTP or the worker stops. |
+| [`CopyTimeout`](../../integrations/gouploads/module.go#L30) | `time.Duration` CopyTimeout bounds each copy of a staged original to its final disk. |
+| [`SpoolDirectory`](../../integrations/gouploads/module.go#L31) | `string` |
+| [`ChunkSize`](../../integrations/gouploads/module.go#L32) | `int64` |
+| [`SessionTTL`](../../integrations/gouploads/module.go#L33) | `time.Duration` |
+| [`PendingTTL`](../../integrations/gouploads/module.go#L34) | `time.Duration` |
+| [`OwnUnclaimedOriginals`](../../integrations/gouploads/module.go#L38) | `bool` OwnUnclaimedOriginals grants the integration exclusive ownership of new original-only uploads until the host claims a replacement or confirms an inline attachment. Every use of those keys must go through that claim. |
+| [`CleanupInterval`](../../integrations/gouploads/module.go#L39) | `time.Duration` |
+| [`ExternalWorker`](../../integrations/gouploads/module.go#L42) | `bool` ExternalWorker prepares the HTTP transport but leaves consumption and staging cleanup to a separately started RunWorker process. |
+| [`LegacyStarter`](../../integrations/gouploads/module.go#L45) | `bool` LegacyStarter retains the original starter's numeric flint-admin identities, numeric record IDs, spool, strategy and storage names. |
+| [`Events`](../../integrations/gouploads/module.go#L46) | `host.EventPublisher` |
+| [`Live`](../../integrations/gouploads/module.go#L47) | `func(context.Context, host.UserID) *resource.TusLive` |
+| [`Processing`](../../integrations/gouploads/module.go#L48) | `Processor` |
+| [`ProcessingOnly`](../../integrations/gouploads/module.go#L51) | `bool` ProcessingOnly runs a profile processor on the same outbox without installing TUS routes, staging files, or consuming finalization jobs. |
+| [`ProcessAllVideos`](../../integrations/gouploads/module.go#L54) | `bool` ProcessAllVideos selects the processor for every new video session. Previously admitted sessions keep their stored upload strategy. |
+| [`SavedProcessing`](../../integrations/gouploads/module.go#L57) | `func(host.File, string) resource.ProcessingResult` SavedProcessing reads a previously committed derivative even when a processor is disabled. The file and key have already been verified. |
 
 ### ProcessingRuntime
 
-`type ProcessingRuntime struct` · [Source](../../integrations/gouploads/module.go#L68)
+`type ProcessingRuntime struct` · [Source](../../integrations/gouploads/module.go#L69)
 
 ProcessingRuntime exposes the services that belong to this upload installation.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Panel`](../../integrations/gouploads/module.go#L69) | `*flint.Panel` |
-| [`Files`](../../integrations/gouploads/module.go#L70) | `host.FileRepository` |
-| [`Worker`](../../integrations/gouploads/module.go#L71) | `*outbox.Service` |
-| [`Writer`](../../integrations/gouploads/module.go#L72) | `*db.DB` |
-| [`OriginalDisk`](../../integrations/gouploads/module.go#L73) | `func(host.File) (*storage.Disk, string, bool)` |
-| [`ActorUUID`](../../integrations/gouploads/module.go#L74) | `func(int64) host.UserID` |
-| [`Actor`](../../integrations/gouploads/module.go#L75) | `func(context.Context) (int64, error)` |
+| [`Panel`](../../integrations/gouploads/module.go#L70) | `*flint.Panel` |
+| [`Files`](../../integrations/gouploads/module.go#L71) | `host.FileRepository` |
+| [`Worker`](../../integrations/gouploads/module.go#L72) | `*outbox.Service` |
+| [`Writer`](../../integrations/gouploads/module.go#L73) | `*db.DB` |
+| [`OriginalDisk`](../../integrations/gouploads/module.go#L74) | `func(host.File) (*storage.Disk, string, bool)` |
+| [`ActorUUID`](../../integrations/gouploads/module.go#L75) | `func(int64) host.UserID` |
+| [`Actor`](../../integrations/gouploads/module.go#L76) | `func(context.Context) (int64, error)` |
 
 ### Processor
 
-`type Processor interface` · [Source](../../integrations/gouploads/module.go#L60)
+`type Processor interface` · [Source](../../integrations/gouploads/module.go#L61)
 
 Processor contributes an opt-in strategy and jobs to the existing worker.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AfterJob`](../../integrations/gouploads/module.go#L63) | `AfterJob(actor host.UserID) host.FileEventAfterJob` |
-| [`RegisterJobs`](../../integrations/gouploads/module.go#L62) | `RegisterJobs(ctx context.Context, runtime ProcessingRuntime) error` |
-| [`Status`](../../integrations/gouploads/module.go#L64) | `Status(ctx context.Context, file host.File, original string) (resource.ProcessingResult, error)` |
-| [`Strategy`](../../integrations/gouploads/module.go#L61) | `Strategy() string` |
+| [`AfterJob`](../../integrations/gouploads/module.go#L64) | `AfterJob(actor host.UserID) host.FileEventAfterJob` |
+| [`RegisterJobs`](../../integrations/gouploads/module.go#L63) | `RegisterJobs(ctx context.Context, runtime ProcessingRuntime) error` |
+| [`Status`](../../integrations/gouploads/module.go#L65) | `Status(ctx context.Context, file host.File, original string) (resource.ProcessingResult, error)` |
+| [`Strategy`](../../integrations/gouploads/module.go#L62) | `Strategy() string` |
 
 ### Uploads
 
-`type Uploads struct` · [Source](../../integrations/gouploads/module.go#L79)
+`type Uploads struct` · [Source](../../integrations/gouploads/module.go#L80)
 
 Uploads owns a local TUS transport and its finalization worker.
 
@@ -153,14 +153,14 @@ Uploads owns a local TUS transport and its finalization worker.
 | [`ClaimReplacement`](../../integrations/gouploads/module_pending.go#L141) | `ClaimReplacement(ctx context.Context, target resource.UploadTarget, receipt string, key string) error` ClaimReplacement participates in the model update's writer transaction. An older receipt can be claimed even if it predates the completion-job ledger. |
 | [`CommitAttachment`](../../integrations/gouploads/inline_attachments.go#L75) | `CommitAttachment(ctx context.Context, target resource.UploadTarget, receipt string, create func(context.Context, string) (string, error)) (string, error)` CommitAttachment serializes frontend and background confirmation on the same Laravel writer as the host model. |
 | [`CompleteRichTextOriginal`](../../integrations/gouploads/inline_attachments.go#L142) | `CompleteRichTextOriginal(ctx context.Context, file host.File) error` CompleteRichTextOriginal is the durable after-finalization handler. The original remains discoverable if the host requires a live request to confirm its link. |
-| [`Module`](../../integrations/gouploads/module.go#L180) | `Module() flint.Module` Module declares routes relative to the panel base and starts its runtime only in a serving process. File targets are discovered from installed resources. |
+| [`Module`](../../integrations/gouploads/module.go#L181) | `Module() flint.Module` Module declares routes relative to the panel base and starts its runtime only in a serving process. File targets are discovered from installed resources. |
 | [`PendingAttachments`](../../integrations/gouploads/inline_attachments.go#L48) | `PendingAttachments(ctx context.Context, target resource.UploadTarget) ([]resource.PendingAttachment, error)` |
 | [`PendingReplacement`](../../integrations/gouploads/module_pending.go#L96) | `PendingReplacement(ctx context.Context, target resource.UploadTarget) (resource.PendingReplacement, error)` PendingReplacement returns the newest unclaimed, unexpired ready file for the authenticated author of this edit. An empty result is normal for a fresh field. |
-| [`Prepare`](../../integrations/gouploads/module.go#L226) | `Prepare(ctx context.Context, target resource.UploadTarget) (resource.TusClient, error)` Prepare resolves a server-authorized resource field to a TUS session description. |
+| [`Prepare`](../../integrations/gouploads/module.go#L227) | `Prepare(ctx context.Context, target resource.UploadTarget) (resource.TusClient, error)` Prepare resolves a server-authorized resource field to a TUS session description. |
 | [`Processing`](../../integrations/gouploads/module_strategy.go#L151) | `Processing(ctx context.Context, target resource.UploadTarget, original string) (resource.ProcessingResult, error)` Processing reports a derivative only for the server-resolved original of the requested record and field. The caller owns read authorization for that row. |
-| [`QueueSnapshot`](../../integrations/gouploads/module.go#L217) | `QueueSnapshot(ctx context.Context) (flint.QueueSnapshot, error)` QueueSnapshot reads durable finalization and processing job counts. |
-| [`RequiresVideoProcessing`](../../integrations/gouploads/module.go#L173) | `RequiresVideoProcessing() bool` RequiresVideoProcessing routes new attachment videos through the processor. |
-| [`Resolve`](../../integrations/gouploads/module.go#L257) | `Resolve(ctx context.Context, target resource.UploadTarget, receipt string) (resource.CompletedUpload, error)` Resolve reauthorizes the actor, target, and committed file before taking a receipt. |
+| [`QueueSnapshot`](../../integrations/gouploads/module.go#L218) | `QueueSnapshot(ctx context.Context) (monitor.QueueSnapshot, error)` QueueSnapshot reads durable finalization and processing job counts. |
+| [`RequiresVideoProcessing`](../../integrations/gouploads/module.go#L174) | `RequiresVideoProcessing() bool` RequiresVideoProcessing routes new attachment videos through the processor. |
+| [`Resolve`](../../integrations/gouploads/module.go#L258) | `Resolve(ctx context.Context, target resource.UploadTarget, receipt string) (resource.CompletedUpload, error)` Resolve reauthorizes the actor, target, and committed file before taking a receipt. |
 | [`RetryProcessing`](../../integrations/gouploads/module_strategy.go#L185) | `RetryProcessing(ctx context.Context, target resource.UploadTarget, original string) error` RetryProcessing submits another compression attempt for a saved, authorized original on a processor that supports retries. The caller resolves original on the server from the current record or an authorized inline attachment. |
 | [`RunWorker`](../../integrations/gouploads/module_runtime.go#L51) | `RunWorker(ctx context.Context, panel *flint.Panel) error` RunWorker runs only the upload jobs and TUS cleanup in an application-scoped context. Use it in a worker process with the same database and spool as HTTP. |
-| [`Video`](../../integrations/gouploads/module.go#L165) | `Video() resource.Upload` Video returns an MP4 field profile. A resource can override disk, directory and limit using its usual server-owned file settings. |
+| [`Video`](../../integrations/gouploads/module.go#L166) | `Video() resource.Upload` Video returns an MP4 field profile. A resource can override disk, directory and limit using its usual server-owned file settings. |

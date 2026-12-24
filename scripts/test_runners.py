@@ -1,16 +1,20 @@
 """Prevent false positives when sharing builds or batching package tests."""
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import runpy
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import check_all
 import go_modules
+import install_golangci_lint
 import parallel_browser
 from release_modules import CORE
 
@@ -89,7 +93,8 @@ class RunnerTest(unittest.TestCase):
                    FLINT_TEST_SKIP_APPEARANCE='1', FLINT_TEST_WIZARD='draft', FLINT_TEST_STOCK_DIST='other',
                    FLINT_TEST_STARTER_BIN='old', MAKEFLAGS=' -- FLINT_TEST_CLIENTS=vue',
                    MAKEOVERRIDES='FLINT_TEST_CLIENTS=vue', FLINT_TEST_REDIS_SOCKET='socket',
-                   FLINT_TEST_SECTIONS_REACT_MYSQL_URL='fixture')
+                   FLINT_TEST_SECTIONS_REACT_MYSQL_URL='fixture',
+                   FLINT_MODULES='examples/health', FLINT_UI_INCREMENTAL_TS='1')
         for sql in (False, True):
             with patch.dict(os.environ, env), patch('check_all.run_batch', return_value=True) as run:
                 check_all.main(sql)
@@ -274,6 +279,94 @@ test "$2" != "$FAIL_TARGET"
         self.assertEqual(len(shared_cmds), 2)
         for cmd in shared_cmds:
             self.assertIn('-p=1', cmd)
+
+    def test_selected_modules_preserves_canonical_order_and_rejects_invalid(self):
+        self.assertEqual(go_modules.selected_modules({}), go_modules.CHECK_MODULES)
+        self.assertEqual(
+            go_modules.selected_modules({'FLINT_MODULES': 'examples/health, integrations/oidc, examples/health'}),
+            ('integrations/oidc', 'examples/health'),
+        )
+        for bad in ('unknown/module', ' , '):
+            with self.subTest(bad=bad), self.assertRaisesRegex(SystemExit, 'Invalid FLINT_MODULES'):
+                go_modules.selected_modules({'FLINT_MODULES': bad})
+
+    def test_install_golangci_lint_verifies_checksum_caches_and_falls_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'go.mod').write_text('module example.com/test\n\ngo 1.27.5\n', encoding='utf-8')
+            target = root / 'bin'
+            bare = install_golangci_lint.PINNED_VERSION.lstrip('v')
+            archive_name = f'golangci-lint-{bare}-linux-amd64'
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode='w:gz') as tf:
+                payload = b'#!/bin/sh\necho "golangci-lint has version 2.15.0"\n'
+                info = tarfile.TarInfo(f'{archive_name}/golangci-lint')
+                info.size = len(payload)
+                info.mode = 0o755
+                tf.addfile(info, io.BytesIO(payload))
+            data = buf.getvalue()
+            good_sha = hashlib.sha256(data).hexdigest()
+
+            class FakeResponse:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_args):
+                    return False
+
+                def read(self):
+                    return data
+
+            with self.assertRaisesRegex(SystemExit, 'checksum mismatch'):
+                install_golangci_lint.download_prebuilt(
+                    install_golangci_lint.PINNED_VERSION, target, 'linux', 'amd64', '0' * 64,
+                    urlopen=lambda *_args, **_kwargs: FakeResponse(),
+                )
+            self.assertFalse((target / 'golangci-lint').exists())
+
+            install_golangci_lint.download_prebuilt(
+                install_golangci_lint.PINNED_VERSION, target, 'linux', 'amd64', good_sha,
+                urlopen=lambda *_args, **_kwargs: FakeResponse(),
+            )
+            binary = target / 'golangci-lint'
+            self.assertTrue(binary.is_file())
+            self.assertTrue(os.access(binary, os.X_OK))
+
+            with patch('install_golangci_lint.has_matching_binary', return_value=True), \
+                    patch('install_golangci_lint.download_prebuilt') as download, \
+                    patch('install_golangci_lint.install_from_source') as source:
+                mode = install_golangci_lint.install(
+                    {'GOLANGCI_LINT_DIR': str(target), 'GOLANGCI_LINT_VERSION': install_golangci_lint.PINNED_VERSION},
+                    root=root,
+                )
+            self.assertEqual(mode, 'cached')
+            download.assert_not_called()
+            source.assert_not_called()
+
+            with patch('install_golangci_lint.has_matching_binary', return_value=False), \
+                    patch('install_golangci_lint.detect_platform', return_value=('linux', 'amd64')), \
+                    patch('install_golangci_lint.download_prebuilt') as download, \
+                    patch('install_golangci_lint.install_from_source') as source:
+                mode = install_golangci_lint.install(
+                    {'GOLANGCI_LINT_DIR': str(target), 'GOLANGCI_LINT_VERSION': 'v2.99.0'},
+                    root=root,
+                )
+                self.assertEqual(mode, 'source')
+                source.assert_called_once()
+                download.assert_not_called()
+
+            (root / 'go.mod').write_text('module example.com/test\n\ngo 1.28.0\n', encoding='utf-8')
+            with patch('install_golangci_lint.has_matching_binary', return_value=False), \
+                    patch('install_golangci_lint.detect_platform', return_value=('linux', 'amd64')), \
+                    patch('install_golangci_lint.download_prebuilt') as download, \
+                    patch('install_golangci_lint.install_from_source') as source:
+                mode = install_golangci_lint.install(
+                    {'GOLANGCI_LINT_DIR': str(target), 'GOLANGCI_LINT_VERSION': install_golangci_lint.PINNED_VERSION},
+                    root=root,
+                )
+                self.assertEqual(mode, 'source')
+                source.assert_called_once()
+                download.assert_not_called()
 
 
 if __name__ == '__main__':

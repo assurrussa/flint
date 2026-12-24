@@ -21,7 +21,7 @@ models and writing custom Go handlers:
 | Register the Laravel package | [New](../reference/go/flint.md#new), [Panel](../reference/go/flint.md#panel) | [Host application](host-application.md) |
 | Choose mount, identity, storage and client | [Config](../reference/go/flint.md#config) | [Configuration](configuration.md) |
 | Add dashboard, sidebar, breadcrumbs and search | [Shell](../reference/go/flint.md#shell) | [Your first panel](first-panel.md) |
-| Group related functionality | [Module](../reference/go/flint.md#module) | [Modules](modules.md) |
+| Group related functionality | [Module](../reference/go/flint.md#module) | [Modules](modules-and-slots.md) |
 | Bind a typed CRUD model | [Model](../reference/go/flint.md#model), [Resource](../reference/go/flint.md#resource), [CRUD](../reference/go/flint.md#crud) | [Resources](resources.md) |
 | Read or update records from Go | `panel.Records()` (`List`, `Read`, `ReadForUpdate`, `Update`) | [Read](#read-a-registered-resource) / [Update](#update-a-registered-resource) |
 
@@ -42,18 +42,29 @@ staff policy receives the context and a verified principal.
 ### Bind a model
 
 [Model](../reference/go/flint.md#model) binds a unified
-[Resource](../reference/go/flint.md#resource) (optionally paired with a separate
-[ModelOptions](../reference/go/flint.md#modeloptions) when building reusable modules).
-Pass the registration to [CRUD](../reference/go/flint.md#crud) once. See [the product tutorial](resources.md).
+[Resource](../reference/go/flint.md#resource). Pass the registration to
+[CRUD](../reference/go/flint.md#crud) once. See [the product tutorial](resources.md).
 
 Most resources need only `github.com/assurrussa/flint` and
-`github.com/assurrussa/flint/resource/fields`: the root `flint` package re-exports
-common resource types (`flint.ResourceOperation`, `flint.FieldPolicy`, `flint.Presentation`,
-`flint.FormLayout`, `flint.FormTab`, `flint.FormSection`, `flint.GridView`,
-`flint.Choice`, `flint.Badge`, `flint.SummaryKind`, `flint.TrashedMode`),
-operation constants (`flint.OpList` through `flint.OpForceDelete`), sentinel
-errors (`flint.ErrForbidden`, `flint.ErrNotFound`, `flint.ErrInvalidQuery`),
-`flint.AllRows[T]`, and `flint.ProfileFieldsFromForm` / `flint.ProfileSectionFromForm`.
+`github.com/assurrussa/flint/resource/fields`: the root `flint` package focuses
+on panel composition (`New`, `Panel`, `Shell`, `CRUD`, `Model`, `Resource`),
+routing, standalone `Grid` / `Form`, Eloquent lifecycle helpers
+(`ModelPolicy`, `AuthorizeModel`, `AuthorizeOperations`, `AuthorizeRBAC`,
+`ValidateForm`, `ValidateRules`, `ValidatePatchForm`, `ValidatePatchRules`,
+`DeleteDenied`), and core aliases (`AllRows`, `ModeFullPage`, `ErrForbidden`,
+`ErrNotFound`). Domain modules live in dedicated subpackages:
+
+| Subpackage | Entry points |
+| --- | --- |
+| `github.com/assurrussa/flint/access` | `access.Module`, `access.Config`, `access.Preview`, `access.Policies`, `access.ScopeRef` |
+| `github.com/assurrussa/flint/adminauth` | `adminauth.Module`, `adminauth.Config`, `adminauth.SecurityConfig`, `adminauth.SSO`, `adminauth.MFARequired` |
+| `github.com/assurrussa/flint/profile` | `profile.Module`, `profile.StaffModule`, `profile.FieldsFromForm`, `profile.SectionFromForm` |
+| `github.com/assurrussa/flint/operations` | `operations.Module`, `operations.Config`, `operations.Export`, `operations.Import`, `operations.ExportFile` |
+| `github.com/assurrussa/flint/history` | `history.AuditModule`, `history.For`, `history.AuditSource` |
+| `github.com/assurrussa/flint/inbox` | `inbox.Module`, `inbox.Preferences`, `inbox.Message`, `inbox.Kind` |
+| `github.com/assurrussa/flint/monitor` | `monitor.Queues`, `monitor.Workflows`, `monitor.ModelFields` |
+| `github.com/assurrussa/flint/dashboard` | `dashboard.Metric`, `dashboard.Chart`, `dashboard.CountModel`, `dashboard.SumModel`, `dashboard.AvgModel`, `dashboard.TrendCount`, `dashboard.TrendSum` |
+| `github.com/assurrussa/flint/authmail` | `authmail.FromConfig`, `authmail.Laravel`, `authmail.NewOTP` |
 In `resource/fields`, `fields.EditableFields(...)` and `fields.Merge(...)` group
 writable form fields without repeating `fields.Editable()`, `fields.ColSpan(n)` /
 `fields.ColSpanFull()` control desktop form grid widths, and `fields.Summarize(...)`
@@ -77,7 +88,7 @@ adds server-computed table footer totals.
 | Return projected rows | [RenderGrid](../reference/go/flint.md#rendergrid), [Grid](../reference/go/flint.md#grid) | Authorized values and actions |
 | Display a command | [RenderForm](../reference/go/flint.md#renderform), [form](../reference/go/form.md) | A controlled form that submits to a Laravel handler |
 
-The host performs [validation and writes](requests.md). Use `panel.URL`
+The host performs [validation and writes](authorization.md). Use `panel.URL`
 from a site route and `flint.PanelMutationURL` for an authorized action
 in a custom panel handler. Check for an empty action URL before rendering it.
 
@@ -89,9 +100,9 @@ distributed locks or external integrations:
 
 | Task | API | Guide |
 | --- | --- | --- |
-| Add separate accounts | [IndependentAuth](../reference/go/flint.md#independentauth) | [Authentication](admin-auth.md) |
-| Manage roles | [Access](../reference/go/flint.md#access) | [Grants and scopes](access.md) |
-| Inspect a narrower role | [RolePreview](../reference/go/flint.md#rolepreview) | [Read-only conditions](access.md#optional-role-preview) |
+| Add separate accounts | [IndependentAuth](../reference/go/adminauth.md#module) | [Authentication](admin-auth.md) |
+| Manage roles | [Access](../reference/go/access.md#module) | [Grants and scopes](access.md) |
+| Inspect a narrower role | [RolePreview](../reference/go/access.md#preview) | [Read-only conditions](access.md#optional-role-preview) |
 | Coordinate leases across replicas | `locks.Package` (`integrations/locks`) | [Coordinate work across replicas](#coordinate-work-across-replicas) |
 | Connect analytics, uploads, MCP or OIDC | Optional `integrations/*` modules | [Integrations](integrations.md) |
 
@@ -116,7 +127,7 @@ specialized service facades):
 Within the registered Laravel app, `flint.From(ctx)` returns the panel.
 Use an application context carrying the verified principal for a direct
 operation. See [reading a record](#read-a-registered-resource)
-and [delivering an inbox event](notification-center.md#deliver-an-event).
+and [delivering an inbox event](background-operations.md#deliver-an-event).
 Bind the actor from a trusted server source. Constructing a principal does
 not verify the identity or grant access.
 
@@ -125,7 +136,7 @@ module or worker is needed. For the browser APIs see [the SDK](sdk.md).
 
 ## Call panel operations from Go
 
-Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.Authorize` to check admission for both the browser and Go callers. Opt-in RBAC (`flint.Access(...)`) can also supply admission. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
+Keep the `*flint.Panel` you register in `laravel.Options.Packages`. Set `Config.Authorize` to check admission for both the browser and Go callers. Opt-in RBAC (`access.Module(...)`) can also supply admission. Keep rules that apply across transports in the shared admission and operation policies. HTTP middleware and custom route callbacks apply to browser requests.
 
 For shared appearance edits, install `flint.ProjectAppearance(policies.ChangeAppearance)`. Each policy takes a `context.Context` and a `flint.Principal`. Users admitted to the panel can read its project appearance. The appearance policy also checks edit access. Return `resource.ErrForbidden` to deny the operation.
 
@@ -188,15 +199,15 @@ func disableCategory(ctx context.Context, panel *flint.Panel, id string) (resour
 
 Pass strings for text fields, Booleans for Boolean fields, and signed Go integers for integer fields. An omitted key leaves the field unchanged. A `nil` value clears a nullable, nonrequired field. Zero values such as `false`, `0`, and `""` are explicit edits. Flint validates these values against the resource definition and returns the resulting record and `Changed`. Integer fields in the returned record use decimal strings, so send native Go integers when making a new patch.
 
-For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `flint.Resource[T].ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](datagrid-resource-map.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
+For a model field with a custom JSON or text decoder, pass a value of the field's named Go scalar type. Its decoder handles the HTTP representation. Use `flint.Resource[T].ValidateCreate` and `ValidateUpdate` for [Laravel rules and row actions](resources.md#validate-a-resource-and-add-a-row-action) shared by HTTP and direct operations.
 
-For [linked records](relation-forms.md), pass the selection as a
+For [linked records](relations.md), pass the selection as a
 `[]string` of IDs. A snapshot-based edit needs the original `Snapshot`
 from the edit form in place of a numeric `Revision`.
 
 Handle `resource.ErrNotFound` for an absent or out-of-scope record, `resource.ErrForbidden` for a denied operation, and `*resource.ConflictError` for a stale revision.
 
-For a named operation, [execute a record action from Go](resource-actions.md#call-an-action-from-go)
+For a named operation, [execute a record action from Go](actions-and-data.md#call-an-action-from-go)
 with `panel.Records().RunAction` or `panel.Records().RunBulkAction`. Both check the same
 permissions, state and revisions as the browser.
 

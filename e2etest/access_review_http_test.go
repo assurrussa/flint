@@ -9,30 +9,31 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 )
 
 func TestAccessMutationRequiresAnExplicitGeneration(t *testing.T) {
 	t.Parallel()
 	const path = "/admin/access"
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
-	source := &zeroGenerationManager{snapshot: flint.AccessSnapshot{
+	source := &zeroGenerationManager{snapshot: access.Snapshot{
 		Members: []flint.Principal{manager},
-		Roles: []flint.AccessRole{{
+		Roles: []access.Role{{
 			ID: "manager", Name: "Manager",
-			Permissions: []string{flint.AccessManage, "reports.review", "reports.retired"},
+			Permissions: []string{access.Manage, "reports.review", "reports.retired"},
 		}},
-		Assignments: []flint.AccessAssignment{{Principal: manager, RoleID: "manager"}},
+		Assignments: []access.Assignment{{Principal: manager, RoleID: "manager"}},
 	}}
 	cfg := panelConfig()
 	cfg.ClientFS = nil
 	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) { return manager, true, nil }
-	panel := flint.New(cfg, flint.Access(flint.AccessConfig{
+	panel := flint.New(cfg, access.Module(access.Config{
 		Source:      source,
 		Permissions: []string{"reports.review"},
-		Policies: &flint.AccessPolicies{
-			ByPermission: map[string]flint.BusinessAccessPolicy{
-				"reports.review": func(context.Context, flint.AccessRequest, flint.SnapshotView) (flint.AccessDecision, error) {
-					return flint.AccessDecision{}, nil
+		Policies: &access.Policies{
+			ByPermission: map[string]access.BusinessPolicy{
+				"reports.review": func(context.Context, access.Request, access.SnapshotView) (access.Decision, error) {
+					return access.Decision{}, nil
 				},
 			},
 		},
@@ -49,7 +50,7 @@ func TestAccessMutationRequiresAnExplicitGeneration(t *testing.T) {
 		AssertJSONPath("permissions", []string{"access.manage", "reports.review"}).
 		AssertJSONPath("snapshot.roles.0.permissions", []string{"access.manage", "reports.review", "reports.retired"})
 
-	payload := map[string]any{"operation": flint.AccessAddMember, "principal": manager}
+	payload := map[string]any{"operation": access.AddMember, "principal": manager}
 	client.PostJSON(path, payload).AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("code", "access_invalid")
 	payload["expectedGeneration"] = nil
 	client.PostJSON(path, payload).AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("code", "access_invalid")
@@ -58,16 +59,16 @@ func TestAccessMutationRequiresAnExplicitGeneration(t *testing.T) {
 }
 
 type zeroGenerationManager struct {
-	snapshot flint.AccessSnapshot
+	snapshot access.Snapshot
 }
 
-func (source *zeroGenerationManager) Load(context.Context) (flint.AccessSnapshot, error) {
+func (source *zeroGenerationManager) Load(context.Context) (access.Snapshot, error) {
 	return source.snapshot, nil
 }
 
-func (source *zeroGenerationManager) Apply(_ context.Context, _ flint.Principal, change flint.AccessChange) (uint64, error) {
+func (source *zeroGenerationManager) Apply(_ context.Context, _ flint.Principal, change access.Change) (uint64, error) {
 	if change.ExpectedGeneration != 0 {
-		return 0, flint.ErrAccessConflict
+		return 0, access.ErrConflict
 	}
 	return 1, nil
 }

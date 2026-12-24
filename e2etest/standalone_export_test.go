@@ -22,6 +22,8 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -32,13 +34,13 @@ func TestStandaloneExportCustomRoute(t *testing.T) {
 	reader := flint.Principal{Namespace: "staff", Subject: "reader"}
 	var rowsOpened int
 	access := &previewSwitchingSource{}
-	access.current.Store(&flint.AccessSnapshot{
+	access.current.Store(&flintaccess.Snapshot{
 		Generation: 1, Members: []flint.Principal{actor, reader},
-		Roles: []flint.AccessRole{
-			{ID: "previewer", Name: "Previewer", Permissions: []string{flint.AccessPreview}},
+		Roles: []flintaccess.Role{
+			{ID: "previewer", Name: "Previewer", Permissions: []string{flintaccess.Preview}},
 			{ID: "viewer", Name: "Viewer", Permissions: []string{"host.list"}},
 		},
-		Assignments: []flint.AccessAssignment{
+		Assignments: []flintaccess.Assignment{
 			{Principal: actor, RoleID: "previewer"}, {Principal: actor, RoleID: "viewer"}, {Principal: reader, RoleID: "viewer"},
 		},
 	})
@@ -51,7 +53,7 @@ func TestStandaloneExportCustomRoute(t *testing.T) {
 			}
 			return actor, true, nil
 		},
-	}, flint.Access(flint.AccessConfig{Headless: true, Source: access}),
+	}, flintaccess.Module(flintaccess.Config{Headless: true, Source: access}),
 		flint.RolePreview(), standaloneExportRoute(t, tmp, actor, &rowsOpened))
 	options := appearanceAppOptions(t, panel, "fixture_")
 	options.Migrations = journal.Migrations()
@@ -101,7 +103,7 @@ func standaloneExportRoute(t *testing.T, tmp string, actor flint.Principal, rows
 			if prefix != "A" && prefix != "B" {
 				return web.Abort(http.StatusBadRequest)
 			}
-			source := flint.StandaloneExport{
+			source := operations.StandaloneExport{
 				Key: "host-report", Headers: []string{"Name"}, Formats: []excel.Format{excel.CSV},
 				Authorize: func(ctx context.Context) (string, error) {
 					assertExportDirEmpty(t, tmp)
@@ -150,7 +152,7 @@ func TestStandaloneExportBoundariesAndCleanup(t *testing.T) {
 			}
 		}
 	}
-	spec := flint.StandaloneExport{
+	spec := operations.StandaloneExport{
 		Key: "host-report", Headers: []string{"Name"}, Formats: []excel.Format{excel.CSV, excel.XLSX},
 		Authorize: func(context.Context) (string, error) { return "team/north", nil }, Rows: rows,
 		MaxRows: 2, MaxBytes: 10000,
@@ -167,7 +169,7 @@ func TestStandaloneExportBoundariesAndCleanup(t *testing.T) {
 	assertExportDirEmpty(t, tmp)
 }
 
-func assertStandaloneExportFormats(t *testing.T, h historyFixture, spec flint.StandaloneExport) {
+func assertStandaloneExportFormats(t *testing.T, h historyFixture, spec operations.StandaloneExport) {
 	t.Helper()
 	ctx := h.actor()
 	for _, format := range spec.Formats {
@@ -196,7 +198,7 @@ func assertStandaloneExportFormats(t *testing.T, h historyFixture, spec flint.St
 	}
 }
 
-func assertStandaloneExportFailures(t *testing.T, h historyFixture, tmp string, spec flint.StandaloneExport) {
+func assertStandaloneExportFailures(t *testing.T, h historyFixture, tmp string, spec operations.StandaloneExport) {
 	t.Helper()
 	ctx := h.actor()
 	cursorErr := errors.New("cursor failed")
@@ -213,12 +215,12 @@ func assertStandaloneExportFailures(t *testing.T, h historyFixture, tmp string, 
 
 	for _, test := range []struct {
 		name   string
-		change func(*flint.StandaloneExport)
+		change func(*operations.StandaloneExport)
 		err    error
 	}{
-		{"row budget", func(s *flint.StandaloneExport) { s.MaxRows = 1 }, flint.ErrExportLimit},
-		{"byte budget", func(s *flint.StandaloneExport) { s.MaxBytes = 2 }, flint.ErrExportLimit},
-		{"cursor failure", func(s *flint.StandaloneExport) {
+		{"row budget", func(s *operations.StandaloneExport) { s.MaxRows = 1 }, operations.ErrExportLimit},
+		{"byte budget", func(s *operations.StandaloneExport) { s.MaxBytes = 2 }, operations.ErrExportLimit},
+		{"cursor failure", func(s *operations.StandaloneExport) {
 			s.Rows = func(context.Context, string) iter.Seq2[excel.Row, error] {
 				return func(yield func(excel.Row, error) bool) {
 					if yield(excel.Row{"One"}, nil) {
@@ -244,7 +246,7 @@ func assertStandaloneExportFailures(t *testing.T, h historyFixture, tmp string, 
 	}
 }
 
-func assertStandaloneExportIdentityAndCancellation(t *testing.T, h historyFixture, tmp string, spec flint.StandaloneExport) {
+func assertStandaloneExportIdentityAndCancellation(t *testing.T, h historyFixture, tmp string, spec operations.StandaloneExport) {
 	t.Helper()
 	ctx := h.actor()
 	never := spec
@@ -291,7 +293,7 @@ func TestStandaloneExportReleasesSQLiteCursor(t *testing.T) {
 
 	var read int
 	var sourceClosed bool
-	spec := flint.StandaloneExport{
+	spec := operations.StandaloneExport{
 		Key: "cursor-report", Headers: []string{"Name"}, Formats: []excel.Format{excel.XLSX},
 		Authorize: func(context.Context) (string, error) { return "", nil },
 		MaxRows:   1, MaxBytes: 10000,
@@ -315,7 +317,7 @@ func TestStandaloneExportReleasesSQLiteCursor(t *testing.T) {
 		},
 	}
 	file, err := h.panel.Records().ExportRows(ctx, spec, excel.XLSX)
-	if file != nil || !errors.Is(err, flint.ErrExportLimit) {
+	if file != nil || !errors.Is(err, operations.ErrExportLimit) {
 		if file != nil {
 			_ = file.Close()
 		}
@@ -341,7 +343,7 @@ func TestStandaloneExportCSVOptions(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	var opened int
-	spec := flint.StandaloneExport{
+	spec := operations.StandaloneExport{
 		Key: "option-report", Headers: []string{"ID", "Name"}, Formats: []excel.Format{excel.CSV, excel.XLSX},
 		Authorize: func(context.Context) (string, error) { return "", nil },
 		Rows: func(context.Context, string) iter.Seq2[excel.Row, error] {
@@ -370,7 +372,7 @@ func TestStandaloneExportCSVOptions(t *testing.T) {
 	assertExportDirEmpty(t, tmp)
 }
 
-func checkCSVOptionFailures(t *testing.T, h historyFixture, spec flint.StandaloneExport) {
+func checkCSVOptionFailures(t *testing.T, h historyFixture, spec operations.StandaloneExport) {
 	t.Helper()
 	for _, choice := range []struct {
 		format excel.Format
@@ -387,7 +389,7 @@ func checkCSVOptionFailures(t *testing.T, h historyFixture, spec flint.Standalon
 	}
 }
 
-func assertStandaloneXLSXWithOptions(t *testing.T, h historyFixture, spec flint.StandaloneExport) {
+func assertStandaloneXLSXWithOptions(t *testing.T, h historyFixture, spec operations.StandaloneExport) {
 	t.Helper()
 	ctx := h.actor()
 	file, err := h.panel.Records().ExportRows(ctx, spec, excel.XLSX, excel.FormatOptions{})
@@ -406,7 +408,7 @@ func assertStandaloneXLSXWithOptions(t *testing.T, h historyFixture, spec flint.
 	}
 }
 
-func readStandaloneExport(t *testing.T, file *flint.ExportFile, err error) []byte {
+func readStandaloneExport(t *testing.T, file *operations.ExportFile, err error) []byte {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)

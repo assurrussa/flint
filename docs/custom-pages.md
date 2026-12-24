@@ -6,7 +6,7 @@ entire panel from custom pages without registering CRUD or DataGrid, or mix
 them alongside model resources in the same navigation shell.
 
 For standard lists and forms that require no frontend build, follow
-[My posts](standalone-forms.md) to use the prebuilt React and Vue screens.
+[My posts](forms.md) to use the prebuilt React and Vue screens.
 
 ![Analytics in the React consumer with a period selector, chart and source list](custom-analytics-react.png)
 
@@ -214,7 +214,7 @@ Import these functions from `@assurrussa/flint-react` or `@assurrussa/flint-vue`
 `notify` shows a temporary message and accepts an optional inline `action` for
 **Toast Undo** (`notify({ type: 'info', message: 'Archived.', action: { label: 'Undo', onSelect: restore } })`).
 Send a persistent notification explicitly from Go with `panel.Inbox().Notify`
-when the [notification center](notification-center.md) is installed. Use
+when the [notification center](background-operations.md) is installed. Use
 `await confirmAction(options)` to request confirmation, and call
 `registerSearchCommands([{ id, title, group?, onSelect }])` to register custom
 actions in the `Cmd/Ctrl+K` command palette. For custom layouts and rich inputs,
@@ -223,7 +223,7 @@ compose `Columns`, `Stack`, `DescriptionList`, `Card`, `EmptyState` and
 `TagsField`, `KeyValueField` and `JSONRepeaterField`). For custom asynchronous
 work, call `const finish = beginProgress()` before the operation and `finish()`
 in a `finally` block. Refresh helpers request current server state. For an
-application-wide control, use the [header slot](modules.md#share-a-header-control)
+application-wide control, use the [header slot](modules-and-slots.md#share-a-header-control)
 and its own shared props.
 
 Run `make test-consumer` to exercise an [independent panel](../examples/starter/web/testdata/consumer/custom_pages.go)
@@ -239,7 +239,7 @@ exercise those screens without a CRUD module.
 ## Run a resource action
 
 For a registered resource, pass the visible rows and their revisions to
-[`flint.DescribeAction`](resource-actions.md#use-an-action-on-a-custom-page).
+[`flint.DescribeAction`](actions-and-data.md#use-an-action-on-a-custom-page).
 Both SDKs provide `RecordActionButton` for a single row or a selection on the
 current page. The page owns the table and its refresh callback. Flint supplies
 the form, localized confirmation, authorized targets and write endpoints.
@@ -254,7 +254,7 @@ Its title editor can rename a session while someone else changes the
 instructor list.
 
 For a page that renders the resource's controls, request one or more named
-forms in the loader. The [Training Desk](extensions.md#compose-a-work-page)
+forms in the loader. The [Training Desk](modules-and-slots.md#compose-a-work-page)
 uses this approach.
 
 ```go
@@ -553,5 +553,5 @@ then rebuild.
 
 `PanelBack` returns the nearest accessible ancestor **with a link**, not the
 browser's previous page. A parameterized ancestor can appear as a breadcrumb
-label without an inferred URL. See [Navigation](modules.md#add-a-page) for
+label without an inferred URL. See [Navigation](modules-and-slots.md#add-a-page) for
 the API rules.

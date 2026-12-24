@@ -105,7 +105,7 @@ func TestGridCustomQueryAndNavigation(t *testing.T) {
 	app.Get(page+"&token=private").AssertOK().AssertProp("grid.selection.url", "/admin/notes?filter.search=draft")
 	for _, invalid := range []form.Field{
 		form.Text("search", "Search"), form.Textarea("stage", "Stage"),
-		form.Date("day", "Day"), form.Text("actor", "Actor").ReadOnly(),
+		form.DateTime("day", "Day"), form.Text("actor", "Actor").ReadOnly(),
 	} {
 		grid.Filters = []form.Field{invalid}
 		app.Get(page).AssertStatus(http.StatusInternalServerError)

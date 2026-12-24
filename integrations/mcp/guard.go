@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/assurrussa/flint"
+	flintaccess "github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/internal/mcpwire"
 	coremcp "github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
@@ -40,7 +41,7 @@ func publicError(err error) toolError {
 		return "not_found"
 	case errors.Is(err, flint.ErrUnauthenticated):
 		return "unauthenticated"
-	case errors.Is(err, resource.ErrForbidden), errors.Is(err, flint.ErrAccessDenied):
+	case errors.Is(err, resource.ErrForbidden), errors.Is(err, flintaccess.ErrDenied):
 		return "forbidden"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"

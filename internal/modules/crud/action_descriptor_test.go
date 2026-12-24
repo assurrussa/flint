@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -42,7 +43,7 @@ func TestDescribeActionHTTP(t *testing.T) {
 	const desk = "/office/article-desk/"
 	a := &articleActions{}
 	rows := []resource.RevisionedID{{ID: "3", Revision: "1"}, {ID: "2", Revision: "1"}, {ID: "1", Revision: "1"}}
-	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(a.definition().WithOptions(a.options()))), actionDesk(rows))
+	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(withOptions(a.definition(), a.options()))), actionDesk(rows))
 	seedActionArticles(t, c)
 	c.Get(desk+"activate").AssertOK().
 		AssertProp("operation.action.key", "activate").AssertProp("operation.collectionUrl", articlesPath).
@@ -71,8 +72,8 @@ func TestDescribeActionHTTP(t *testing.T) {
 func TestDescribeActionRolePreview(t *testing.T) {
 	a := &articleActions{}
 	rows := []resource.RevisionedID{{ID: "1", Revision: "1"}}
-	c := articlePanelClient(t, &flint.AccessConfig{Source: &relationAccess{}},
-		flint.CRUD(flint.Model(a.definition().WithOptions(a.options()))), flint.RolePreview(), actionDesk(rows))
+	c := articlePanelClient(t, &access.Config{Source: &relationAccess{}},
+		flint.CRUD(flint.Model(withOptions(a.definition(), a.options()))), flint.RolePreview(), actionDesk(rows))
 	panel := flint.From(c.Context())
 	if err := panel.Access().Start(c.Context()); err != nil {
 		t.Fatal(err)
@@ -104,10 +105,10 @@ func TestRecordActionBulkAccessFailure(t *testing.T) {
 		}
 		return nil
 	}
-	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(a.definition().WithOptions(options))))
+	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(withOptions(a.definition(), options))))
 	seedActionArticles(t, c)
 	for _, wrapped := range []error{resource.ErrNotFound, resource.ErrInvalidQuery} {
-		denied = errors.Join(flint.ErrAccessUnavailable, wrapped)
+		denied = errors.Join(access.ErrUnavailable, wrapped)
 		c.PostJSON(massActivate, map[string]any{
 			"records": []resource.RevisionedID{{ID: "1", Revision: "1"}}, "confirmed": true,
 		}).AssertStatus(http.StatusServiceUnavailable)

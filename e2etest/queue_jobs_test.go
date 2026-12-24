@@ -23,6 +23,9 @@ import (
 	"go.laravel.com/workflow"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/adminauth"
+	"github.com/assurrussa/flint/monitor"
 )
 
 func TestQueueJobControl(t *testing.T) {
@@ -190,12 +193,12 @@ func grantQueueReader(
 		t.Fatal(err)
 	}
 	operator := flint.Principal{Namespace: "flint-admin", Subject: strconv.FormatInt(operatorID, 10)}
-	changes := []flint.AccessChange{
-		{Operation: flint.AccessAddMember, Principal: operator},
-		{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
-			ID: "queue-reader", Name: "Queue reader", Permissions: []string{flint.QueuesView},
+	changes := []access.Change{
+		{Operation: access.AddMember, Principal: operator},
+		{Operation: access.CreateRole, Role: access.Role{
+			ID: "queue-reader", Name: "Queue reader", Permissions: []string{monitor.QueuesView},
 		}},
-		{Operation: flint.AccessAssignRole, Assignment: flint.AccessAssignment{Principal: operator, RoleID: "queue-reader"}},
+		{Operation: access.AssignRole, Assignment: access.Assignment{Principal: operator, RoleID: "queue-reader"}},
 	}
 	getCatalogue := httptest.NewRequestWithContext(t.Context(), http.MethodGet, recoveryOrigin+"/panel/access", nil)
 	getCatalogue.Header.Set("Accept", "application/json")
@@ -234,15 +237,15 @@ func grantQueueReader(
 
 func newQueueControlApp(t *testing.T, driver db.Driver, dsn string) (*laraveltest.Client, *flint.Panel) {
 	t.Helper()
-	cfg := flint.WorkflowMonitorConfig{Scenarios: map[string]flint.WorkflowMonitorScenario{
+	cfg := monitor.WorkflowConfig{Scenarios: map[string]monitor.WorkflowScenario{
 		"test.visible": {Title: "Visible workflow"},
 	}}
 	panel := flint.New(
 		flint.Config{BasePath: "/panel"},
-		flint.IndependentAuth(),
-		flint.Settings(), flint.Access(flint.AccessConfig{Administrators: true}), flint.WorkflowMonitor(cfg),
-		flint.QueueMonitor(flint.QueueMonitorOptions{
-			Targets: []flint.QueueMonitorTarget{
+		adminauth.Module(),
+		flint.Settings(), access.Module(access.Config{Administrators: true}), monitor.Workflows(cfg),
+		monitor.Queues(monitor.QueueOptions{
+			Targets: []monitor.QueueTarget{
 				{Title: "Current queue", DatabaseJobs: true, Workflows: &cfg},
 				{Title: "Sync", Connection: "sync", DatabaseJobs: true},
 			},

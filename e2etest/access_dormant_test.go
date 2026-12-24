@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/internal/rbacsql"
 	"github.com/assurrussa/flint/resource"
 )
@@ -67,7 +68,7 @@ func (f dormantAccessFixture) testFeatureCycle(t *testing.T) {
 
 	disabled, second := f.start(t, flint.CRUD())
 	operator := flint.WithPrincipal(second.Context(), f.operator)
-	for _, permission := range []string{flint.AppearanceUpdate, f.crudUpdate} {
+	for _, permission := range []string{access.AppearanceUpdate, f.crudUpdate} {
 		if err := disabled.Access().Check(operator, permission); !errors.Is(err, flint.ErrOperationUnavailable) {
 			t.Errorf("disabled permission %q did not deny access: %v", permission, err)
 		}
@@ -76,18 +77,18 @@ func (f dormantAccessFixture) testFeatureCycle(t *testing.T) {
 		t.Errorf("the host policy's snapshot could use a disabled permission: %v", err)
 	}
 
-	change := flint.AccessChange{
+	change := access.Change{
 		ExpectedGeneration: generation,
-		Operation:          flint.AccessPutRole,
-		Role: flint.AccessRole{
+		Operation:          access.PutRole,
+		Role: access.Role{
 			ID: dormantRoleID, Name: "Renamed operator", Permissions: []string{dormantReportsRead},
 		},
 	}
 	second.PostJSON(dormantAccessPath, change).AssertOK()
 	snapshot := f.readCatalogue(t, second.Context(), disabled)
-	want := flint.AccessRole{
+	want := access.Role{
 		ID: dormantRoleID, Name: "Renamed operator",
-		Permissions: []string{flint.AppearanceUpdate, dormantReportsRead, f.crudUpdate},
+		Permissions: []string{access.AppearanceUpdate, dormantReportsRead, f.crudUpdate},
 	}
 	got := findDormantRole(t, snapshot, dormantRoleID)
 	if got.Name != want.Name || !slices.Equal(got.Permissions, want.Permissions) {
@@ -115,9 +116,9 @@ func TestDormantPermissionsRejectNewKeysAndRequireExplicitRemoval(t *testing.T) 
 		t.Fatalf("invalid permission changes mutated the catalogue: before=%+v after=%+v", before, after)
 	}
 
-	change := flint.AccessChange{ExpectedGeneration: generation, Operation: flint.AccessPutRole, Role: flint.AccessRole{
+	change := access.Change{ExpectedGeneration: generation, Operation: access.PutRole, Role: access.Role{
 		ID: dormantRoleID, Name: "Operator", Permissions: []string{dormantReportsRead, setup.crudUpdate},
-	}, RemoveDormantPermissions: []string{flint.AppearanceUpdate}}
+	}, RemoveDormantPermissions: []string{access.AppearanceUpdate}}
 	second.PostJSON(dormantAccessPath, change).AssertOK()
 	snapshot := setup.readCatalogue(t, second.Context(), disabled)
 	role := findDormantRole(t, snapshot, dormantRoleID)
@@ -128,7 +129,7 @@ func TestDormantPermissionsRejectNewKeysAndRequireExplicitRemoval(t *testing.T) 
 
 	reactivated, third := setup.start(t, features...)
 	operator := flint.WithPrincipal(third.Context(), setup.operator)
-	if err := reactivated.Access().Check(operator, flint.AppearanceUpdate); !errors.Is(err, resource.ErrForbidden) {
+	if err := reactivated.Access().Check(operator, access.AppearanceUpdate); !errors.Is(err, resource.ErrForbidden) {
 		t.Errorf("explicitly removed permission returned on re-enable: %v", err)
 	}
 	if err := reactivated.Access().Check(operator, setup.crudUpdate); err != nil {
@@ -143,33 +144,33 @@ func verifyInvalidDormantEdits(t *testing.T, client *laraveltest.Client, generat
 		grants, removals    []string
 	}{
 		{
-			name: "cannot create another role with dormant grant", operation: flint.AccessCreateRole, id: "new",
-			grants: []string{flint.AppearanceUpdate},
+			name: "cannot create another role with dormant grant", operation: access.CreateRole, id: "new",
+			grants: []string{access.AppearanceUpdate},
 		},
 		{
-			name: "cannot transfer an inactive grant to another role", operation: flint.AccessPutRole, id: "new",
-			grants: []string{flint.AppearanceUpdate},
+			name: "cannot transfer an inactive grant to another role", operation: access.PutRole, id: "new",
+			grants: []string{access.AppearanceUpdate},
 		},
 		{
-			name: "cannot add unknown grant", operation: flint.AccessPutRole, id: dormantRoleID,
+			name: "cannot add unknown grant", operation: access.PutRole, id: dormantRoleID,
 			grants: []string{"unknown.permission"},
 		},
 		{
-			name: "active grants use the normal editor", operation: flint.AccessPutRole, id: dormantRoleID,
+			name: "active grants use the normal editor", operation: access.PutRole, id: dormantRoleID,
 			removals: []string{dormantReportsRead},
 		},
 		{
-			name: "cannot remove an absent grant", operation: flint.AccessPutRole, id: dormantRoleID,
+			name: "cannot remove an absent grant", operation: access.PutRole, id: dormantRoleID,
 			removals: []string{"unknown.permission"},
 		},
 		{
-			name: "cannot keep and remove the same grant", operation: flint.AccessPutRole, id: dormantRoleID,
-			grants: []string{flint.AppearanceUpdate}, removals: []string{flint.AppearanceUpdate},
+			name: "cannot keep and remove the same grant", operation: access.PutRole, id: dormantRoleID,
+			grants: []string{access.AppearanceUpdate}, removals: []string{access.AppearanceUpdate},
 		},
 	} {
-		edit := flint.AccessChange{
+		edit := access.Change{
 			ExpectedGeneration: generation, Operation: test.operation,
-			Role:                     flint.AccessRole{ID: test.id, Name: "Invalid edit", Permissions: test.grants},
+			Role:                     access.Role{ID: test.id, Name: "Invalid edit", Permissions: test.grants},
 			RemoveDormantPermissions: test.removals,
 		}
 		response := client.PostJSON(dormantAccessPath, edit)
@@ -187,11 +188,11 @@ func TestDormantPermissionsDoNotReturnAfterConcurrentRevoke(t *testing.T) {
 	store := rbacsql.New(dormantAccessPrefix, db.From(first.Context()))
 	setup.source = &interleavingRoleManager{
 		Store: store,
-		beforeApply: func(ctx context.Context, actor flint.Principal, change flint.AccessChange) error {
-			if !slices.Contains(change.Role.Permissions, flint.AppearanceUpdate) {
+		beforeApply: func(ctx context.Context, actor flint.Principal, change access.Change) error {
+			if !slices.Contains(change.Role.Permissions, access.AppearanceUpdate) {
 				t.Error("edit did not reconcile the stored grant before the concurrent removal")
 			}
-			winner := flint.AccessChange{ExpectedGeneration: generation, Operation: flint.AccessPutRole, Role: flint.AccessRole{
+			winner := access.Change{ExpectedGeneration: generation, Operation: access.PutRole, Role: access.Role{
 				ID: dormantRoleID, Name: "Winner", Permissions: []string{dormantReportsRead},
 			}}
 			_, err := store.Apply(ctx, actor, winner)
@@ -199,7 +200,7 @@ func TestDormantPermissionsDoNotReturnAfterConcurrentRevoke(t *testing.T) {
 		},
 	}
 	disabled, second := setup.start(t)
-	change := flint.AccessChange{ExpectedGeneration: generation, Operation: flint.AccessPutRole, Role: flint.AccessRole{
+	change := access.Change{ExpectedGeneration: generation, Operation: access.PutRole, Role: access.Role{
 		ID: dormantRoleID, Name: "Stale editor", Permissions: []string{dormantReportsRead},
 	}}
 	second.PostJSON(dormantAccessPath, change).AssertStatus(http.StatusConflict).AssertJSONPath("code", "access_conflict")
@@ -213,11 +214,11 @@ func TestDormantPermissionsDoNotReturnAfterConcurrentRevoke(t *testing.T) {
 
 type interleavingRoleManager struct {
 	*rbacsql.Store
-	beforeApply func(context.Context, flint.Principal, flint.AccessChange) error
+	beforeApply func(context.Context, flint.Principal, access.Change) error
 }
 
 func (source *interleavingRoleManager) Apply(
-	ctx context.Context, actor flint.Principal, change flint.AccessChange,
+	ctx context.Context, actor flint.Principal, change access.Change,
 ) (uint64, error) {
 	if err := source.beforeApply(ctx, actor, change); err != nil {
 		return 0, err
@@ -227,7 +228,7 @@ func (source *interleavingRoleManager) Apply(
 
 type dormantAccessFixture struct {
 	options    laravel.Options
-	source     flint.AccessSource
+	source     access.Source
 	manager    flint.Principal
 	operator   flint.Principal
 	crudUpdate string
@@ -255,13 +256,13 @@ func (f dormantAccessFixture) start(t *testing.T, features ...flint.Module) (*fl
 	cfg := flint.Config{
 		ResolvePrincipal: func(*web.Request) (flint.Principal, bool, error) { return f.manager, true, nil },
 	}
-	accessMod := flint.Access(flint.AccessConfig{
+	accessMod := access.Module(access.Config{
 		Source:                f.source,
 		VerifyBootstrapTarget: bootstrapStaff("manager"),
 		Permissions:           []string{dormantReportsRead, appearanceViewProbe},
-		Policies: &flint.AccessPolicies{
+		Policies: &access.Policies{
 			Admission: bootstrapStaffAdmission("manager"),
-			ByPermission: map[string]flint.BusinessAccessPolicy{
+			ByPermission: map[string]access.BusinessPolicy{
 				appearanceViewProbe: inspectAppearanceSnapshot,
 			},
 		},
@@ -279,31 +280,31 @@ func (f dormantAccessFixture) start(t *testing.T, features ...flint.Module) (*fl
 	return panel, client
 }
 
-func inspectAppearanceSnapshot(_ context.Context, _ flint.AccessRequest, view flint.SnapshotView) (flint.AccessDecision, error) {
-	allowed, err := view.Allows(flint.AppearanceUpdate)
+func inspectAppearanceSnapshot(_ context.Context, _ access.Request, view access.SnapshotView) (access.Decision, error) {
+	allowed, err := view.Allows(access.AppearanceUpdate)
 	if err != nil {
-		return flint.AccessDecision{}, err
+		return access.Decision{}, err
 	}
-	grants, err := view.Grants(flint.AppearanceUpdate)
+	grants, err := view.Grants(access.AppearanceUpdate)
 	if err != nil {
-		return flint.AccessDecision{}, err
+		return access.Decision{}, err
 	}
-	if allowed || grants.Mode != flint.AccessDeny {
-		return flint.AccessDecision{Mode: flint.AccessAll}, nil
+	if allowed || grants.Mode != access.Deny {
+		return access.Decision{Mode: access.All}, nil
 	}
-	return flint.AccessDecision{Mode: flint.AccessDeny}, nil
+	return access.Decision{Mode: access.Deny}, nil
 }
 
 func (f dormantAccessFixture) grantRole(t *testing.T, panel *flint.Panel, client *laraveltest.Client) uint64 {
 	t.Helper()
 	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
-	changes := []flint.AccessChange{
-		{Operation: flint.AccessAddMember, Principal: f.operator},
-		{Operation: flint.AccessCreateRole, Role: flint.AccessRole{
+	changes := []access.Change{
+		{Operation: access.AddMember, Principal: f.operator},
+		{Operation: access.CreateRole, Role: access.Role{
 			ID: dormantRoleID, Name: "Operator",
-			Permissions: []string{dormantReportsRead, flint.AppearanceUpdate, f.crudUpdate},
+			Permissions: []string{dormantReportsRead, access.AppearanceUpdate, f.crudUpdate},
 		}},
-		{Operation: flint.AccessAssignRole, Assignment: f.assignment()},
+		{Operation: access.AssignRole, Assignment: f.assignment()},
 	}
 	ctx := flint.WithPrincipal(client.Context(), f.manager)
 	generation := uint64(1)
@@ -339,11 +340,11 @@ func waitAccessGeneration(t *testing.T, panel *flint.Panel, generation uint64) {
 	}
 }
 
-func (f dormantAccessFixture) assignment() flint.AccessAssignment {
-	return flint.AccessAssignment{Principal: f.operator, RoleID: dormantRoleID}
+func (f dormantAccessFixture) assignment() access.Assignment {
+	return access.Assignment{Principal: f.operator, RoleID: dormantRoleID}
 }
 
-func (f dormantAccessFixture) readCatalogue(t *testing.T, ctx context.Context, panel *flint.Panel) flint.AccessSnapshot {
+func (f dormantAccessFixture) readCatalogue(t *testing.T, ctx context.Context, panel *flint.Panel) access.Snapshot {
 	t.Helper()
 	snapshot, err := panel.Access().Read(flint.WithPrincipal(ctx, f.manager))
 	if err != nil {
@@ -355,14 +356,14 @@ func (f dormantAccessFixture) readCatalogue(t *testing.T, ctx context.Context, p
 func (f dormantAccessFixture) checkActiveGrants(t *testing.T, ctx context.Context, panel *flint.Panel) {
 	t.Helper()
 	actor := flint.WithPrincipal(ctx, f.operator)
-	for _, permission := range []string{flint.AppearanceUpdate, f.crudUpdate, appearanceViewProbe} {
+	for _, permission := range []string{access.AppearanceUpdate, f.crudUpdate, appearanceViewProbe} {
 		if err := panel.Access().Check(actor, permission); err != nil {
 			t.Errorf("active permission %q did not grant access: %v", permission, err)
 		}
 	}
 }
 
-func findDormantRole(t *testing.T, snapshot flint.AccessSnapshot, id string) flint.AccessRole {
+func findDormantRole(t *testing.T, snapshot access.Snapshot, id string) access.Role {
 	t.Helper()
 	for _, role := range snapshot.Roles {
 		if role.ID == id {
@@ -370,5 +371,5 @@ func findDormantRole(t *testing.T, snapshot flint.AccessSnapshot, id string) fli
 		}
 	}
 	t.Fatalf("role %q not found", id)
-	return flint.AccessRole{}
+	return access.Role{}
 }

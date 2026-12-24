@@ -62,7 +62,7 @@ func resolveComponentAccess(mode, permission string, hasAccess bool) (componentA
 		return componentAccess{}, nil
 	case authRBAC:
 		if !hasAccess {
-			return componentAccess{}, errors.New("flint: --auth=rbac requires flint.Access(...), or choose --auth=host or --auth=panel")
+			return componentAccess{}, errors.New("flint: --auth=rbac requires access.Module(...), or choose --auth=host or --auth=panel")
 		}
 		if !rbac.ValidPermission(permission) {
 			return componentAccess{}, fmt.Errorf("flint: invalid generated permission %q", permission)

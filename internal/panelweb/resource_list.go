@@ -27,6 +27,7 @@ type ResourceFileInfo struct {
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
+	ViewURL        string                      `json:"viewUrl,omitempty"`
 	DetailURL      string                      `json:"detailUrl,omitempty"`
 	FieldTooltips  map[string]string           `json:"fieldTooltips,omitempty"`
 	FieldLinks     map[string]string           `json:"fieldLinks,omitempty"`
@@ -37,6 +38,7 @@ type ResourceListRow struct {
 	DuplicateURL   string                      `json:"duplicateUrl,omitempty"`
 	ID             string                      `json:"id"`
 	Values         map[string]any              `json:"values"`
+	RichTextDocs   map[string]string           `json:"richTextDocs,omitempty"`
 	Pivot          map[string]any              `json:"pivot,omitempty"`
 	PivotURL       string                      `json:"pivotUrl,omitempty"`
 	FileInfo       map[string]ResourceFileInfo `json:"fileInfo,omitempty"`

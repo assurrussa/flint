@@ -95,6 +95,8 @@ export function sdkPackage(root, client) {
       tableSummaries: true,
       softDeleteModes: true,
       morphToSelect: true,
+      fullPageView: true,
+      richTextLinks: true,
     },
     type: 'module',
     sideEffects: ['**/*.css', './native/session-history.js'],

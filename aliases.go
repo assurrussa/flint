@@ -9,30 +9,15 @@ import (
 	"github.com/assurrussa/flint/resource"
 )
 
-// Ergonomic re-exports for declaring typed model resources without importing
-// flint/resource or flint/crud separately for everyday definitions.
+// Core re-exports for everyday model resource definitions.
 type (
-	ResourceOperation  = resource.Operation
-	FieldPolicy        = resource.FieldPolicy
-	Presentation       = resource.Presentation
-	PresentationMode   = resource.PresentationMode
-	FormLayout         = resource.FormLayout
-	FormTab            = resource.FormTab
-	FormSection        = resource.FormSection
-	GridPresentation   = resource.GridPresentation
-	GridFilterLinks    = resource.GridFilterLinks
-	GridLayout         = resource.GridLayout
-	ResourceGridColumn = resource.GridColumn
-	GridView           = resource.GridView
-	GridEmptyState     = resource.GridEmptyState
-	ResourceNavigation = resource.Navigation
-	Choice             = resource.Choice
-	Badge              = resource.Badge
-	When               = resource.When
-	FieldRules         = resource.FieldRules
-	SummaryKind        = resource.SummaryKind
-	SummaryItem        = resource.SummaryItem
-	TrashedMode        = resource.TrashedMode
+	ResourceOperation = resource.Operation
+	FieldPolicy       = resource.FieldPolicy
+	FieldAccess       = resource.FieldAccess
+	Presentation      = resource.Presentation
+	PresentationMode  = resource.PresentationMode
+	Choice            = resource.Choice
+	Badge             = resource.Badge
 )
 
 const (
@@ -50,39 +35,20 @@ const (
 	ModeFullPage = resource.FullPage
 	ModeModal    = resource.Modal
 	ModeDrawer   = resource.Drawer
-
-	// Table footer summary aggregation kinds for fields.Summarize.
-	SummarySum   = resource.SummarySum
-	SummaryAvg   = resource.SummaryAvg
-	SummaryMin   = resource.SummaryMin
-	SummaryMax   = resource.SummaryMax
-	SummaryCount = resource.SummaryCount
-
-	// Trashed filter modes for soft-deletable resources.
-	TrashedWithout = resource.TrashedWithout
-	TrashedWith    = resource.TrashedWith
-	TrashedOnly    = resource.TrashedOnly
 )
 
 var (
+	// AllFields starts a dynamic FieldPolicy permitting all static field capabilities.
+	AllFields = resource.AllFields
+	// NoFields starts a fail-closed dynamic FieldPolicy denying every field.
+	NoFields = resource.NoFields
+
 	// ErrForbidden signals a denied resource or panel operation.
 	ErrForbidden = resource.ErrForbidden
 	// ErrNotFound signals an absent or out-of-scope record.
 	ErrNotFound = resource.ErrNotFound
 	// ErrInvalidQuery signals an invalid list filter, sort, or pagination parameter.
 	ErrInvalidQuery = resource.ErrInvalidQuery
-)
-
-// Conditional When helpers for resource Presentation.Rules.
-var (
-	Equal    = resource.Equal
-	NotEqual = resource.NotEqual
-	In       = resource.In
-	NotIn    = resource.NotIn
-	Empty    = resource.Empty
-	NotEmpty = resource.NotEmpty
-	All      = resource.All
-	Any      = resource.Any
 )
 
 // AllRows keeps the supplied Laravel query intact for a shared table.

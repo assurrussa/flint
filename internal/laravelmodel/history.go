@@ -216,7 +216,7 @@ func (s *store[T]) bindHistoryFields(h *HistoryOptions[T]) error {
 }
 
 func (b binding) historyField() bool {
-	return !b.field.HideOnDetail && b.readablePrimitive()
+	return !b.aggregate && !b.field.HideOnDetail && b.readablePrimitive()
 }
 
 // Snapshots and downloads must not bypass a formatter or wire encoder

@@ -14,15 +14,15 @@ import (
 
 func TestListSearchProps(t *testing.T) {
 	const base = "/office/articles"
-	opts := flint.ModelOptions[article]{
+	opts := modelOptions[article]{
 		Scope:     func(_ context.Context, q *model.Builder[article]) *model.Builder[article] { return q },
 		Authorize: func(context.Context, resource.Operation, *article) error { return nil },
 	}
 	t.Run("Searchable", func(t *testing.T) {
-		client := articleClient(t, flint.Model(flint.Resource[article]{
+		client := articleClient(t, flint.Model(withOptions(flint.Resource[article]{
 			Key: "articles", Title: "Articles",
 			Fields: []flint.Field{fields.Text("name", "Name", fields.Searchable(), fields.Filterable())},
-		}.WithOptions(opts)))
+		}, opts)))
 		client.Get(base+"?filter.search=++&filter.name=&page=4").AssertOK().
 			AssertPropMissing("filters.search").AssertProp("filters.name", "").
 			AssertProp("formQuery", "filter.name=&filter.search=++&page=4").
@@ -35,9 +35,9 @@ func TestListSearchProps(t *testing.T) {
 				return q.WhereEq("name", term)
 			}),
 		)}
-		client := articleClient(t, flint.Model(flint.Resource[article]{
+		client := articleClient(t, flint.Model(withOptions(flint.Resource[article]{
 			Key: "articles", Title: "Articles", Fields: []flint.Field{fields.Text("name", "Name")},
-		}.WithOptions(opts)))
+		}, opts)))
 		for _, name := range []string{"  ", "other"} {
 			if err := model.Create(client.Context(), &article{Name: name}); err != nil {
 				t.Fatal(err)

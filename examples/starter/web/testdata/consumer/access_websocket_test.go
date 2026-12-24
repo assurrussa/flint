@@ -13,6 +13,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -23,20 +24,20 @@ const (
 
 type websocketAccessSource struct {
 	mu       sync.Mutex
-	snapshot flint.AccessSnapshot
+	snapshot access.Snapshot
 	failed   bool
 }
 
-func (s *websocketAccessSource) Load(context.Context) (flint.AccessSnapshot, error) {
+func (s *websocketAccessSource) Load(context.Context) (access.Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failed {
-		return flint.AccessSnapshot{}, errors.New("catalogue unavailable")
+		return access.Snapshot{}, errors.New("catalogue unavailable")
 	}
 	return s.snapshot, nil
 }
 
-func (s *websocketAccessSource) replace(snapshot flint.AccessSnapshot) {
+func (s *websocketAccessSource) replace(snapshot access.Snapshot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.snapshot = snapshot
@@ -77,19 +78,19 @@ type websocketAccessFixture struct {
 func newWebsocketAccessFixture(t *testing.T, maxAge time.Duration) *websocketAccessFixture {
 	t.Helper()
 	principal := flint.Principal{Namespace: "consumer", Subject: "member"}
-	source := &websocketAccessSource{snapshot: flint.AccessSnapshot{
+	source := &websocketAccessSource{snapshot: access.Snapshot{
 		Generation: 1,
 		Members:    []flint.Principal{principal},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "alpha", Name: "Alpha", Permissions: []string{consumerAlpha}},
 			{ID: "beta", Name: "Beta", Permissions: []string{consumerBeta}},
 		},
-		Assignments: []flint.AccessAssignment{
+		Assignments: []access.Assignment{
 			{Principal: principal, RoleID: "alpha"},
 			{Principal: principal, RoleID: "beta"},
 		},
 	}}
-	panel := flint.New(flint.Config{ClientFS: consumerClientFS(flint.React)}, flint.Access(flint.AccessConfig{
+	panel := flint.New(flint.Config{ClientFS: consumerClientFS(flint.React)}, access.Module(access.Config{
 		Headless: true, Source: source, Permissions: []string{consumerAlpha, consumerBeta},
 		RefreshInterval: time.Hour, MaxAge: maxAge,
 	}))
@@ -253,7 +254,7 @@ func (f *websocketAccessFixture) publishAndRead(t *testing.T, topic, id string, 
 	}
 }
 
-func (f *websocketAccessFixture) publishSnapshot(t *testing.T, snapshot flint.AccessSnapshot) {
+func (f *websocketAccessFixture) publishSnapshot(t *testing.T, snapshot access.Snapshot) {
 	t.Helper()
 	f.source.replace(snapshot)
 	if err := f.panel.Access().NotifyChange(t.Context(), snapshot.Generation); err != nil {
@@ -282,7 +283,7 @@ func TestConsumerWebSocketMembershipRevocation(t *testing.T) {
 	f := newWebsocketAccessFixture(t, 0)
 	f.subscribe(t, consumerAlpha)
 	f.publishAndRead(t, consumerAlpha, "before-revoke", true)
-	f.publishSnapshot(t, flint.AccessSnapshot{Generation: 2})
+	f.publishSnapshot(t, access.Snapshot{Generation: 2})
 	if err := f.conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -299,14 +300,14 @@ func TestConsumerWebSocketPermissionRevocation(t *testing.T) {
 	f.subscribe(t, consumerBeta)
 	f.publishAndRead(t, consumerAlpha, "alpha-before", true)
 	f.publishAndRead(t, consumerBeta, "beta-before", true)
-	f.publishSnapshot(t, flint.AccessSnapshot{
+	f.publishSnapshot(t, access.Snapshot{
 		Generation: 2,
 		Members:    []flint.Principal{f.principal},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "alpha", Name: "Alpha", Permissions: []string{consumerAlpha}},
 			{ID: "beta", Name: "Beta", Permissions: []string{consumerBeta}},
 		},
-		Assignments: []flint.AccessAssignment{{Principal: f.principal, RoleID: "beta"}},
+		Assignments: []access.Assignment{{Principal: f.principal, RoleID: "beta"}},
 	})
 	if got := f.read(t); got.Type != "ended" || got.Topic != consumerAlpha {
 		t.Fatalf("revoked subscription = %+v", got)
@@ -337,14 +338,14 @@ func TestConsumerWebSocketUnavailableSnapshot(t *testing.T) {
 		t.Fatal("expired access snapshot still reports ready")
 	}
 	f.publishAndRead(t, consumerAlpha, "during-outage", false)
-	f.publishSnapshot(t, flint.AccessSnapshot{
+	f.publishSnapshot(t, access.Snapshot{
 		Generation: 2,
 		Members:    []flint.Principal{f.principal},
-		Roles: []flint.AccessRole{
+		Roles: []access.Role{
 			{ID: "alpha", Name: "Alpha", Permissions: []string{consumerAlpha}},
 			{ID: "beta", Name: "Beta", Permissions: []string{consumerBeta}},
 		},
-		Assignments: []flint.AccessAssignment{
+		Assignments: []access.Assignment{
 			{Principal: f.principal, RoleID: "alpha"},
 			{Principal: f.principal, RoleID: "beta"},
 		},

@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/ai"
 	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
@@ -49,7 +50,7 @@ func TestAIPanelReviewChecksEachRowBeforeDisclosure(t *testing.T) {
 	const review = field + `rewrite"},`
 	f.post(t, f.cookie, path, review+`"id":"2"}`).AssertStatus(http.StatusForbidden)
 	f.post(t, f.cookie, path, review+`"records":[{"id":"1"},{"id":"2"}]}`).AssertStatus(http.StatusForbidden)
-	f.change(t, flint.AccessChange{Operation: flint.AccessPutRole, Role: flint.AccessRole{
+	f.change(t, access.Change{Operation: access.PutRole, Role: access.Role{
 		ID: "editor", Name: "Editor", Permissions: []string{flint.ResourcePermission(exportKey, resource.List)},
 	}})
 	f.post(t, f.cookie, path, review+`"id":"1"}`).AssertStatus(http.StatusForbidden)

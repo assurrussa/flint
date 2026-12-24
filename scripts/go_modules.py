@@ -100,9 +100,21 @@ def execute_tasks(tasks, workers):
     return 1 if failed else 0
 
 
+def selected_modules(env, allowed=CHECK_MODULES):
+    raw = env.get('FLINT_MODULES', '').strip()
+    if not raw:
+        return allowed
+    requested = [item.strip() for item in raw.split(',') if item.strip()]
+    invalid = [mod for mod in requested if mod not in allowed]
+    if not requested or invalid:
+        raise SystemExit(f'Invalid FLINT_MODULES entries: {", ".join(invalid or [raw])}')
+    wanted = set(requested)
+    return tuple(mod for mod in allowed if mod in wanted)
+
+
 def cmd_vet(env, workers):
     tasks = []
-    for mod in CHECK_MODULES:
+    for mod in selected_modules(env, CHECK_MODULES):
         cmd = [GO, 'vet', './...'] if mod == '.' else [GO, '-C', mod, 'vet', './...']
         tasks.append((mod, lambda c=cmd: run_step(c, ROOT, env)))
     return execute_tasks(tasks, workers)
@@ -113,19 +125,21 @@ def cmd_lint(env, workers):
     linter_cmd = str(Path(linter).resolve()) if '/' in linter else linter
     cpus = os.cpu_count() or 1
     config_root = str((ROOT / '.golangci.yml').resolve())
-    root_conc = max(2, min(8, cpus // 2)) if env.get('FLINT_INNER_WORKERS') else max(4, min(10, cpus - 2))
+    modules = selected_modules(env, CHECK_MODULES)
+    single_conc = max(2, min(8, cpus // 2)) if env.get('FLINT_INNER_WORKERS') else max(4, min(10, cpus - 2))
     sub_conc = max(2, min(4, cpus // 4))
     tasks = []
-    for mod in CHECK_MODULES:
+    for mod in modules:
         cwd = ROOT if mod == '.' else ROOT / mod
         cmd = [linter_cmd, 'run', '--allow-parallel-runners']
+        conc = single_conc if len(modules) == 1 or mod == '.' else sub_conc
         if mod != '.':
-            cmd += ['--config', config_root, f'--concurrency={sub_conc}']
+            cmd += ['--config', config_root, f'--concurrency={conc}']
         else:
-            cmd += [f'--concurrency={root_conc}']
+            cmd += [f'--concurrency={conc}']
         if mod in ('.', 'examples/starter'):
             cmd.append('-v')
-        cmd += ['--timeout=8m', './...']
+        cmd += ['--timeout=10m', './...']
         tasks.append((mod, lambda c=cmd, d=cwd: run_step(c, d, env)))
     # Bound concurrent golangci-lint instances to stay well within host RAM.
     return execute_tasks(tasks, min(workers, 2))

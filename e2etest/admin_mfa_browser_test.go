@@ -23,6 +23,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 )
@@ -45,8 +46,8 @@ func guestInertiaPayload(t *testing.T, html string) string {
 func TestRequiredMFARotatesSessionAndBlocksAPIUntilVerified(t *testing.T) {
 	t.Parallel()
 	const factorPath = "/admin/auth/factor"
-	p := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security: flint.AdminSecurityConfig{MFA: flint.MFARequired},
+	p := flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{
+		Security: flintadminauth.SecurityConfig{MFA: flintadminauth.MFARequired},
 	}))
 	setup := laraveltest.New(t, appearanceAppOptions(t, p, "required_mfa_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
@@ -164,8 +165,8 @@ func assertNoTOTPSetup(t *testing.T, body string) {
 func TestOptionalMFARejectsOldPasswordOnlySessionForEnrolledAccount(t *testing.T) {
 	t.Parallel()
 	const prefix = "policy_transition_"
-	initial := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security: flint.AdminSecurityConfig{MFA: flint.MFAOff},
+	initial := flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{
+		Security: flintadminauth.SecurityConfig{MFA: flintadminauth.MFAOff},
 	}))
 	options := appearanceAppOptions(t, initial, prefix)
 	env := laraveltest.Env(map[string]string{"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4"})
@@ -191,8 +192,8 @@ func TestOptionalMFARejectsOldPasswordOnlySessionForEnrolledAccount(t *testing.T
 	}
 
 	cookie := loginForCookie(t, off.Client.WithoutRedirects())
-	next := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-		Security: flint.AdminSecurityConfig{MFA: flint.MFAOptional},
+	next := flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{
+		Security: flintadminauth.SecurityConfig{MFA: flintadminauth.MFAOptional},
 	}))
 	options.Packages = []laravel.Package{next}
 	optional := laraveltest.New(t, options, env).Client.WithoutRedirects()
@@ -202,16 +203,16 @@ func TestOptionalMFARejectsOldPasswordOnlySessionForEnrolledAccount(t *testing.T
 func TestAccountSettingsWithoutEnrolledMFA(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
-		policy  flint.MFAPolicy
+		policy  flintadminauth.MFAPolicy
 		message string
 		setup   bool
 	}{
-		{"off", flint.MFAOff, "Two-step verification is disabled for this project.", false},
-		{"optional", flint.MFAOptional, "Two-step verification is not set up.", true},
+		{"off", flintadminauth.MFAOff, "Two-step verification is disabled for this project.", false},
+		{"optional", flintadminauth.MFAOptional, "Two-step verification is not set up.", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			site := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
-				Security: flint.AdminSecurityConfig{MFA: tt.policy},
+			site := flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{
+				Security: flintadminauth.SecurityConfig{MFA: tt.policy},
 			}))
 			app := laraveltest.New(t, appearanceAppOptions(t, site, "account_mfa_"), laraveltest.Env(map[string]string{
 				"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",

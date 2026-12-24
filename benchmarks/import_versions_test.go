@@ -25,6 +25,8 @@ import (
 	"go.laravel.com/schema"
 
 	"github.com/assurrussa/flint"
+	flinthistory "github.com/assurrussa/flint/history"
+	"github.com/assurrussa/flint/operations"
 	"github.com/assurrussa/flint/resource"
 	"github.com/assurrussa/flint/resource/fields"
 )
@@ -37,7 +39,7 @@ type importItem struct {
 func (importItem) TableName() string { return "benchmark_products" }
 
 func importResource(conn *db.DB, key string, batching bool) flint.Registration {
-	history := flint.History[importItem]().Fields("name", "price").TrackActions()
+	history := flinthistory.For[importItem]().Fields("name", "price").TrackActions()
 	if batching {
 		history.BatchVersions()
 	}
@@ -54,7 +56,7 @@ func importResource(conn *db.DB, key string, batching bool) flint.Registration {
 		},
 		Authorize: func(context.Context, resource.Operation, *importItem) error { return nil },
 		History:   history,
-		Import: flint.Import[importItem]().Fields("name", "price").MatchBy("name").Unique("name").
+		Import: operations.Import[importItem]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowUpdate().AllowApply().Authorize(func(context.Context) error { return nil }),
 	},
 	)
@@ -92,7 +94,7 @@ func measuredCatalog(t *testing.T, driver db.Driver, dsn string, listen db.Liste
 	}); err != nil {
 		t.Fatal(err)
 	}
-	migrator := db.Migrator{DB: conn, Migrations: append(journal.Migrations(), flint.ImportMigrations("")...)}
+	migrator := db.Migrator{DB: conn, Migrations: append(journal.Migrations(), operations.ImportMigrations("")...)}
 	if _, err = migrator.Migrate(writer); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +143,7 @@ func measureImport(
 	for i := range 1000 {
 		fmt.Fprintf(&file, "item%d,%d\n", i, price)
 	}
-	req := flint.ImportRequest{Format: excel.CSV, Reader: strings.NewReader(file.String()), Size: int64(file.Len())}
+	req := operations.ImportRequest{Format: excel.CSV, Reader: strings.NewReader(file.String()), Size: int64(file.Len())}
 	meter.count.Store(0)
 	meter.nanos.Store(0)
 	start := time.Now()
@@ -152,7 +154,9 @@ func measureImport(
 	}
 	req.Mapping = preview.Mapping
 	start = time.Now()
-	report, err := panel.Records().ApplyImport(ctx, key, flint.ImportApplyRequest{Request: req, Confirmation: preview.Confirmation})
+	report, err := panel.Records().ApplyImport(ctx, key, operations.ImportApplyRequest{
+		Request: req, Confirmation: preview.Confirmation,
+	})
 	write = meter.finish(start)
 	if err != nil || report.Updated != 1000 {
 		t.Fatalf("updated %d: %v", report.Updated, err)

@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### New
 
-`func New(cfg Config) (*Module, error)` · [Source](../../realtime/module.go#L128)
+`func New(cfg Config) (*Module, error)` · [Source](../../realtime/module.go#L129)
 
 ### NewControlClient
 
@@ -21,7 +21,7 @@ NewControlClient connects to an HTTPS or loopback HTTP gateway origin.
 
 ### PrincipalKey
 
-`func PrincipalKey(p flint.Principal) string` · [Source](../../realtime/module.go#L234)
+`func PrincipalKey(p flint.Principal) string` · [Source](../../realtime/module.go#L235)
 
 PrincipalKey encodes both dimensions of Flint identity into a stable transport key without placing account IDs in presence rosters.
 
@@ -29,65 +29,65 @@ PrincipalKey encodes both dimensions of Flint identity into a stable transport k
 
 ### AccessRequest
 
-`type AccessRequest struct` · [Source](../../realtime/module.go#L82)
+`type AccessRequest struct` · [Source](../../realtime/module.go#L83)
 
 | Field | Type and behavior |
 | --- | --- |
-| [`AppID`](../../realtime/module.go#L83) | `string` |
-| [`SocketID`](../../realtime/module.go#L84) | `string` |
-| [`Channel`](../../realtime/module.go#L85) | `string` |
-| [`Principal`](../../realtime/module.go#L86) | `string` |
-| [`SessionRef`](../../realtime/module.go#L87) | `string` |
-| [`PresenceUserID`](../../realtime/module.go#L88) | `string` |
-| [`MinGeneration`](../../realtime/module.go#L89) | `uint64` |
-| [`Event`](../../realtime/module.go#L90) | `*Event` |
+| [`AppID`](../../realtime/module.go#L84) | `string` |
+| [`SocketID`](../../realtime/module.go#L85) | `string` |
+| [`Channel`](../../realtime/module.go#L86) | `string` |
+| [`Principal`](../../realtime/module.go#L87) | `string` |
+| [`SessionRef`](../../realtime/module.go#L88) | `string` |
+| [`PresenceUserID`](../../realtime/module.go#L89) | `string` |
+| [`MinGeneration`](../../realtime/module.go#L90) | `uint64` |
+| [`Event`](../../realtime/module.go#L91) | `*Event` |
 
 ### Binding
 
-`type Binding struct` · [Source](../../realtime/module.go#L59)
+`type Binding struct` · [Source](../../realtime/module.go#L60)
 
 Binding is a server-to-server association created before the browser gets its Pusher grant. The WebSocket server owns the association until disconnect.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`AppID`](../../realtime/module.go#L60) | `string` |
-| [`SocketID`](../../realtime/module.go#L61) | `string` |
-| [`Channel`](../../realtime/module.go#L62) | `string` |
-| [`Principal`](../../realtime/module.go#L63) | `string` |
-| [`SessionRef`](../../realtime/module.go#L64) | `string` |
-| [`Generation`](../../realtime/module.go#L65) | `uint64` |
-| [`PresenceUserID`](../../realtime/module.go#L66) | `string` |
+| [`AppID`](../../realtime/module.go#L61) | `string` |
+| [`SocketID`](../../realtime/module.go#L62) | `string` |
+| [`Channel`](../../realtime/module.go#L63) | `string` |
+| [`Principal`](../../realtime/module.go#L64) | `string` |
+| [`SessionRef`](../../realtime/module.go#L65) | `string` |
+| [`Generation`](../../realtime/module.go#L66) | `uint64` |
+| [`PresenceUserID`](../../realtime/module.go#L67) | `string` |
 
 ### ChannelAccess
 
-`type ChannelAccess struct` · [Source](../../realtime/module.go#L48)
+`type ChannelAccess struct` · [Source](../../realtime/module.go#L49)
 
 ChannelAccess maps a validated wire channel to a registered permission and trusted scopes. CheckEvent enables an additional decision for each event.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Permission`](../../realtime/module.go#L49) | `string` |
-| [`Scopes`](../../realtime/module.go#L50) | `[]flint.ScopeRef` |
-| [`CheckEvent`](../../realtime/module.go#L51) | `bool` |
-| [`MatchPrincipal`](../../realtime/module.go#L54) | `func(flint.Principal) bool` MatchPrincipal is an optional hard boundary for this channel, including panel owners. It receives the principal restored from the durable session. |
+| [`Permission`](../../realtime/module.go#L50) | `string` |
+| [`Scopes`](../../realtime/module.go#L51) | `[]access.ScopeRef` |
+| [`CheckEvent`](../../realtime/module.go#L52) | `bool` |
+| [`MatchPrincipal`](../../realtime/module.go#L55) | `func(flint.Principal) bool` MatchPrincipal is an optional hard boundary for this channel, including panel owners. It receives the principal restored from the durable session. |
 
 ### Config
 
-`type Config struct` · [Source](../../realtime/module.go#L103)
+`type Config struct` · [Source](../../realtime/module.go#L104)
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Panel`](../../realtime/module.go#L104) | `*flint.Panel` |
-| [`AppID`](../../realtime/module.go#L105) | `string` |
-| [`MaxRevocationDelay`](../../realtime/module.go#L106) | `time.Duration` |
-| [`Autonomous`](../../realtime/module.go#L109) | `bool` Autonomous opts out of validation of RCU refresh timing. Both host policies and the session source must supply bounded freshness evidence. |
-| [`AppContext`](../../realtime/module.go#L110) | `func(context.Context) context.Context` |
-| [`Identity`](../../realtime/module.go#L111) | `func(*web.Request) (Identity, error)` |
-| [`ReadSession`](../../realtime/module.go#L114) | `func(context.Context, string) (Session, error)` ReadSession returns resource.ErrForbidden for an absent or revoked session. Errors indicating temporary failure suspend the subscription. |
-| [`Channel`](../../realtime/module.go#L115) | `func(context.Context, string) (ChannelAccess, error)` |
-| [`RegisterBinding`](../../realtime/module.go#L116) | `func(context.Context, Binding) error` |
-| [`NotifyInvalidation`](../../realtime/module.go#L117) | `func(context.Context, Invalidation) error` |
-| [`DisableInvalidationSignals`](../../realtime/module.go#L120) | `bool` DisableInvalidationSignals relies on lease renewal and expiry for revocation. NotifyInvalidation is required when this option is false. |
+| [`Panel`](../../realtime/module.go#L105) | `*flint.Panel` |
+| [`AppID`](../../realtime/module.go#L106) | `string` |
+| [`MaxRevocationDelay`](../../realtime/module.go#L107) | `time.Duration` |
+| [`Autonomous`](../../realtime/module.go#L110) | `bool` Autonomous opts out of validation of RCU refresh timing. Both host policies and the session source must supply bounded freshness evidence. |
+| [`AppContext`](../../realtime/module.go#L111) | `func(context.Context) context.Context` |
+| [`Identity`](../../realtime/module.go#L112) | `func(*web.Request) (Identity, error)` |
+| [`ReadSession`](../../realtime/module.go#L115) | `func(context.Context, string) (Session, error)` ReadSession returns resource.ErrForbidden for an absent or revoked session. Errors indicating temporary failure suspend the subscription. |
+| [`Channel`](../../realtime/module.go#L116) | `func(context.Context, string) (ChannelAccess, error)` |
+| [`RegisterBinding`](../../realtime/module.go#L117) | `func(context.Context, Binding) error` |
+| [`NotifyInvalidation`](../../realtime/module.go#L118) | `func(context.Context, Invalidation) error` |
+| [`DisableInvalidationSignals`](../../realtime/module.go#L121) | `bool` DisableInvalidationSignals relies on lease renewal and expiry for revocation. NotifyInvalidation is required when this option is false. |
 
 ### ControlClient
 
@@ -102,78 +102,78 @@ ControlClient sends subscription bindings and invalidations to one standalone We
 
 ### Decision
 
-`type Decision struct` · [Source](../../realtime/module.go#L95)
+`type Decision struct` · [Source](../../realtime/module.go#L96)
 
 Decision.TTL is the remaining lifetime (nanoseconds on the wire). The sender adds it to the monotonic start of the check, at the latest.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Allowed`](../../realtime/module.go#L96) | `bool` |
-| [`Unavailable`](../../realtime/module.go#L97) | `bool` |
-| [`Generation`](../../realtime/module.go#L98) | `uint64` |
-| [`TTL`](../../realtime/module.go#L99) | `time.Duration` |
-| [`CheckEvent`](../../realtime/module.go#L100) | `bool` |
+| [`Allowed`](../../realtime/module.go#L97) | `bool` |
+| [`Unavailable`](../../realtime/module.go#L98) | `bool` |
+| [`Generation`](../../realtime/module.go#L99) | `uint64` |
+| [`TTL`](../../realtime/module.go#L100) | `time.Duration` |
+| [`CheckEvent`](../../realtime/module.go#L101) | `bool` |
 
 ### Event
 
-`type Event struct` · [Source](../../realtime/module.go#L77)
+`type Event struct` · [Source](../../realtime/module.go#L78)
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Name`](../../realtime/module.go#L78) | `string` |
-| [`Data`](../../realtime/module.go#L79) | `string` |
+| [`Name`](../../realtime/module.go#L79) | `string` |
+| [`Data`](../../realtime/module.go#L80) | `string` |
 
 ### Identity
 
-`type Identity struct` · [Source](../../realtime/module.go#L31)
+`type Identity struct` · [Source](../../realtime/module.go#L32)
 
 Identity comes from the authenticated browser request. SessionRef is an opaque revocable reference, not a login credential or a browser-supplied ID.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Principal`](../../realtime/module.go#L32) | `flint.Principal` |
-| [`SessionRef`](../../realtime/module.go#L33) | `string` |
-| [`PresenceInfo`](../../realtime/module.go#L35) | `map[string]any` PresenceInfo is visible to the other members of an authorized channel. |
+| [`Principal`](../../realtime/module.go#L33) | `flint.Principal` |
+| [`SessionRef`](../../realtime/module.go#L34) | `string` |
+| [`PresenceInfo`](../../realtime/module.go#L36) | `map[string]any` PresenceInfo is visible to the other members of an authorized channel. |
 
 ### Invalidation
 
-`type Invalidation struct` · [Source](../../realtime/module.go#L70)
+`type Invalidation struct` · [Source](../../realtime/module.go#L71)
 
 Invalidation addresses a principal, a session, or an entire application.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`AppID`](../../realtime/module.go#L71) | `string` |
-| [`Principal`](../../realtime/module.go#L72) | `string` |
-| [`SessionRef`](../../realtime/module.go#L73) | `string` |
-| [`MinGeneration`](../../realtime/module.go#L74) | `uint64` |
+| [`AppID`](../../realtime/module.go#L72) | `string` |
+| [`Principal`](../../realtime/module.go#L73) | `string` |
+| [`SessionRef`](../../realtime/module.go#L74) | `string` |
+| [`MinGeneration`](../../realtime/module.go#L75) | `uint64` |
 
 ### Module
 
-`type Module struct` · [Source](../../realtime/module.go#L123)
+`type Module struct` · [Source](../../realtime/module.go#L124)
 
 | Method | Signature and behavior |
 | --- | --- |
 | [`AuthorizationHandler`](../../realtime/http.go#L47) | `AuthorizationHandler(token string) (http.Handler, error)` AuthorizationHandler is intended for a private service listener. Its credential is scoped to this application and separate from its Pusher key. |
-| [`Authorize`](../../realtime/module.go#L246) | `Authorize(ctx context.Context, requests []AccessRequest) ([]Decision, error)` Authorize returns one decision per request, in order. It reuses a session observation within this call, including several tabs of the same session. |
-| [`Presence`](../../realtime/module.go#L164) | `Presence(r *web.Request) (*broadcast.Member, error)` |
-| [`Private`](../../realtime/module.go#L159) | `Private(r *web.Request) (bool, error)` Private and Presence are callbacks for Laravel's registered channel patterns. The application chooses which patterns it owns. |
-| [`RegisterPresence`](../../realtime/module.go#L172) | `RegisterPresence(channels *routing.Channels, pattern string)` |
-| [`RegisterPrivate`](../../realtime/module.go#L168) | `RegisterPrivate(channels *routing.Channels, pattern string)` |
-| [`RevokeSession`](../../realtime/module.go#L348) | `RevokeSession(ctx context.Context, sessionRef string) error` RevokeSession sends a prompt signal for one session. Invoke it after invalidating that session in the source used by ReadSession. With DisableInvalidationSignals it only validates the session reference. |
-| [`Run`](../../realtime/module.go#L362) | `Run(ctx context.Context) error` Run publishes applied RCU changes until ctx is canceled. Run once per application replica, after Access().Start. Delivery failures are retried as an application-wide invalidation so no partially sent event is lost. With DisableInvalidationSignals it returns immediately. |
+| [`Authorize`](../../realtime/module.go#L247) | `Authorize(ctx context.Context, requests []AccessRequest) ([]Decision, error)` Authorize returns one decision per request, in order. It reuses a session observation within this call, including several tabs of the same session. |
+| [`Presence`](../../realtime/module.go#L165) | `Presence(r *web.Request) (*broadcast.Member, error)` |
+| [`Private`](../../realtime/module.go#L160) | `Private(r *web.Request) (bool, error)` Private and Presence are callbacks for Laravel's registered channel patterns. The application chooses which patterns it owns. |
+| [`RegisterPresence`](../../realtime/module.go#L173) | `RegisterPresence(channels *routing.Channels, pattern string)` |
+| [`RegisterPrivate`](../../realtime/module.go#L169) | `RegisterPrivate(channels *routing.Channels, pattern string)` |
+| [`RevokeSession`](../../realtime/module.go#L349) | `RevokeSession(ctx context.Context, sessionRef string) error` RevokeSession sends a prompt signal for one session. Invoke it after invalidating that session in the source used by ReadSession. With DisableInvalidationSignals it only validates the session reference. |
+| [`Run`](../../realtime/module.go#L363) | `Run(ctx context.Context) error` Run publishes applied RCU changes until ctx is canceled. Run once per application replica, after Access().Start. Delivery failures are retried as an application-wide invalidation so no partially sent event is lost. With DisableInvalidationSignals it returns immediately. |
 
 ### Session
 
-`type Session struct` · [Source](../../realtime/module.go#L40)
+`type Session struct` · [Source](../../realtime/module.go#L41)
 
 Session is a fresh observation of a single browser session, readable from any application replica. ObservedAt precedes the authoritative read.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Principal`](../../realtime/module.go#L41) | `flint.Principal` |
-| [`ObservedAt`](../../realtime/module.go#L42) | `time.Time` |
-| [`ExpiresAt`](../../realtime/module.go#L43) | `time.Time` |
+| [`Principal`](../../realtime/module.go#L42) | `flint.Principal` |
+| [`ObservedAt`](../../realtime/module.go#L43) | `time.Time` |
+| [`ExpiresAt`](../../realtime/module.go#L44) | `time.Time` |
 
 ## Constants
 
@@ -185,10 +185,10 @@ ControlPrefix is shared by the standalone authorization and control APIs.
 
 ### DefaultMaxRevocationDelay
 
-`const DefaultMaxRevocationDelay time.Duration = 60000000000` · [Source](../../realtime/module.go#L24)
+`const DefaultMaxRevocationDelay time.Duration = 60000000000` · [Source](../../realtime/module.go#L25)
 
 ### RenewalReserve
 
-`const RenewalReserve time.Duration = 5000000000` · [Source](../../realtime/module.go#L26)
+`const RenewalReserve time.Duration = 5000000000` · [Source](../../realtime/module.go#L27)
 
 RenewalReserve covers the authorization round trip and scheduling.

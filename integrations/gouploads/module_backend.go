@@ -21,7 +21,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/monitor"
 )
 
 const (
@@ -29,10 +29,10 @@ const (
 	uploadFiles = "gouploads_files"
 )
 
-func readOutboxStats(ctx context.Context, stats outbox.Stats) (flint.QueueSnapshot, error) {
+func readOutboxStats(ctx context.Context, stats outbox.Stats) (monitor.QueueSnapshot, error) {
 	snapshot, err := stats.QueueStats(ctx)
 	if err != nil {
-		return flint.QueueSnapshot{}, err
+		return monitor.QueueSnapshot{}, err
 	}
 	var oldest time.Time
 	for _, group := range snapshot.ByCapability {
@@ -47,7 +47,7 @@ func readOutboxStats(ctx context.Context, stats outbox.Stats) (flint.QueueSnapsh
 			oldest = group.OldestAvailableAt
 		}
 	}
-	return flint.QueueSnapshot{Ready: &snapshot.Available, Active: &snapshot.Processing, OldestEligibleAt: oldest}, nil
+	return monitor.QueueSnapshot{Ready: &snapshot.Available, Active: &snapshot.Processing, OldestEligibleAt: oldest}, nil
 }
 
 func openBackend(

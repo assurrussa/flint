@@ -101,7 +101,7 @@ Use a local Docker daemon with the images `postgres:17-alpine` and
 `mysql:8.4` already available. The [matrix](../scripts/upgrade_matrix.py)
 builds the shop above from two trusted commits. It defaults to `HEAD` and
 the most recent stable version listed in [versions.json](../testdata/release/versions.json).
-Before the first stable release, its default source is `d8ec20ff`. Commit the candidate first. The source
+Before the first stable release, its default source is `55403faf`. Commit the candidate first. The source
 revision needs the directory fixture, section editor and queued CSV export.
 The target needs strict diagnostics. Mixed SDK fixtures are rejected.
 
@@ -212,7 +212,7 @@ reopening traffic. Account for writes since the snapshot separately.
 ## Test an existing Catalog installation
 
 Use this check when changing Flint's public client components, section
-protocol or client preparation command. The [Catalog package](../docs/catalog-package.md)
+protocol or client preparation command. The [Catalog package](../docs/modules-and-slots.md)
 is installed into two test applications with different models, policies and URL
 prefixes. The applications keep their original editors and extension code.
 
@@ -245,7 +245,7 @@ attribute in the original entry point and checks it in the upgraded browser.
 The runner also damages its temporary SDK and restores it with
 `go run github.com/assurrussa/flint/cmd/flint-ui -client vue` (or `react`)
 from the host project. This recovery command works before the host boots.
-For an older client, adopt the new scaffold's [extension check](../docs/catalog-package.md#check-installed-extensions)
+For an older client, adopt the new scaffold's [extension check](../docs/modules-and-slots.md#check-installed-extensions)
 and [match its Vite peer](../docs/upgrading.md#refresh-an-existing-custom-client) in the host's own `package.json`. Check any existing
 `tsconfig.json` against the matching [React](../ui/scaffold/react/tsconfig.json)
 or [Vue](../ui/scaffold/vue/tsconfig.json) configuration.
@@ -258,7 +258,7 @@ the archive's SHA-512 integrity and open the shop in Chromium to check
 the existing entry point and editor before installing any overrides.
 
 As a separate extension test, the runner adds
-[a second package and a host override](../docs/catalog-package.md#combine-packages-and-replace-one-editor),
+[a second package and a host override](../docs/modules-and-slots.md#combine-packages-and-replace-one-editor),
 runs `npm ci` and checks both installed packages against the archives and
 lockfile. It injects a type mismatch into disposable copies of the lazy pages,
 editors, slot and application sources. The test requires TS2322 for each
@@ -277,7 +277,7 @@ HTTP 403. The warehouse permits the editor to open the same views.
 
 Without `FLINT_TEST_CATALOG_UPGRADE_FROM`, the normal clean install uses
 the current package and SDK and needs no Git history. For deployment, follow
-the [upgrade instructions](../docs/extensions.md#upgrade-an-existing-client) and
+the [upgrade instructions](../docs/modules-and-slots.md#upgrade-an-existing-client) and
 check your own host's policies, custom fields and persistent data separately.
 
 ## Check a mobile edit

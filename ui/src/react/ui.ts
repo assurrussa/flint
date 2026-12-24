@@ -16,6 +16,7 @@ export { DropdownMenu } from './DropdownMenu.tsx'
 export { EmptyState } from './EmptyState.tsx'
 export { MetricCard } from './MetricCard.tsx'
 export { Popover } from './Popover.tsx'
+export { RowActions } from './RowActions.tsx'
 export { Skeleton } from './Skeleton.tsx'
 export {
   Alert, Badge, Button, Drawer, FormField, Modal, Panel, Tabs,
@@ -32,7 +33,7 @@ export {
 } from '../shared/chart.ts'
 export type {
   CardProps, ColumnsProps, DescriptionListItem, DescriptionListProps, DropdownMenuItem, DropdownMenuProps,
-  EmptyStateProps, FieldDisplayProps, LayoutGap, MetricCardProps, MetricDeltaTone, PopoverProps, SkeletonProps,
+  EmptyStateProps, FieldDisplayProps, LayoutGap, MetricCardProps, MetricDeltaTone, PopoverProps, RowActionsProps, SkeletonProps,
   StackProps,
 } from '../shared/primitives.ts'
 export type { RatingProps } from '../shared/rating.ts'

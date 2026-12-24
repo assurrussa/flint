@@ -11,7 +11,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
+	flintadminauth "github.com/assurrussa/flint/adminauth"
 	"github.com/assurrussa/flint/internal/adminauth"
 	"github.com/assurrussa/flint/internal/panelstore"
 )
@@ -50,7 +50,7 @@ func TestCSRFRecoveryRetriesOnlyWithSameLiveSession(t *testing.T) {
 
 func TestCSRFRecoveryDoesNotRenewOtherOrMissingSession(t *testing.T) {
 	t.Parallel()
-	app := policyBrowser(t, flint.AdminSecurityConfig{})
+	app := policyBrowser(t, flintadminauth.SecurityConfig{})
 	client := app.Client.WithoutRedirects()
 	login := sendAdminCookieRequest(t, client, http.MethodGet, recoveryLogin, nil).AssertOK()
 	enhanced := csrfRecoveryClient(client, findCSRFSessionBinding(t, login))
@@ -105,7 +105,7 @@ func TestCSRFRecoveryAcceptsValidSubmissionWithoutFetchMetadata(t *testing.T) {
 
 func TestCSRFRecoveryReturnsSignInWhenAccountSessionIsRevoked(t *testing.T) {
 	t.Parallel()
-	app := policyBrowser(t, flint.AdminSecurityConfig{})
+	app := policyBrowser(t, flintadminauth.SecurityConfig{})
 	client := app.Client.WithoutRedirects()
 	cookie := loginForCookie(t, client)
 	const profile = "/admin/settings/profile"

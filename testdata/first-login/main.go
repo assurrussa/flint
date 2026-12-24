@@ -8,6 +8,7 @@ import (
 	"app/bootstrap"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 	flintreact "github.com/assurrussa/flint-assets/react"
 	flintvue "github.com/assurrussa/flint-assets/vue"
 )
@@ -22,7 +23,7 @@ func main() {
 		Client:   client,
 		ClientFS: assets,
 		BasePath: os.Getenv("FLINT_BASE_PATH"),
-	}, flint.IndependentAuth(), flint.Dashboard())
+	}, adminauth.Module(), flint.Dashboard())
 	if err := panel.Run(bootstrap.Options()); err != nil {
 		log.Fatal(err)
 	}

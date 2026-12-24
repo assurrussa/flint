@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/dashboard"
 )
 
@@ -31,7 +32,7 @@ func TestDecentralizedModuleContributions(t *testing.T) {
 			}).WithNavigation(flint.Navigation{ID: "ext.alpha.nav", Title: "Alpha"}),
 		},
 		Permissions: []string{"alpha.export"},
-		Widgets: []flint.DashboardWidget{
+		Widgets: []dashboard.Widget{
 			dashboard.Metric("alpha-count", "Alpha count").Span(4).Value(func(*web.Request) (string, error) {
 				widgetCalls.Add(1)
 				return "42", nil
@@ -74,7 +75,7 @@ func TestDecentralizedModuleContributions(t *testing.T) {
 			}).WithNavigation(flint.Navigation{ID: "ext.beta.nav", Title: "Beta"}),
 		},
 		Permissions: []string{"beta.audit"},
-		Widgets: []flint.DashboardWidget{
+		Widgets: []dashboard.Widget{
 			dashboard.Metric("beta-count", "Beta count").Span(4).Value(func(*web.Request) (string, error) {
 				widgetCalls.Add(1)
 				return "7", nil
@@ -154,17 +155,17 @@ func TestModulePermissionsRCUAndWidgetPermissionAndRolePreviewIsolation(t *testi
 		subject := r.Header.Get("X-Test-Subject")
 		return who(subject), subject != "", nil
 	}
-	accessCfg := flint.AccessConfig{
+	accessCfg := access.Config{
 		Headless:        true,
 		RefreshInterval: time.Hour,
-		Source: &accessFixtureSource{snapshot: flint.AccessSnapshot{
+		Source: &accessFixtureSource{snapshot: access.Snapshot{
 			Generation: 1,
 			Members:    []flint.Principal{owner, viewer},
 			Superusers: []flint.Principal{owner},
-			Roles: []flint.AccessRole{
+			Roles: []access.Role{
 				{ID: "viewer", Name: "Viewer", Permissions: []string{"billing.view"}},
 			},
-			Assignments: []flint.AccessAssignment{
+			Assignments: []access.Assignment{
 				{Principal: viewer, RoleID: "viewer"},
 			},
 		}},
@@ -182,27 +183,27 @@ func TestModulePermissionsRCUAndWidgetPermissionAndRolePreviewIsolation(t *testi
 				return 3, nil
 			},
 		}},
-		Widgets: []flint.DashboardWidget{
+		Widgets: []dashboard.Widget{
 			{
 				Key:        "billing-public",
 				Title:      "Billing View",
-				Kind:       flint.MetricWidget,
+				Kind:       dashboard.MetricWidget,
 				Span:       6,
 				Permission: "billing.view",
-				Load: func(*web.Request) (flint.WidgetData, error) {
+				Load: func(*web.Request) (dashboard.WidgetData, error) {
 					providerCalls.Add(1)
-					return flint.WidgetData{Value: "100"}, nil
+					return dashboard.WidgetData{Value: "100"}, nil
 				},
 			},
 			{
 				Key:        "billing-secret",
 				Title:      "Refunds",
-				Kind:       flint.MetricWidget,
+				Kind:       dashboard.MetricWidget,
 				Span:       6,
 				Permission: "billing.refund",
-				Load: func(*web.Request) (flint.WidgetData, error) {
+				Load: func(*web.Request) (dashboard.WidgetData, error) {
 					providerCalls.Add(1)
-					return flint.WidgetData{Value: "secret"}, nil
+					return dashboard.WidgetData{Value: "secret"}, nil
 				},
 			},
 		},
@@ -231,7 +232,7 @@ func TestModulePermissionsRCUAndWidgetPermissionAndRolePreviewIsolation(t *testi
 		},
 	}
 
-	panel := flint.New(cfg, flint.Dashboard(), flint.Search(), flint.Access(accessCfg), flint.RolePreview(), billing)
+	panel := flint.New(cfg, flint.Dashboard(), flint.Search(), access.Module(accessCfg), flint.RolePreview(), billing)
 	client := laraveltest.New(t, laravel.Options{
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
@@ -298,14 +299,14 @@ func TestModuleContributionsStartupValidation(t *testing.T) {
 	assertStartupError(t, flint.New(
 		panelConfig(),
 		flint.Dashboard(),
-		flint.Module{ID: "ext.one", Widgets: []flint.DashboardWidget{w}},
-		flint.Module{ID: "ext.two", Widgets: []flint.DashboardWidget{w}},
+		flint.Module{ID: "ext.one", Widgets: []dashboard.Widget{w}},
+		flint.Module{ID: "ext.two", Widgets: []dashboard.Widget{w}},
 	), `duplicate dashboard widget key "dup-key"`)
 
 	// Module.Widgets without flint.Dashboard() fails startup.
 	assertStartupError(t, flint.New(
 		panelConfig(),
-		flint.Module{ID: "ext.nodash", Widgets: []flint.DashboardWidget{w}},
+		flint.Module{ID: "ext.nodash", Widgets: []dashboard.Widget{w}},
 	), "require flint.dashboard")
 
 	// Invalid permission format fails startup even without Access.
@@ -320,10 +321,10 @@ func TestModuleContributionsStartupValidation(t *testing.T) {
 		flint.Dashboard(),
 		flint.Module{
 			ID: "ext.widgetperm",
-			Widgets: []flint.DashboardWidget{
+			Widgets: []dashboard.Widget{
 				{
-					Key: "gated", Title: "Gated", Kind: flint.MetricWidget, Span: 4, Permission: "billing.view",
-					Load: func(*web.Request) (flint.WidgetData, error) { return flint.WidgetData{Value: "1"}, nil },
+					Key: "gated", Title: "Gated", Kind: dashboard.MetricWidget, Span: 4, Permission: "billing.view",
+					Load: func(*web.Request) (dashboard.WidgetData, error) { return dashboard.WidgetData{Value: "1"}, nil },
 				},
 			},
 		},

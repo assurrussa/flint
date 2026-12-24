@@ -87,3 +87,8 @@ export interface FieldDisplayProps {
   record: Record<string, import('./contracts.ts').FieldValue>
   mode: 'index' | 'detail' | 'form'
 }
+
+export interface RowActionsProps {
+  label: string
+  inline?: boolean
+}

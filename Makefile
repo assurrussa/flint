@@ -89,7 +89,7 @@ help:
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
-	  'Release verification: verify-release [VERSION=1.0.0-rc.3]. Individual suites: release-check, test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
+	  'Release verification: verify-release [VERSION=1.0.0-rc.4]. Individual suites: release-check, test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue), profile-orders (PostgreSQL and MySQL)' \
 	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-telemetry, test-browser-inspector, test-browser-model-fields, test-browser-wizard, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-accessibility, test-components, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
@@ -97,7 +97,7 @@ help:
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures (or check-all-docker via Docker)' \
 	  'Rebuild local UI dist and npm SDK packages after UI changes: ui-build' \
-	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-build VERSION=1.0.0-rc.3' \
+	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-build VERSION=1.0.0-rc.4' \
 	  'Verify generated assets and SDK: ui-check-generated'
 
 minimal-react minimal-vue:
@@ -159,7 +159,7 @@ deps:
 	$(NPM) --prefix examples/starter/web ci
 
 lint-install:
-	GOBIN="$(CURDIR)/$(GOLANGCI_LINT_DIR)" $(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	GO="$(GO)" GOLANGCI_LINT_VERSION="$(GOLANGCI_LINT_VERSION)" GOLANGCI_LINT_DIR="$(CURDIR)/$(GOLANGCI_LINT_DIR)" python3 -B scripts/install_golangci_lint.py
 
 browser-install:
 	cd examples/starter/web && $(NPM) exec -- playwright install chromium

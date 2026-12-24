@@ -1,7 +1,7 @@
 # API compatibility
 
 Before changing a public type, compare the working tree to a trusted local
-commit or tag. The RC.3 baseline is `d8ec20ff` for Go, the panel SDKs,
+commit or tag. The RC.4 baseline is `55403faf` for Go, the panel SDKs,
 Catalog and all four archives, including `/form` and `/controllers`.
 For subsequent release candidates compare against the previous supported
 stable tag in [versions.json](../testdata/release/versions.json). Stable
@@ -21,13 +21,13 @@ Git history first. The browser checks execute code from the older revision,
 including its application fixtures and workspace reader.
 
 ```sh
-export FLINT_SDK_VERSION=1.0.0-rc.3
-export FLINT_CANDIDATE_RC=3
+export FLINT_SDK_VERSION=1.0.0-rc.4
+export FLINT_CANDIDATE_RC=4
 export FLINT_REPORT_DIR="$(mktemp -d)"
 make ui-build
-make check-api FLINT_API_BASE=d8ec20ff
+make check-api FLINT_API_BASE=55403faf
 make ui-check-generated
-make test-api-consumers FLINT_API_BASE=d8ec20ff
+make test-api-consumers FLINT_API_BASE=55403faf
 ```
 
 To repeat the comparison from before the RC.3 reset, run both commands with
@@ -108,7 +108,7 @@ width and `narrowMode` with the previous revision, then reopens the grid with
 the candidate. It checks the rendered table and mobile summary, changes
 the settings and reloads to verify the candidate's writes.
 
-The consumer check then builds the earlier [Catalog package](../docs/catalog-package.md) and runs
+The consumer check then builds the earlier [Catalog package](../docs/modules-and-slots.md) and runs
 both hosts on React and Vue. The Catalog fixture predates the compact panel
 redesign, so it has a separate baseline. For only the standalone grids use
 `make test-api-grid`. Run browser suites sequentially. These tests use fresh
@@ -154,15 +154,15 @@ For both `@assurrussa/flint-react` and `@assurrussa/flint-vue`:
 - `/build` accepts extension IDs, pages, fields, slots and explicit overrides.
   Keep the same keys in host registrations and build configuration.
   Existing application-owned files must survive SDK refresh.
-- [`/form`](../docs/standalone-forms.md) includes the controlled Form, field descriptions,
+- [`/form`](../docs/forms.md) includes the controlled Form, field descriptions,
   string and boolean values, field errors, change and submit events.
 - `/datagrid` includes DataGrid, GridLayoutEditor, layout helpers and grid
   types. Preserve column keys and callbacks such as `onLayoutChange`,
-  `onNarrowModeChange`, `onSort` and `onAction`. Keep [workspace](../docs/workspace.md)
+  `onNarrowModeChange`, `onSort` and `onAction`. Keep [workspace](../docs/datagrid-advanced.md)
   entries under `grid:<key>` with their revision, column order, widths,
   visibility, pins, views and `table` or `summary` mode.
 
-The same v1 policy covers [standalone components](../docs/components.md) in
+The same v1 policy covers [standalone components](../docs/ui-components.md) in
 `@assurrussa/flint-react-components` and `@assurrussa/flint-vue-components`.
 It covers root and subpath imports, documented types, props, events, styles
 and behavior. Applications can use Form or DataGrid without a panel.
@@ -190,10 +190,10 @@ TypeScript comparisons cannot detect those changes.
 ### Lists and sign-in before v1
 
 Use keyed Go literals for `flint.Grid`, `resource.RecordActionInfo` and
-`flint.IndependentAuthConfig`. These structs gained optional fields. A
+`adminauth.Config`. These structs gained optional fields. A
 positional literal lists every field, so it must change before recompiling.
-For example, replace `flint.IndependentAuthConfig{security, adapter, false, "", nil}`
-with `flint.IndependentAuthConfig{Security: security, Providers: []flint.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}}}`.
+For example, replace `adminauth.Config{security, adapter, false, "", nil}`
+with `adminauth.Config{Security: security, Providers: []adminauth.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}}}`.
 A consumer using all three positional literals built at `ee7741f9` and
 failed after the new fields were added. These replacements build on both
 revisions, so the host can migrate before updating Flint.
@@ -201,9 +201,9 @@ revisions, so the host can migrate before updating Flint.
 ```go
 grid := flint.Grid{Title: "Posts"}
 publish := resource.RecordActionInfo{Key: "publish", Label: "Publish"}
-signIn := flint.IndependentAuthConfig{
+signIn := adminauth.Config{
     Security:  security,
-    Providers: []flint.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}},
+    Providers: []adminauth.SSOProvider{{Key: "default", Label: "Single sign-on", Adapter: adapter}},
 }
 ```
 
@@ -211,7 +211,7 @@ signIn := flint.IndependentAuthConfig{
   with `Providers`. An existing site login needs no change.
 - Leave `Grid.SummaryFields` empty to show all projected fields. Set it to
   [a short list of keys](../docs/grids.md#choose-fields-for-narrow-screens) for narrow screens.
-- Existing commands stay in the row menu. Use [`Primary()`](../docs/resource-actions.md#keep-one-command-in-the-row)
+- Existing commands stay in the row menu. Use [`Primary()`](../docs/actions-and-data.md#keep-one-command-in-the-row)
   on one builder to put its button in the row.
 - Use `crud.AllRows[Product]` for an existing scope that only returns its
   input. Keep tenant predicates, eager loads and application scopes unchanged.
@@ -263,7 +263,7 @@ module in the React and Vue clients under a custom prefix.
 
 Through `f299e16`, `flint:make:page Guide` and `flint:make:widget Stats`
 accepted an implicit panel-wide audience. Update scripts to supply an
-[explicit policy](../docs/extensions.md#generate-a-page-or-dashboard-widget).
+[explicit policy](../docs/modules-and-slots.md#generate-a-page-or-dashboard-widget).
 To keep the same audience, use
 
 ```sh

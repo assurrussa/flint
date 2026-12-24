@@ -334,14 +334,14 @@ func TestExtendResourceRequiresBaseAccess(t *testing.T) {
 			}),
 		},
 	}
-	for name, opts := range map[string]flint.ModelOptions[extendItem]{
+	for name, opts := range map[string]modelOptions[extendItem]{
 		"missing scope":  {Scope: crud.ModelScope[extendItem](nil), Authorize: allow},
 		"missing policy": {Scope: all},
 	} {
 		t.Run(name, func(t *testing.T) {
-			base := flint.Model(flint.Resource[extendItem]{
+			base := flint.Model(withOptions(flint.Resource[extendItem]{
 				Key: "items", Title: "Items", Fields: []flint.Field{fields.Text("name", "Name")},
-			}.WithOptions(opts))
+			}, opts))
 			assertStartupError(t, flint.New(panelConfig(), flint.CRUD(base), ext), "requires a scope and authorization policy")
 		})
 	}

@@ -9,13 +9,14 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/adminauth"
 )
 
 func TestFirstAdminSetupBrowser(t *testing.T) {
 	t.Parallel()
 	const setupPath = "/admin/auth/register"
 	token := strings.Repeat("a4", 32)
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{FirstAdminSetupToken: token}))
+	panel := flint.New(flint.Config{}, adminauth.Module(adminauth.Config{FirstAdminSetupToken: token}))
 	setup := laraveltest.New(t, appearanceAppOptions(t, panel, "setup_browser_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))
@@ -74,10 +75,10 @@ func TestWebSetupRecordsEmailRequirement(t *testing.T) {
 	t.Parallel()
 	const path = "/admin/auth/register"
 	token := strings.Repeat("1f", 32)
-	panel := flint.New(flint.Config{}, flint.IndependentAuth(flint.IndependentAuthConfig{
+	panel := flint.New(flint.Config{}, adminauth.Module(adminauth.Config{
 		FirstAdminSetupToken: token,
-		Security: flint.AdminSecurityConfig{
-			EmailVerification: flint.EmailVerificationNew, Mail: make(accountRecoveryMailbox, 1),
+		Security: adminauth.SecurityConfig{
+			EmailVerification: adminauth.EmailVerificationNew, Mail: make(accountRecoveryMailbox, 1),
 		},
 	}))
 	app := laraveltest.New(t, appearanceAppOptions(t, panel, "web_verification_"),

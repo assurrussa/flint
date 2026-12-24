@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/inbox"
 	"github.com/assurrussa/flint/resource"
 )
 
@@ -18,13 +19,13 @@ func TestInboxRejectsResourceConnection(t *testing.T) {
 	// Both installations have the same tables and prefix. A write to the
 	// business connection would succeed and expose the message to another app.
 	dir := t.TempDir()
-	other := inboxApp(t, "sqlite:"+filepath.Join(dir, "business.sqlite"), flint.NotificationCenter())
+	other := inboxApp(t, "sqlite:"+filepath.Join(dir, "business.sqlite"), inbox.Module())
 	business := other.client.Context()
 	execConnectionFixture(t, business, connectionRecordsDDL)
 
 	var panel *flint.Panel
 	var sent, queued error
-	connected := flint.Model(connectionDefinition("connected-records").WithOptions(flint.ModelOptions[connectionRecord]{
+	connected := flint.Model(withOptions(connectionDefinition("connected-records"), modelOptions[connectionRecord]{
 		Connection: db.From(business),
 		Scope:      func(_ context.Context, q *model.Builder[connectionRecord]) *model.Builder[connectionRecord] { return q },
 		Authorize:  func(context.Context, resource.Operation, *connectionRecord) error { return nil },
@@ -35,7 +36,7 @@ func TestInboxRejectsResourceConnection(t *testing.T) {
 		},
 	}))
 	host := inboxApp(t, "sqlite:"+filepath.Join(dir, "panel.sqlite"),
-		flint.NotificationCenter(), flint.CRUD(connected))
+		inbox.Module(), flint.CRUD(connected))
 	panel = host.panel
 	host.client.WithHeader("X-Test-Account", "one").PostJSON("/office/connected-records", connectionForm("created", "")).
 		AssertOK().AssertJSONPath("recordId", "1")
@@ -56,7 +57,7 @@ func TestInboxRejectsResourceConnection(t *testing.T) {
 
 func TestInboxRejectsUnavailableDelivery(t *testing.T) {
 	t.Parallel()
-	active := inboxApp(t, "sqlite::memory:", flint.NotificationCenter())
+	active := inboxApp(t, "sqlite::memory:", inbox.Module())
 	disabled := inboxApp(t, "sqlite::memory:", flint.Dashboard())
 	check := func(panel *flint.Panel, ctx context.Context, want error) {
 		t.Helper()

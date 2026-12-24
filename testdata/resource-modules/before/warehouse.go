@@ -6,14 +6,19 @@ import (
 	"github.com/assurrussa/flint/testdata/resource-modules/models"
 )
 
-func warehouse(options flint.ModelOptions[models.Stock]) flint.Module {
+func warehouse(configure func(*flint.Resource[models.Stock])) flint.Module {
+	fieldsList := []flint.Field{
+		fields.Text("caption", "Caption", fields.Editable(), fields.Required()),
+		fields.Integer("warehouse", "Warehouse"),
+	}
+	conc := flint.Concurrency{RevisionColumn: "version"}
 	items := StockResource(
-		[]flint.Field{
-			fields.Text("caption", "Caption", fields.Editable(), fields.Required()),
-			fields.Integer("warehouse", "Warehouse"),
-		},
-		flint.Concurrency{RevisionColumn: "version"},
-		options,
+		fieldsList,
+		conc,
+		configure,
 	)
-	return flint.Module{ID: "app.inventory", Resources: []flint.Registration{items}}
+	return flint.Module{
+		ID:        "app.inventory",
+		Resources: []flint.Registration{items},
+	}
 }

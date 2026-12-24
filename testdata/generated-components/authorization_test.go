@@ -23,20 +23,22 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
+	"github.com/assurrussa/flint/dashboard"
 	"github.com/assurrussa/flint/resource"
 )
 
 type directory struct{}
 
-func (directory) Load(context.Context) (flint.AccessSnapshot, error) {
+func (directory) Load(context.Context) (access.Snapshot, error) {
 	manager := flint.Principal{Namespace: "staff", Subject: "manager"}
-	return flint.AccessSnapshot{
+	return access.Snapshot{
 		Generation: 1,
 		Members:    []flint.Principal{manager, {Namespace: "staff", Subject: "reader"}},
-		Roles: []flint.AccessRole{{ID: "editor", Name: "Editor", Permissions: []string{
+		Roles: []access.Role{{ID: "editor", Name: "Editor", Permissions: []string{
 			"app.forecast.view", "app.widget.stats.view",
 		}}},
-		Assignments: []flint.AccessAssignment{{Principal: manager, RoleID: "editor"}},
+		Assignments: []access.Assignment{{Principal: manager, RoleID: "editor"}},
 	}, nil
 }
 
@@ -90,10 +92,10 @@ func exercise(t *testing.T, client flint.Client, assets fs.FS, browser bool) {
 			return load(r)
 		}
 	}
-	items := []flint.DashboardWidget{PulseWidget(authorize), StatsWidget()}
+	items := []dashboard.Widget{PulseWidget(authorize), StatsWidget()}
 	for i := range items {
 		load := items[i].Load
-		items[i].Load = func(r *web.Request) (flint.WidgetData, error) {
+		items[i].Load = func(r *web.Request) (dashboard.WidgetData, error) {
 			widgets++
 			return load(r)
 		}
@@ -110,7 +112,7 @@ func exercise(t *testing.T, client flint.Client, assets fs.FS, browser bool) {
 			}
 			return nil
 		},
-	}, flint.Access(flint.AccessConfig{Headless: true, Source: directory{}}),
+	}, access.Module(access.Config{Headless: true, Source: directory{}}),
 		flint.Dashboard(), flint.Sidebar(), pages[0], pages[1], GuidePage(api("/guide/data")),
 		flint.DashboardWidgets(append(items, WelcomeWidget())...))
 	app, err := laravel.New(laravel.Options{
@@ -178,9 +180,9 @@ func exercise(t *testing.T, client flint.Client, assets fs.FS, browser bool) {
 
 func buildClient(t *testing.T, client flint.Client) fs.FS {
 	t.Helper()
-	if err := flint.PrepareUI(t.Context(), client); err != nil {
-		t.Fatal(err)
-	}
+	prep := exec.CommandContext(t.Context(), "go", "run",
+		filepath.Join(os.Getenv("FLINT_REPO_ROOT"), "cmd/flint"), "prepare-ui", "--client="+string(client))
+	run(t, prep)
 	dir := filepath.Join("flint-ui", string(client))
 	ext := "tsx"
 	if client == flint.Vue {

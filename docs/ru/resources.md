@@ -53,7 +53,7 @@ panel := flint.New(cfg, flint.Shell(
   импортами (`flint` и `flint/resource/fields`). Групповые хелперы
   `fields.EditableFields(...)` и `fields.Merge(...)` помечают редактируемые поля
   пакетом, `fields.ColSpan(2)` / `fields.ColSpanFull()` задают ширину колонки в
-  форме, а `fields.Summarize(flint.SummarySum)` выводит серверную строку итогов.
+  форме, а `fields.Summarize(resource.SummarySum)` выводит серверную строку итогов.
 - **Корзина и окончательное удаление:** `SoftDelete: true` поддерживает три
   режима фильтрации (`without` / `with` / `only`), встроенные структуры
   `SoftDeletes` и `SnapshotConcurrency()`; `ForceDelete: true` / `BulkForceDelete: true`
@@ -73,6 +73,23 @@ panel := flint.New(cfg, flint.Shell(
   ```
 
 ## Расширение ресурса
+
+### 4-слойный жизненный цикл Eloquent CRUD
+
+1. **Авторизация:** `flint.AuthorizeModel(flint.ModelPolicy[User, Product]{...})`
+   адаптирует стандартные политики `go.laravel.com/auth` (`ViewAny`, `List`,
+   `View(*T)`, `Create`, `Update(*T)`, `Delete(*T)`, `Restore(*T)`,
+   `ForceDelete(*T)`, `Export`, `Import`). Для приложений без `access.Module`
+   используйте `flint.AuthorizeOperations[T](ops, rules...)`.
+2. **Валидация (полная и частичная):** `flint.ValidateForm` /
+   `flint.ValidateRules` для полного create/update, и
+   `flint.ValidatePatchForm` / `flint.ValidatePatchRules` в
+   `ValidateUpdateWith` для независимых секций и пакетных правок (проверяются
+   только изменённые поля при сохранении доступа к нетронутым полям).
+3. **Отказ удаления:** возвращайте `flint.DeleteDenied("причина")` из
+   `ValidateDelete` или хука `Deleting(ctx)` для понятного ответа HTTP 422.
+4. **Флаги операций:** `fields.CreateOnly()` и `fields.UpdateOnly()` плюс
+   встраиваемые структуры `db:",embed"`.
 
 В `flint.Resource[T]` декларативно подключаются:
 

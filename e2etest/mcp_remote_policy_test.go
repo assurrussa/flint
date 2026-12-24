@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/assurrussa/flint"
+	"github.com/assurrussa/flint/access"
 	"github.com/assurrussa/flint/ext"
 	"github.com/assurrussa/flint/mcp"
 	"github.com/assurrussa/flint/resource"
@@ -28,13 +28,13 @@ func TestRemoteMCPPolicyDuringRead(t *testing.T) {
 	t.Parallel()
 	f, reader := remotePolicyReader(t)
 	ctx := f.app.Context()
-	deny := func() { f.scope.listErr = flint.ErrAccessDenied }
+	deny := func() { f.scope.listErr = access.ErrDenied }
 	f.scope.beforeRow = deny
-	if page, err := reader.List(ctx, exportKey, resource.Query{}); !errors.Is(err, flint.ErrAccessDenied) || len(page.Items) != 0 {
+	if page, err := reader.List(ctx, exportKey, resource.Query{}); !errors.Is(err, access.ErrDenied) || len(page.Items) != 0 {
 		t.Errorf("list released %d rows after policy change, error %v", len(page.Items), err)
 	}
 	f.scope.listErr, f.scope.beforeRow = nil, deny
-	if row, err := reader.Read(ctx, exportKey, "1"); !errors.Is(err, flint.ErrAccessDenied) || row != nil {
+	if row, err := reader.Read(ctx, exportKey, "1"); !errors.Is(err, access.ErrDenied) || row != nil {
 		t.Errorf("detail released after policy change, error %v", err)
 	}
 }
@@ -56,8 +56,8 @@ func TestRemoteMCPPolicyBeforeResponse(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			f.scope.listErr = flint.ErrAccessDenied
-			if err = reader.CheckRemote(ctx); !errors.Is(err, flint.ErrAccessDenied) {
+			f.scope.listErr = access.ErrDenied
+			if err = reader.CheckRemote(ctx); !errors.Is(err, access.ErrDenied) {
 				t.Fatal("released buffered response after policy change", err)
 			}
 		})
@@ -68,7 +68,7 @@ func TestRemoteMCPPolicyExcludesHiddenResources(t *testing.T) {
 	t.Parallel()
 	f, reader := remotePolicyReader(t)
 	ctx := f.app.Context()
-	f.scope.listErr = flint.ErrAccessDenied
+	f.scope.listErr = access.ErrDenied
 	if catalog, err := reader.Catalog(ctx); err != nil || len(catalog) != 0 {
 		t.Fatal("hidden resource affected catalog", err)
 	}
